@@ -249,7 +249,9 @@ export const config = {
   // baú: max = moedas em voo desenhadas; maxCoins = moedas que saem de um baú cheio; lidTime = s que a tampa fica aberta
   chest: { max: 150, collectRadius: 1.3, interval: 0.05, flyTime: 0.3, flyIn: 0.4, arc: 0.6, mouthY: 0.55, maxCoins: 12, lidTime: 0.35 },
   // caixa registradora (pads 'caixa', 'caixa2', 'caixa3'): intervalo de coleta por nível (s); autoCoins = moedas voando por baú
-  register: { x: 2.9, z: -2.6, intervals: [10, 5, 2], autoCoins: 4, flyTime: 0.6, arc: 1.6, stagger: 0.07 },
+  register: { x: 2.9, z: -2.6, intervals: [10, 5, 2], autoCoins: 4, flyTime: 0.6, arc: 1.6, stagger: 0.07,
+    // atendente ao lado oeste do balcão: posição relativa à caixa, giro (rad), escala; vest = colete e boné; cheer = s comemorando
+    clerk: { x: -0.9, z: 0.2, ry: 0.65, scale: 1.05, vest: '#7a4fd0', typeSpeed: 16, cheer: 0.7 } },
   payFlyTime: 0.35,         // nota voando da torre até o pad
   floatText: { delay: 0.25 },       // s sem coletar até mostrar o "+$"
 
@@ -471,6 +473,7 @@ export const config = {
     first: 100, gap: [150, 260],        // s até o 1º e entre um e outro
     newChance: 0.8,                     // chance de vir um que ainda falta no álbum
     patienceMul: 1.8, scale: 1.1,
+    avatarScale: 1.12,                  // raro usado como avatar: iguala a altura do pinguim (antes de scale.player)
     reward: { base: 200, perLevel: 150 },   // prêmio na 1ª vez de cada um
     completeBonus: 0.05,                // álbum completo: +5% no preço, para sempre
     // species: penguin | seal | bear; coat/belly = corpo; scarf = cachecol; acc = acessório

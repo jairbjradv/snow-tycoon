@@ -32,7 +32,7 @@ export function snapshot() {
     // campos dos desafios: opcionais (saves antigos usam os padrões), por isso a versão continua 1
     reputation: state.reputation, wood: wood.fuel, repeat: pads.repeatState(), tips: Object.keys(state.tips),
     volta: retention.snapshot(),
-    album: albumMod.album.found, eventWait: ev.wait,
+    album: albumMod.album.found, avatar: albumMod.album.avatar, eventWait: ev.wait,
     village: village.n, stars: village.stars,   // saves antigos não têm: vila 0, sem estrelas
     cofre: village.vault, apelido: state.nick, tempo: Math.floor(state.played),   // ranking (opcionais)
     pais: village.id, giro: village.lap, selos: village.stamps,   // destino, volta da rota e carimbos do passaporte
@@ -49,7 +49,7 @@ export function moveVillage() {
     pais: to.id, giro: to.lap, selos: [...new Set([...village.stamps, to.id])],
     compras: d.compras, pago: d.pago, marcos: d.marcos,
     cofre: village.vault + Math.floor(d.money), apelido: d.apelido, tempo: d.tempo,   // a sobra do caixa vai para o cofre
-    muted: d.muted, tutorialDone: true, tips: d.tips, album: d.album,
+    muted: d.muted, tutorialDone: true, tips: d.tips, album: d.album, avatar: d.avatar,
     volta: { goals: d.volta.goals, day: d.volta.day, streak: d.volta.streak, rate: 0, pending: 0 },
   };
   try { localStorage.setItem(S.key, JSON.stringify(next)); } catch (e) { return false; }
@@ -101,7 +101,7 @@ export function restore(d) {
   if (typeof d.muted === 'boolean') audio.setMuted(d.muted);
   if (d.tutorialDone) tut.done = true;
   retention.restore(d.volta, d.t);
-  albumMod.restore(d.album);
+  albumMod.restore(d.album, d.avatar);
   if (Number.isFinite(d.eventWait)) ev.wait = Math.max(20, d.eventWait);
   state.emit('moneyChanged', state.money);
 }

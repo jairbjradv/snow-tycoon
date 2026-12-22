@@ -2,8 +2,14 @@ import { config } from './config.js';
 
 // Clientes raros e álbum (lógica; a fila fica em customers.js e o painel em panels.js).
 const R = config.rares;
-export const album = { found: [], wait: R.first, news: false };   // news: novidade ainda não vista no painel
+export const album = { found: [], wait: R.first, news: false, avatar: null };   // news: novidade ainda não vista no painel; avatar: id do raro em uso (null = pinguim)
 export const has = id => album.found.includes(id);
+const P = config.theme.penguin;
+/** o pinguim do jogador, no formato dos raros (para o retrato) */
+export const original = { id: 'pinguim', name: 'Pinguim', species: 'penguin', coat: P.coat, belly: P.belly, scarf: P.scarf, acc: 'pompom', accColor: P.beanie };
+export const avatarDef = () => R.list.find(d => d.id === album.avatar) || original;
+/** só os já conquistados (ou o pinguim) */
+export const setAvatar = id => { album.avatar = has(id) ? id : null; };
 export const complete = () => R.list.every(d => has(d.id));
 export const albumMul = () => (complete() ? 1 + R.completeBonus : 1);
 export const albumReward = state => R.reward.base + R.reward.perLevel * (state.level - 1);
@@ -28,6 +34,7 @@ export function collect(state, def) {
   if (complete()) state.emit('tip', { text: `Álbum completo! Preço +${Math.round(R.completeBonus * 100)}% para sempre.` });
 }
 
-export function restore(ids) {   // save antigo não tem o campo: álbum vazio
+export function restore(ids, avatar) {   // save antigo não tem os campos: álbum vazio, pinguim
   album.found = Array.isArray(ids) ? R.list.map(d => d.id).filter(id => ids.includes(id)) : [];
+  setAvatar(avatar);
 }

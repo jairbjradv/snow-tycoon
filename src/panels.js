@@ -1,7 +1,7 @@
 import { config } from './config.js';
 import { fmt } from './state.js';
 import { coinIcon, rarePortrait, stampIcon } from './models.js';
-import { album, has, albumReward } from './album.js';
+import { album, has, albumReward, original, avatarDef, setAvatar } from './album.js';
 import { setBlocked } from './input.js';
 import { motion, setReduce } from './feel.js';
 import { tut } from './tutorial.js';
@@ -27,10 +27,14 @@ const CSS = `
 #painel li { display:flex; gap:6px; margin-bottom:3px; padding:5px 8px; border-radius:10px; background:#e2f1f8; text-align:left; }
 #painel li span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #painel li.eu { background:#ffe27a; outline:2px solid #ff8a5b; }
-#painel .album { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:8px 0; }
-#painel .album div { padding:4px 1px; border-radius:12px; background:#e2f1f8; font-size:11px; line-height:1.15; color:#5a6b86; }
+#painel .album { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin:8px 0; }
+#painel .album > * { min-width:0; min-height:0; padding:4px 2px; border-radius:12px; background:#e2f1f8; box-shadow:none; font:800 11px/1.15 system-ui,sans-serif; color:#5a6b86; }
 #painel .album .ok { background:#ffe27a; color:#14264a; }
-#painel .album img { display:block; width:100%; }
+#painel .album .uso { outline:3px solid #1f9c94; }
+#painel .album img { display:block; width:78%; margin:0 auto; }
+#painel .album small { display:block; font-size:9.5px; }
+#painel .album em { display:block; margin-top:3px; padding:6px 0; border-radius:10px; background:#ff8a5b; font-size:14px; font-style:normal; font-weight:900; }
+#painel li img { width:22px; height:22px; margin:-3px 0; }
 #painel { position:absolute; inset:0; z-index:9; display:flex; align-items:center; justify-content:center; padding:12px; box-sizing:border-box; background:rgba(8,14,36,.66); pointer-events:auto; }
 #painel .card { width:100%; max-width:340px; max-height:100%; overflow:auto; touch-action:pan-y; box-sizing:border-box; padding:14px; border-radius:20px; background:#f4fdff; border:3px solid #6fe0d6; color:#14264a; text-align:center; font-weight:800; }
 #painel h3 { margin:2px 0 10px; font-size:21px; font-weight:900; }
@@ -76,6 +80,7 @@ const CSS = `
 `;
 
 let ctx = null, btn, albumBtn, rankBtn, vilaBtn, board = null, box = null, kind = '', key = '', wait = 0, checkDaily = true, tick = 0;
+let pick = '';   // álbum: id tocado (mostra "Usar")
 const coin = (v, round) => `<img alt="moedas" src="${coinIcon()}" style="width:1em;height:1em;vertical-align:-0.15em;margin-right:3px">${fmt(v, round)}`;
 
 const pct = v => Math.round((v - 1) * 100);
@@ -96,7 +101,7 @@ function boardHtml() {
   const { rows, offline } = board, i = rows.findIndex(r => r.eu), me = rows[i], next = rows[i - 1];
   const goal = next ? `Faltam ${coin(next.pontos - me.pontos + 1, Math.ceil)} para passar ${esc(next.nome)}` : 'Ninguém tem mais que você!';
   return `${offline ? '<p>Ranking online indisponível: mostrando o local.</p>' : ''}<div class="nota">Você está em <b>${me.pos}º</b> com ${coin(me.pontos)}<br>${goal}<br><small>Caixa ${coin(ctx.state.money)} + cofre ${coin(village.vault)}</small></div>
-<ol>${rows.map(r => `<li class="${r.eu ? 'eu' : ''}"><b>${r.pos}º</b><span>${esc(r.nome)}</span>${coin(r.pontos)}</li>`).join('')}</ol>`;
+<ol>${rows.map(r => `<li class="${r.eu ? 'eu' : ''}"><b>${r.pos}º</b>${r.eu ? `<img alt="" src="${rarePortrait(avatarDef())}">` : ''}<span>${esc(r.nome)}</span>${coin(r.pontos)}</li>`).join('')}</ol>`;
 }
 const VIEWS = {
   // passaporte com a rota: o próximo destino em destaque, o resto em silhueta até ser comprado ou visitado.
@@ -122,7 +127,13 @@ const VIEWS = {
   },
   album: () => {
     const list = config.rares.list, n = list.filter(d => has(d.id)).length, pct = Math.round(config.rares.completeBonus * 100);
-    return `<h3>Álbum ${n}/${list.length}</h3><p>Clientes raros aparecem de vez em quando na fila. Cada novidade atendida vale ${coin(albumReward(ctx.state))}.</p><div class="album">${list.map(d => `<div class="${has(d.id) ? 'ok' : ''}"><img alt="" src="${rarePortrait(d, has(d.id))}">${has(d.id) ? d.name : '???'}</div>`).join('')}</div><p>${n === list.length ? `✔ Completo: preço +${pct}% para sempre` : `Complete e ganhe preço +${pct}% para sempre`}</p><button class="larga" data-fechar>Fechar</button>`;
+    const cell = d => {
+      if (d !== original && !has(d.id)) return `<div><img alt="" src="${rarePortrait(d, false)}">???<small>Atenda na fila</small></div>`;
+      const on = d === avatarDef();
+      const extra = on ? '<small>✔ Em uso</small>' : pick === d.id ? '<em>Usar</em>' : '<small>Tocar</small>';
+      return `<button class="ok${on ? ' uso' : ''}" data-${pick === d.id && !on ? 'usar' : 'ver'}="${d.id}"><img alt="" src="${rarePortrait(d)}">${d.name}${extra}</button>`;
+    };
+    return `<h3>Álbum ${n}/${list.length}</h3><p>Clientes raros aparecem de vez em quando na fila. Cada novidade atendida vale ${coin(albumReward(ctx.state))}. Toque num conquistado para jogar com ele.</p><div class="album">${[original, ...list].map(cell).join('')}</div><p>${n === list.length ? `✔ Completo: preço +${pct}% para sempre` : `Complete e ganhe preço +${pct}% para sempre`}</p><button class="larga" data-fechar>Fechar</button>`;
   },
   // moldura fixa (não redesenha o campo enquanto se digita); só o miolo muda
   ranking: () => '<h3>Ranking</h3><p>Vale o dinheiro que sobra: caixa + cofre.</p><input aria-label="Seu apelido" placeholder="Seu apelido" autocomplete="off" enterkeyhint="done"><div></div><button class="larga" data-fechar>Fechar</button>',
@@ -147,7 +158,7 @@ function render() {
 
 export function open(k) {
   close();
-  kind = k; key = '';
+  kind = k; key = ''; pick = '';
   box = document.createElement('div');
   box.id = 'painel';
   box.className = k;
@@ -176,6 +187,8 @@ function onClick(e) {
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
   if (b.dataset.calmo != null) { setReduce(!motion.reduce); render(); return; }
+  if (b.dataset.ver != null) { pick = b.dataset.ver; render(); return; }
+  if (b.dataset.usar != null) { setAvatar(b.dataset.usar); pick = ''; save(); render(); return; }
   if (b.dataset.meta != null) { claimGoal(+b.dataset.meta); save(); render(); return; }
   if (b.dataset.mudar != null && moveVillage()) return;   // a página recarrega já no novo destino
   if (b.dataset.pagar != null) {

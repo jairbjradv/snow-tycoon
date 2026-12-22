@@ -115,7 +115,6 @@ export function update(dt, ctx) {
   const lv = Math.min(state.registerLv, R.intervals.length);
   register.group.visible = lv > 0;
   if (lv > 0) {
-    register.setLevel(lv);
     register.tick(dt);
     tAuto += dt;
     if (tAuto >= R.intervals[lv - 1]) { tAuto = 0; autoCollect(state); }

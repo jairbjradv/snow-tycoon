@@ -1,9 +1,24 @@
 import * as THREE from 'three';
 import { config } from './config.js';
-import { makePlayer, makeCountBadge, makeZoneRing } from './models.js';
+import { makePlayer, makeRareCustomer, makeCountBadge, makeZoneRing } from './models.js';
 import { speedBonus } from './village.js';
+import { album, avatarDef, original } from './album.js';
 
-const { group, body } = makePlayer();
+const { group, body, skin } = makePlayer();
+
+// avatar: o pinguim (skin) ou um raro do álbum no lugar dele; a pilha continua filha de body
+let worn = null, costume = null;
+function dress() {
+  worn = album.avatar;
+  if (costume) body.remove(costume);
+  const def = avatarDef();
+  costume = def === original ? null : makeRareCustomer(def);
+  skin.visible = !costume;
+  if (!costume) return;
+  costume.castShadow = true;
+  costume.scale.setScalar(config.rares.avatarScale);
+  body.add(costume);
+}
 
 // Pilhas nas costas: uma independente por tipo ('raw' | 'cooked' | 'money' | 'wood'), em colunas. Itens ficam dentro de `body`.
 const KINDS = Object.keys(config.stackKinds);
@@ -56,6 +71,7 @@ export function init(ctx) {
 
 export function update(dt, ctx) {
   const { input } = ctx;
+  if (album.avatar !== worn) dress();
   const spd = config.playerSpeed * ctx.state.speedMul * speedBonus();
   group.position.x += input.x * spd * dt;
   group.position.z += input.z * spd * dt;

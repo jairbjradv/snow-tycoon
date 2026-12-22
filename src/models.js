@@ -480,8 +480,9 @@ export function makePlayer() {
       ball(0.11, P.foot, { sy: 0.4, sz: 1.45, x: s * 0.14, y: 0.05, z: 0.11 }, 10, 6),       // pé
     );
   }
-  body.add(mesh(merge(parts), vstd(0.72), 0, 0, 0, true));
-  return { group, body };
+  const skin = mesh(merge(parts), vstd(0.72), 0, 0, 0, true);
+  body.add(skin);
+  return { group, body, skin };
 }
 
 /** Chef, a morsa de avental: { group, body, arm (pivô p/ balançar a pá), hand (âncora do peixe carregado) }. */
@@ -537,7 +538,7 @@ export function makeChef() {
 }
 
 /** Partes fundidas de uma lontra ajudante (cauda baixa para não atravessar a pilha). `hat` = partes do chapéu. */
-function otterParts(vest, hat = []) {
+function otterParts(vest, hat = [], arms = true) {
   const O = T.otter;
   const parts = [
     capsule(0.23, 0.34, O.fur, { y: 0.5 }, 4, 10),
@@ -553,11 +554,11 @@ function otterParts(vest, hat = []) {
     ...hat,
   ];
   for (const s of [-1, 1]) {
-    parts.push(
+    if (arms) parts.push(
       capsule(0.07, 0.2, O.fur, { rx: Math.PI / 2 - 0.5, x: s * 0.25, y: 0.58, z: 0.13 }, 2, 6),
       ball(0.075, O.tail, { x: s * 0.25, y: 0.5, z: 0.27 }, 8, 6),
-      ball(0.1, O.tail, { sy: 0.5, sz: 1.5, x: s * 0.13, y: 0.05, z: 0.08 }, 8, 6),
     );
+    parts.push(ball(0.1, O.tail, { sy: 0.5, sz: 1.5, x: s * 0.13, y: 0.05, z: 0.08 }, 8, 6));
     for (let k = 0; k < 2; k++) parts.push(cyl(0.005, 0.005, 0.17, '#fff6e6', { rz: Math.PI / 2 + s * (0.1 - k * 0.24), x: s * 0.19, y: 0.975 - k * 0.028, z: 0.24 }, 4));
   }
   return parts;
@@ -1441,7 +1442,32 @@ export function makeChest() {
   } };
 }
 
-/** Caixa registradora de gelo sobre um balcão. { group, mouthY, setLevel(1..3), ring(), tick(dt) } */
+/** Atendente da caixa (lontra de boné e colete próprios): braços num pivô só, para digitar e comemorar. { group, tick(dt), cheer() } */
+function makeClerk() {
+  const K = config.register.clerk, O = T.otter, group = new THREE.Group(), body = new THREE.Group(), arms = new THREE.Group();
+  const cap = [dome(0.2, K.vest, { sy: 0.8, y: 1.17 }), rbox(0.22, 0.035, 0.18, K.vest, { y: 1.19, z: 0.22 }, 0.012), ball(0.045, T.coin.gold, { y: 1.25, z: 0.18 }, 8, 6)];
+  body.add(mesh(merge(otterParts(K.vest, cap, false)), vstd(0.75), 0, 0, 0, true));
+  arms.position.set(0, 0.72, 0.08);   // ombros
+  arms.add(mesh(merge([-1, 1].flatMap(s => [
+    capsule(0.065, 0.26, O.fur, { rx: Math.PI / 2, x: s * 0.22, z: 0.18 }, 2, 6),
+    ball(0.085, O.tail, { x: s * 0.2, z: 0.38 }, 8, 6),
+  ])), vstd(0.75)));
+  body.add(arms);
+  group.add(body);
+  group.position.set(K.x, 0, K.z); group.rotation.y = K.ry; group.scale.setScalar(K.scale);
+  let t = 0, joy = 0;
+  return { group,
+    cheer() { joy = K.cheer; },
+    tick(dt) {
+      t += dt; joy = Math.max(0, joy - dt);
+      const up = Math.min(1, joy * 6);   // 0 digitando, 1 de braços erguidos
+      body.position.y = up * Math.abs(Math.sin(t * 11)) * 0.18;
+      arms.rotation.set(-0.2 - up * 1.7, 0, (1 - up) * Math.sin(t * K.typeSpeed) * 0.22);   // o balanço alterna as patas
+      arms.scale.x = 1 + up * 0.7;   // abre os braços para não sumirem dentro da cabeça
+    } };
+}
+
+/** Caixa registradora de gelo sobre um balcão, com atendente. { group, mouthY, ring(), tick(dt) } */
 export function makeRegister() {
   const bx = (w, h, d, x, y, z, c, o = {}) => rbox(w, h, d, c, { x, y, z, ...o }, 0.04);
   const parts = [
@@ -1455,13 +1481,12 @@ export function makeRegister() {
   for (let i = 0; i < 8; i++) parts.push(cyl(0.045, 0.045, 0.05, i % 3 ? '#fff6e6' : '#ff8a5b', { rx: 0.4, x: (i % 4 - 1.5) * 0.18, y: 1.06 - Math.floor(i / 4) * 0.055, z: 0.04 + Math.floor(i / 4) * 0.13 }, 8));
   parts.push(cyl(0.16, 0.16, 0.04, T.coin.gold, { rx: Math.PI / 2, y: 0.33, z: 0.45 }, 14));
   const group = new THREE.Group(), body = mesh(merge(parts), vstd(0.6), 0, 0, 0, true);
-  const tag = makeTag(1.7); tag.sprite.position.set(0, 1.85, 0);
-  group.add(body, tag.sprite);
+  const clerk = makeClerk();
+  group.add(body, clerk.group);
   let kick = 0;
   return { group, mouthY: 1.15,
-    setLevel(lv) { tag.set(`CAIXA Nv${lv}`, false); },
-    ring() { kick = 1; },
-    tick(dt) { kick = Math.max(0, kick - dt * 6); body.scale.set(1 + kick * 0.06, 1 - kick * 0.08, 1 + kick * 0.06); } };
+    ring() { kick = 1; clerk.cheer(); },
+    tick(dt) { kick = Math.max(0, kick - dt * 6); body.scale.set(1 + kick * 0.06, 1 - kick * 0.08, 1 + kick * 0.06); clerk.tick(dt); } };
 }
 
 let ringTex = null;
