@@ -1,6 +1,7 @@
 // Bot de teste (dev): import('/test-bot.js') no console da página. Define window.__run(secs, opts).
 // opts.estrategia: 'barato' (compra o que falta menos), 'gargalo' (ataca o que o indicador aponta) ou
-// 'so:carga' / 'so:preco,velocidade' (só essas melhorias). opts.ate: para ao chegar a N níveis. opts.dt: passo (s).
+// 'so:carga' / 'so:preco,velocidade' (só essas melhorias), 'ordem:carga,preco,...' (repete uma ordem de compras).
+// opts.ate: para ao chegar a N níveis. opts.dt: passo (s).
 const g = window.__game, { config, state, player, input } = g;
 // mesma versão (?v=) que a página carregou, para não duplicar módulos
 const mod = name => import(new URL(`src/${name}.js`, location.href).href);
@@ -8,6 +9,7 @@ const K = (await mod('stations')).kitchen;
 const Wd = (await mod('firewood')).wood;
 const Cm = await mod('customers'), Mo = await mod('money'), P = await mod('pads');
 const up = await mod('upgrades'), Gg = await mod('gargalo');
+const Ret = await mod('retention'), Al = await mod('album');
 const { usesWood } = await mod('village');
 const log = []; let simT = 0, strategy = 'barato';
 state.on('padBought', e => log.push({ t: +simT.toFixed(1), id: `${e.id}:${e.lv}` }));
@@ -22,6 +24,7 @@ const HELP = {
 };
 function choose() {
   const open = P.open().sort((a, b) => a.left - b.left);
+  if (strategy.startsWith('ordem:')) { const id = strategy.slice(6).split(',')[log.length]; return open.find(o => o.id === id) ?? open[0]; }
   if (strategy.startsWith('so:')) { const ids = strategy.slice(3).split(','); return open.find(o => ids.includes(o.id)); }
   if (strategy === 'gargalo') {
     const want = open.find(o => (HELP[Gg.bottleneck.cur] ?? []).includes(o.id));
@@ -41,8 +44,18 @@ function paying(bills) {
   if (state.money >= goal.left || bills >= config.moneyCap) pay = true;
   return pay && !away;
 }
-let loading = false;
-const bot = { update() {
+// moedas que vieram de prêmios (o resto é venda). Como uma pessoa, o bot recebe o diário e as metas prontas.
+const prizes = { missao: 0, metas: 0, diario: 0, album: 0 };
+state.on('missionEnd', e => { if (e.ok) prizes.missao += e.reward; });
+state.on('albumNew', () => { prizes.album += Al.albumReward(); });
+function claim() {
+  const got = (key, fn) => { const before = state.totalEarned; fn(); prizes[key] += state.totalEarned - before; };
+  if (Ret.daily().due) got('diario', Ret.claimDaily);
+  Ret.volta.goals.forEach((gl, i) => { if (Ret.goalReady(gl)) got('metas', () => Ret.claimGoal(i)); });
+}
+let loading = false, clk = 0;
+const bot = { update(dt) {
+  if ((clk += dt) >= 1) { clk = 0; claim(); }
   const s = player.stack, p = player.group.position, cap = state.carryCap;
   const at = (x, z, r = 1.0) => Math.hypot(p.x - x, p.z - z) < r;
   const cp = config.cookedPad, rp = config.rawPad, tz = config.tank.zone;
@@ -81,5 +94,5 @@ window.__run = (secs, { estrategia = strategy, ate = Infinity, dt = 1 / 60 } = {
     if ((mark += dt) >= 1) { mark = 0; const k = Gg.bottleneck.cur ?? '-'; seen[k] = (seen[k] || 0) + 1; }
   }
   return { t: +simT.toFixed(1), buys: state.buys, earned: state.totalEarned, money: state.money, firsts: { ...firsts },
-    levels: { ...up.levels }, gargalos: { ...seen }, q: Cm.crowds.map(c => c.queue.length), stars: +state.reputation.toFixed(2), trays: K.trays.map(t => t.stock), raw: K.rawStock, cooked: K.cooked, tank: Math.floor(K.tankStock) };
+    levels: { ...up.levels }, premios: { ...prizes }, gargalos: { ...seen }, q: Cm.crowds.map(c => c.queue.length), stars: +state.reputation.toFixed(2), trays: K.trays.map(t => t.stock), raw: K.rawStock, cooked: K.cooked, tank: Math.floor(K.tankStock) };
 };

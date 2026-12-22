@@ -121,7 +121,7 @@ function applyCountry(L) {
 
 function apply() {
   const L = look();
-  Object.assign(config.world, L.world);
+  Object.assign(config.world, L.world && { plank: false, ...L.world });
   if (L.scarves) config.theme.scarves = L.scarves;
   config.wood.perBatch *= L.wood ?? 1;
   Object.assign(config.spoil, L.spoil);
@@ -130,12 +130,6 @@ function apply() {
   if (!village.n) return;
   const mid = midCost(village.n);   // os preços das melhorias crescem em upgrades.cost
   config.levels = config.levels.map(v => nice(v * mid));
-  // prêmios acompanham a economia da vila para continuarem valendo a pena
-  const R = config.retention, up = v => nice(v * mid);
-  for (const k of ['base', 'perLevel']) { config.missions.reward[k] = up(config.missions.reward[k]); config.rares.reward[k] = up(config.rares.reward[k]); }
-  for (const t of Object.values(R.goals.types)) t.reward = up(t.reward);
-  R.goals.types.coins.base = up(R.goals.types.coins.base);
-  R.daily.rewards = R.daily.rewards.map(up);
 }
 
 export function init() {

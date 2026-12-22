@@ -1,3 +1,4 @@
+import { prize } from './retention.js';
 import { config } from './config.js';
 
 // Clientes raros e álbum (lógica; a fila fica em customers.js e o painel em panels.js).
@@ -12,7 +13,7 @@ export const avatarDef = () => R.list.find(d => d.id === album.avatar) || origin
 export const setAvatar = id => { album.avatar = has(id) ? id : null; };
 export const complete = () => R.list.every(d => has(d.id));
 export const albumMul = () => (complete() ? 1 + R.completeBonus : 1);
-export const albumReward = state => R.reward.base + R.reward.perLevel * (state.level - 1);
+export const albumReward = () => prize(R.reward);
 
 /** sorteia o próximo raro (de preferência um que falta) e rearma a espera */
 export function nextRare() {
@@ -27,10 +28,10 @@ export function collect(state, def) {
   if (has(def.id)) return;
   album.found.push(def.id);
   album.news = true;
-  const prize = albumReward(state);
-  state.addMoney(prize);
+  const coins = albumReward();
+  state.addMoney(coins);
   state.emit('albumNew', { id: def.id });
-  state.emit('tip', { text: `Novo no álbum: ${def.name}! +${prize} moedas` });
+  state.emit('tip', { text: `Novo no álbum: ${def.name}! +${coins} moedas` });
   if (complete()) state.emit('tip', { text: `Álbum completo! Preço +${Math.round(R.completeBonus * 100)}% para sempre.` });
 }
 

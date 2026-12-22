@@ -41,6 +41,7 @@ const camBase = new THREE.Vector3();
 let shakeT = 0, wall = null, meltT = -1, zoom = 1, zoomTarget = 1;
 let wall2 = null, melt2T = -1, decor = null;   // muro oeste (pad 'expand2') e decoração por nível
 let extra = null;   // enfeites próprios da vila
+let lights = null;
 let intro = 0;   // 0 = câmera do título, 1 = câmera do jogo
 const titlePos = new THREE.Vector3(), titleLook = new THREE.Vector3(), lookAt = new THREE.Vector3();
 
@@ -79,7 +80,8 @@ export function init(ctx) {
   extra = makeVillageDecor(look().decor, config.villages.spots, look().moenda);
   if (extra) scene.add(extra.group);
   const fence = makeFence(W);
-  scene.add(makeGround(W), makeLights(W), fence, makeScenery(W));
+  lights = makeLights(W);
+  scene.add(makeGround(W), lights, fence, makeScenery(W));
   wall = makeIceWall(W.iceWall);
   wall2 = makeIceWall(W.iceWall2);
   decor = makeDecor(W, fence.userData.pts);
@@ -118,6 +120,7 @@ export function update(dt, ctx) {
   const p = ctx.player.group.position, fit = (camera.userData.fitMul || 1) * zoom * punch;
   // fora do título, além da borda do chão aparece a cor da névoa (nunca o azul-escuro do topo do céu)
   if (intro >= 1 && scene.background === skyTex) scene.background = scene.fog.color;
+  lights.userData.follow(p.x, p.z - 4);   // a câmera vê mais à frente do jogador do que atrás
   camTarget.set(p.x, 0, p.z).add(camOffset.clone().multiplyScalar(fit));
   if (!snapped) { camBase.copy(camTarget); snapped = true; }
   else camBase.lerp(camTarget, 1 - Math.exp(-C.lerp * dt));

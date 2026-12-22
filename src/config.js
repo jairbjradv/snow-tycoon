@@ -21,10 +21,12 @@ export const config = {
   world: {
     sizeX: 60, sizeZ: 62,   // chão (centrado em cx, cz)
     cx: 0, cz: -6,
-    snowColor: 0xe8f1fa,
+    snowColor: 0xb6d3f7,    // neve fria lá fora: contrasta com o deck quente
     skyColor: 0xcfe3f2,
-    floorColor: 0x9fd2d6,   // gelo azul-esverdeado do restaurante
-    fenceColor: 0x8d97ab,   // pedra da mureta
+    floorColor: 0xc98f55,   // deck de madeira mel do restaurante
+    plank: true,            // piso de tábuas (só na vila inicial; village.js desliga nas outras)
+    fenceColor: 0x5b6784,   // pedra da mureta
+    contrast: { hemi: 0.8, sun: 1.25 },   // multiplica as luzes de qualquer vila: menos luz chapada, sombra mais marcada
     // cobertura (neve) da mureta, barracas e lenha; manchas/riscos do piso; água e borda do buraco de pesca
     capColor: '#f4fbff', patch: 'rgba(240,252,255,.5)', crack: 'rgba(232,255,255,.45)', edge: '244,251,255',
     water: ['#06203a', '#13577a'], rim: ['#8fdcea', '#f4fbff', '#d6ecfa'], stars: true, tint: true,   // tint = reflexo da aurora ao longe
@@ -32,7 +34,7 @@ export const config = {
     sky: ['#0d1638', '#1f2f66', '#4a6aa8', '#b9e6ea', '#d8f0f4'],
     fogColor: 0xc4e2ee,
     auroraBoost: 1,
-    floorSpots: ['54,150,165', '210,245,245'],
+    floorSpots: ['150,90,45', '255,222,170'],
     light: { sky: 0xd8f0ff, ground: 0x9fa8d0, hemi: 1.35, sun: 0xfff0dc, sunPower: 2.1 },
     // área do restaurante cercada (centro x,z e tamanho): precisa caber as filas e o campo de melhorias (ao norte)
     restaurant: { x: 0, z: -8.25, w: 36, d: 36.5 },
@@ -128,12 +130,16 @@ export const config = {
   spoil: { minPads: 3, limit: 24, delay: 12, interval: 1.2 },   // acima de `limit` por `delay` s perde 1 a cada `interval` s
 
   // ---- Desafio 4: missões com tempo ----
+  // cada missão cumprida alonga a seguinte (alvo maior), aperta o fator e aumenta o intervalo. Prêmio em segundos de renda.
   missions: {
-    unlockPads: 4, firstDelay: 12, gap: 25,
-    reward: { base: 200, perLevel: 250 },
-    serve: { time: 60, factor: 0.8, min: 8, max: 60 },   // meta = peixes servidos no último minuto * factor
-    orders: { time: 60, factor: 0.8, min: 4, max: 30 },
-    vip: { time: 90, count: 3 },                          // promove clientes das filas a VIP
+    unlockPads: 4, firstDelay: 30, gap: 120, gapStep: 20, gapMax: 360,
+    reward: 30,                       // s de renda atual
+    timeStep: 6, timeMax: 2,          // +6 s de duração por missão cumprida, até 2x
+    factor: 0.75, factorStep: 0.03, factorMax: 0.95,   // meta = produção do último 1,5 min x duração x fator (sempre alcançável)
+    window: 90,
+    serve: { time: 60, min: 8, max: 600 },
+    orders: { time: 60, min: 4, max: 300 },
+    vip: { time: 90, count: 3, countMax: 6 },   // promove clientes das filas a VIP (+1 a cada 3 cumpridas)
     keep: { time: 90 },
   },
 
@@ -259,7 +265,7 @@ export const config = {
   // need[n] = o que falta para poder comprar o nível n: ['buys', total de níveis] ou [id, nível de outra melhoria]
   upgradeGrowth: 1.35,    // preço do nível seguinte de uma mesma melhoria
   // ritmo: multiplicador de TODOS os preços pelo total de níveis comprados [níveis, x] (interpolado; além do último, segue a curva)
-  pace: [[0, 1], [12, 4], [24, 9], [36, 13], [48, 16], [60, 22], [90, 38]],
+  pace: [[0, 1.6], [2, 3], [6, 4.2], [12, 4.9], [24, 6.2], [36, 7.2], [48, 9], [60, 13], [72, 21], [90, 32]],
   upgrades: [
     { id: 'carga', slot: 0, icon: 'stack', label: 'CARGA', base: 140,
       carry: [10, 13, 16, 18, 20, 22, 24, 26, 28, 30, 33], interval: [0.15, 0.138, 0.127, 0.117, 0.108, 0.1, 0.092, 0.085, 0.078, 0.072, 0.066],
@@ -328,7 +334,7 @@ export const config = {
   villages: {
     list: [
       { id: 'geleira', name: 'Vila da Geleira', rule: 'Gelo azul e céu claro. Onde tudo começou.' },
-      { id: 'brasil', name: 'Brasil', country: true, ticket: 150000,
+      { id: 'brasil', name: 'Brasil', country: true, ticket: 350000,
         souvenir: { icon: '🪢', name: 'Rede de Balanço', text: 'renda com o jogo fechado +50%', away: 1.5 },
         rule: 'Pastel com caldo: pedido de 2 ou mais leva um copo de caldo de cana e paga +35%.', combo: 0.35,
         food: { one: 'pastel', many: 'pastéis', label: 'PASTEL', verb: 'Frite', take: 'Pegue o pastel!', busy: 'O chef está fritando…', spoiled: 'Pastel pronto murchando!',
@@ -339,7 +345,7 @@ export const config = {
           patch: 'rgba(255,244,205,.4)', crack: 'rgba(150,100,50,.28)', edge: '120,180,90', water: ['#0b4a52', '#1f93a0'], rim: ['#d9b071', '#e6c38f', '#7fbf5a'],
           light: { sky: 0xfff4e0, ground: 0xa8a878, hemi: 1.3, sun: 0xffedc0, sunPower: 2.1 } },
         scarves: [['#1f9d55', '#188446', '#2bb566'], ['#f2b21f', '#e09e10', '#ffc437'], ['#1f6fd0', '#195cb0', '#2f85ea'], ['#e4555f', '#cc3f4b', '#f26a73']] },
-      { id: 'japao', name: 'Japão', country: true, ticket: 500000,
+      { id: 'japao', name: 'Japão', country: true, ticket: 900000,
         souvenir: { icon: '🪭', name: 'Leque de Papel', text: 'você anda 10% mais rápido', speed: 1.1 },
         rule: 'Sushi fresquinho: sem fogo e sem lenha, e pedido servido depressa paga +40%.', fastBonus: 0.4, lenha: 'nunca',
         food: { one: 'sushi', many: 'sushis', label: 'SUSHI', verb: 'Corte', take: 'Pegue o sushi!', busy: 'O chef está cortando…', spoiled: 'Sushi passando do ponto!',
@@ -350,7 +356,7 @@ export const config = {
           patch: 'rgba(255,185,208,.6)', crack: 'rgba(110,85,45,.3)', edge: '255,205,220', water: ['#123a52', '#2a7f92'], rim: ['#8a8f9c', '#b5bac6', '#6f8f58'],
           light: { sky: 0xfff0f4, ground: 0xa89098, hemi: 1.3, sun: 0xffe2d0, sunPower: 1.9 } },
         scarves: [['#2b3f8c', '#223478', '#3650a8'], ['#d93a4a', '#c02c3c', '#ea505f'], ['#2f9c8a', '#278676', '#3bb5a1'], ['#e88bb0', '#d6749b', '#f4a3c4']] },
-      { id: 'italia', name: 'Itália', country: true, ticket: 900000,
+      { id: 'italia', name: 'Itália', country: true, ticket: 1700000,
         souvenir: { icon: '🥖', name: 'Rolo de Massa', text: 'cada venda vale +10%', sale: 1.1 },
         rule: 'Forno a lenha desde o começo: busque toras, e cada pizza vale +40%.', price: 1.4, lenha: 'sempre',
         food: { one: 'pizza', many: 'pizzas', label: 'PIZZA', verb: 'Asse', take: 'Pegue a pizza!', busy: 'O chef está assando…', spoiled: 'Pizza pronta esfriando!',
@@ -361,7 +367,7 @@ export const config = {
           patch: 'rgba(255,228,196,.28)', crack: 'rgba(100,45,25,.4)', edge: '225,215,160', water: ['#0a3a62', '#1c7fb0'], rim: ['#cfc2a0', '#e8dcc0', '#8a9a55'],
           light: { sky: 0xfff6e8, ground: 0xa89878, hemi: 1.25, sun: 0xffe8c0, sunPower: 2 } },
         scarves: [['#2f8f4e', '#277a42', '#3aa85e'], ['#d93a2f', '#c02e24', '#ea4f43'], ['#f1ead8', '#e0d8c2', '#fff8e8'], ['#2a5fb0', '#22509a', '#3673cc']] },
-      { id: 'mexico', name: 'México', country: true, ticket: 1600000,
+      { id: 'mexico', name: 'México', country: true, ticket: 2800000,
         souvenir: { icon: '🧺', name: 'Cesto Trançado', text: 'carga nas costas +3', carry: 3 },
         rule: 'Fome de taco: quase todo mundo pede 2 ou 3 de uma vez, e pedido grande paga mais.', orders: [[12, 33, 55]],
         food: { one: 'taco', many: 'tacos', label: 'TACO', verb: 'Prepare', take: 'Pegue o taco!', busy: 'O chef está na chapa…', spoiled: 'Taco pronto amolecendo!',
@@ -402,7 +408,7 @@ export const config = {
   prestige: {
     costStart: 1.3, costEnd: 4.5,   // 2ª vila: custo do 1º ladrilho x1,3 até o último x4,5
     costGrow: 1.5,                  // cada vila seguinte multiplica os dois
-    starEvery: 6000,                // estrelas = renda da vila / (starEvery x custo médio da vila)
+    starEvery: 50000,                // estrelas = renda da vila / (starEvery x custo médio da vila)
     priceStar: 0.08,                // +8% de preço por estrela
     speedStar: 0.015, speedMax: 0.6,   // +1,5% de velocidade (você e ajudantes), até +60%
   },
@@ -447,16 +453,19 @@ export const config = {
   // ---- Motivos para voltar (retention.js / panels.js) ----
   retention: {
     openDelay: 2,           // s de jogo antes de abrir sozinho o painel de volta / prêmio diário
+    floor: 40,              // prêmio mínimo (sem renda ainda)
     goals: {
       slots: 3,
-      rewardGrow: 0.6,      // recompensa x (1 + rewardGrow*(nível-1))
-      // need = base x (1 + grow*(nível-1)), arredondado
+      reward: 30,           // s de renda atual
+      step: 1.8,            // cada meta do mesmo tipo concluída pede 1,8x mais
+      coinSeconds: [240, 120],  // meta de moedas: pelo menos 4 min de renda, +2 min por conclusão
+      // need = base x (1 + grow*(nível-1)) x step^concluídas, arredondado
       types: {
-        serve:   { text: 'Sirva {n} peixes',    base: 25,  grow: 0.6, reward: 90 },
-        orders:  { text: 'Faça {n} vendas',      base: 15,  grow: 0.5, reward: 100 },
-        coins:   { text: 'Recolha {n} moedas',   base: 250, grow: 1.5, reward: 80 },
-        cook:    { text: 'Cozinhe {n} peixes',   base: 20,  grow: 0.6, reward: 80 },
-        upgrade: { text: 'Compre {n} melhoria{s}', base: 1, grow: 0.3, reward: 150 },
+        serve:   { text: 'Sirva {n} peixes',    base: 80,  grow: 0.6 },
+        orders:  { text: 'Faça {n} vendas',      base: 50,  grow: 0.5 },
+        coins:   { text: 'Recolha {n} moedas',   base: 250, grow: 1.5 },
+        cook:    { text: 'Cozinhe {n} peixes',   base: 70,  grow: 0.6 },
+        upgrade: { text: 'Compre {n} melhoria{s}', base: 3, grow: 0.3 },
       },
     },
     away: {
@@ -467,8 +476,7 @@ export const config = {
       maxSeconds: 1800,     // teto de 30 min (= 3 min de renda jogando): voltar não compra uma leva de melhorias
     },
     daily: {
-      rewards: [100, 150, 220, 320, 450, 650, 1000],
-      grow: 0.4,            // prêmio x (1 + grow*(nível-1))
+      seconds: [30, 35, 40, 45, 50, 55, 60],   // s de renda por dia da sequência
     },
   },
   // ---- Eventos curtos (events.js): um por vez, depois de `unlockPads` compras. Nenhum muda a chegada de clientes. ----
@@ -494,7 +502,7 @@ export const config = {
     newChance: 0.8,                     // chance de vir um que ainda falta no álbum
     patienceMul: 1.8, scale: 1.1,
     avatarScale: 1.12,                  // raro usado como avatar: iguala a altura do pinguim (antes de scale.player)
-    reward: { base: 200, perLevel: 150 },   // prêmio na 1ª vez de cada um
+    reward: 30,                         // prêmio na 1ª vez de cada um, em s de renda
     completeBonus: 0.05,                // álbum completo: +5% no preço, para sempre
     // species: penguin | seal | bear; coat/belly = corpo; scarf = cachecol; acc = acessório
     list: [

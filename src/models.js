@@ -1748,16 +1748,32 @@ export function makeGround(W) {
       x.fillStyle = gr; x.fillRect(px - r, py - r, r * 2, r * 2);
     };
     for (let i = 0; i < 90; i++) spot(rnd() * S, rnd() * S, 50 + rnd() * 130, rnd() > 0.5 ? W.floorSpots[0] : W.floorSpots[1], 0.1 + rnd() * 0.18);
-    // rachaduras finas no gelo
-    x.lineCap = 'round';
-    for (let i = 0; i < 34; i++) {
-      let px = rnd() * S, py = rnd() * S, a = rnd() * 6.3;
-      x.beginPath(); x.moveTo(px, py);
-      for (let k = 0; k < 5; k++) { a += (rnd() - 0.5) * 1.4; px += Math.cos(a) * 24; py += Math.sin(a) * 24; x.lineTo(px, py); }
-      x.strokeStyle = W.crack; x.lineWidth = 1.5 + rnd() * 1.5; x.stroke();
+    if (W.plank) {
+      // deck: tábuas no sentido leste-oeste, cada uma com um tom, junta escura e emendas desencontradas
+      const h = S / 40;
+      for (let r = 0; r < 40; r++) {
+        const y = r * h;
+        for (let px = -rnd() * 300; px < S;) {
+          const len = 200 + rnd() * 220;
+          x.fillStyle = rnd() > 0.5 ? `rgba(255,225,180,${rnd() * 0.16})` : `rgba(110,60,25,${rnd() * 0.14})`;
+          x.fillRect(px, y, len, h);
+          x.fillStyle = 'rgba(95,52,22,.35)'; x.fillRect(px + len - 2, y, 2, h);
+          px += len;
+        }
+        x.fillStyle = 'rgba(95,52,22,.38)'; x.fillRect(0, y, S, 2);
+      }
+    } else {
+      // rachaduras finas no gelo
+      x.lineCap = 'round';
+      for (let i = 0; i < 34; i++) {
+        let px = rnd() * S, py = rnd() * S, a = rnd() * 6.3;
+        x.beginPath(); x.moveTo(px, py);
+        for (let k = 0; k < 5; k++) { a += (rnd() - 0.5) * 1.4; px += Math.cos(a) * 24; py += Math.sin(a) * 24; x.lineTo(px, py); }
+        x.strokeStyle = W.crack; x.lineWidth = 1.5 + rnd() * 1.5; x.stroke();
+      }
     }
-    // manchas de neve acumulada
-    for (let i = 0; i < 46; i++) {
+    // manchas de neve acumulada (no deck não: sobre a madeira viram bolhas)
+    for (let i = 0; i < (W.plank ? 0 : 46); i++) {
       const px = rnd() * S, py = rnd() * S, r = 9 + rnd() * 24;
       for (let k = 0; k < 6; k++) {
         const ox = px + (rnd() - 0.5) * r * 2.4, oy = py + (rnd() - 0.5) * r * 1.5, rr = r * (0.4 + rnd() * 0.6);
@@ -1778,24 +1794,21 @@ export function makeGround(W) {
   return g;
 }
 
-/** Mureta baixa de pedra com neve (instanciada) em volta do restaurante, com portões. */
+/** Mureta de blocos com neve (instanciada, com sombra) em volta do restaurante, com portões. */
 export function makeFence(W) {
   const R = W.restaurant;
+  // bloco: pedra grande, pedra menor mais clara e neve em cima (42 triângulos)
   const stoneG = merge([
-    bake(new THREE.DodecahedronGeometry(0.23, 0), '#ffffff', { sy: 0.85, y: 0.17 }),
-    bake(new THREE.DodecahedronGeometry(0.19, 0), '#d5d9e4', { sy: 0.8, ry: 0.9, x: 0.05, y: 0.43 }),
-    dome(0.215, '#ffffff', { sy: 0.6, x: 0.04, y: 0.54 }, 8, 3),
+    bake(new THREE.BoxGeometry(0.47, 0.52, 0.36), W.fenceColor, { y: 0.26 }),
+    bake(new THREE.BoxGeometry(0.4, 0.2, 0.3), new THREE.Color(W.fenceColor).multiplyScalar(1.3), { y: 0.62 }),
+    dome(0.25, W.capColor, { sy: 0.42, sz: 0.74, y: 0.72 }, 6, 2),
   ]);
-  // pedra = branco x cor da mureta (config); a neve do topo continua branca
-  const col = stoneG.attributes.color, p0 = stoneG.attributes.position, stone = new THREE.Color(W.fenceColor), cap = new THREE.Color(W.capColor);
-  for (let i = 0; i < col.count; i++) {
-    if (p0.getY(i) >= 0.539) { col.setXYZ(i, cap.r, cap.g, cap.b); continue; }
-    col.setXYZ(i, col.getX(i) * stone.r, col.getY(i) * stone.g, col.getZ(i) * stone.b);
-  }
-  const pts = [];
+  const pts = [], blocks = [];
   const seg = (x1, z1, x2, z2) => {
     const len = Math.hypot(x2 - x1, z2 - z1), n = Math.max(1, Math.round(len / 0.34));
     for (let i = 0; i <= n; i++) pts.push([x1 + (x2 - x1) * i / n, z1 + (z2 - z1) * i / n]);
+    const k = Math.max(1, Math.round(len / 0.5)), ang = Math.atan2(z1 - z2, x2 - x1);
+    for (let i = 0; i <= k; i++) blocks.push([x1 + (x2 - x1) * i / k, z1 + (z2 - z1) * i / k, ang]);
   };
   const x0 = R.x - R.w / 2, x1 = R.x + R.w / 2, z0 = R.z - R.d / 2, z1 = R.z + R.d / 2, gh = W.fenceGate / 2;
   const GE = W.fenceGateEast;
@@ -1806,14 +1819,14 @@ export function makeFence(W) {
   let cx = x0;
   for (const gx of [...W.fenceGateXs].sort((a, b) => a - b)) { seg(cx, z1, gx - gh, z1); cx = gx + gh; }
   seg(cx, z1, x1, z1);
-  const im = new THREE.InstancedMesh(stoneG, vstd(0.9, { flatShading: true }), pts.length);
+  const im = new THREE.InstancedMesh(stoneG, vstd(0.9, { flatShading: true }), blocks.length);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
-  pts.forEach(([x, z], i) => {
-    const hh = 0.9 + Math.sin(i * 0.7) * 0.08 + rnd() * 0.16;
-    im.setMatrixAt(i, m.compose(p.set(x, 0, z), q.setFromAxisAngle(Y, rnd() * 6), s.set(1, hh, 1)));
+  blocks.forEach(([x, z, ang], i) => {
+    const hh = 0.93 + rnd() * 0.15;
+    im.setMatrixAt(i, m.compose(p.set(x, 0, z), q.setFromAxisAngle(Y, ang + (rnd() - 0.5) * 0.1), s.set(1, hh, 1)));
     const b = 0.9 + rnd() * 0.16; im.setColorAt(i, c.setRGB(b, b, b * (0.98 + rnd() * 0.05)));
   });
-  im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false;
+  im.castShadow = true; im.receiveShadow = false; im.frustumCulled = false;
   const g = new THREE.Group(); g.add(im);
   g.userData.pts = pts;   // posições das pedras (makeDecor apoia lampiões/bandeirolas nelas)
   return g;
@@ -2095,19 +2108,27 @@ export function makeVillageDecor(kind, spots, moenda) {
   return { group, tick(dt) { time += dt; move(); } };
 }
 
-/** Hemisfério azulado + sol suave com sombra PCFSoft cobrindo o restaurante. */
+/** Hemisfério azulado + sol baixo com sombra. A área de sombra acompanha o jogador: g.userData.follow(x, z). */
 export function makeLights(W) {
-  const g = new THREE.Group(), R = W.restaurant, L = W.light;
-  g.add(new THREE.HemisphereLight(L.sky, L.ground, L.hemi));
-  const sun = new THREE.DirectionalLight(L.sun, L.sunPower);
-  sun.position.set(R.x + 10, 22, R.z + 8);
-  sun.target.position.set(R.x, 0, R.z);
+  const g = new THREE.Group(), R = W.restaurant, L = W.light, K = W.contrast;
+  g.add(new THREE.HemisphereLight(L.sky, L.ground, L.hemi * K.hemi));
+  const sun = new THREE.DirectionalLight(L.sun, L.sunPower * K.sun);
   sun.castShadow = true;
-  const small = Math.max(window.innerWidth, window.innerHeight) < 900;
-  sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
-  const half = Math.max(R.w, R.d) / 2 + 3, sc = sun.shadow.camera;
+  const size = Math.max(window.innerWidth, window.innerHeight) < 900 ? 1024 : 2048;
+  sun.shadow.mapSize.set(size, size);
+  const half = 16, sc = sun.shadow.camera;
   sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 1; sc.far = 70;
   sun.shadow.radius = 4; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02;
   g.add(sun, sun.target);
+  // sol a ~47° vindo do leste: sombras compridas. O alvo anda de texel em texel do mapa para a sombra não tremer.
+  const off = new THREE.Vector3(14, 18, 7), fwd = off.clone().normalize(), t = new THREE.Vector3();
+  const right = new THREE.Vector3(0, 1, 0).cross(fwd).normalize(), up = fwd.clone().cross(right), texel = 2 * half / size;
+  const snap = v => Math.round(v / texel) * texel;
+  g.userData.follow = (x, z) => {
+    t.set(x, 0, z);
+    sun.target.position.copy(right).multiplyScalar(snap(t.dot(right))).addScaledVector(up, snap(t.dot(up))).addScaledVector(fwd, t.dot(fwd));
+    sun.position.copy(sun.target.position).add(off);
+  };
+  g.userData.follow(R.x, R.z);
   return g;
 }

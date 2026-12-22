@@ -1,12 +1,13 @@
 import { config } from './config.js';
 import { crowds, patienceOn, promoteVip } from './customers.js';
 import { fmt } from './state.js';
+import { prize } from './retention.js';
 
 // Missões com tempo, uma por vez: { type, goal, have, time, left, reward }. hud.js desenha o cartão.
 // Tipos: 'serve' (peixes), 'orders' (pedidos completos), 'vip' (VIPs atendidos), 'keep' (não perder clientes).
 const M = config.missions;
-export const mission = { cur: null, wait: M.firstDelay, last: '', flash: 0, result: '' };
-const served = [];   // instantes dos peixes servidos (janela de 60 s)
+export const mission = { cur: null, wait: M.firstDelay, last: '', flash: 0, result: '', done: 0 };   // done: cumpridas (vai no save)
+const served = [];   // instantes dos peixes servidos (janela de M.window s)
 let sales = [], time = 0;
 
 export const missionText = m => ({
@@ -18,13 +19,15 @@ function start(state, type) {
     const pool = ['serve', 'orders', 'vip', ...(patienceOn(state) ? ['keep'] : [])].filter(t => t !== mission.last);
     type = pool[Math.floor(Math.random() * pool.length)];
   }
-  const d = M[type], clamp = v => Math.min(d.max, Math.max(d.min, Math.round(v)));
-  let goal = d.time;
-  if (type === 'serve') goal = clamp(served.length * d.factor * d.time / 60);
-  if (type === 'orders') goal = clamp(sales.length * d.factor * d.time / 60);
-  if (type === 'vip') { goal = promoteVip(d.count); if (!goal) return start(state, 'serve'); }
-  const reward = M.reward.base + M.reward.perLevel * (state.level - 1);
-  mission.cur = { type, goal, have: 0, time: d.time, left: d.time, reward };
+  const d = M[type], n = mission.done;
+  const dur = type === 'vip' ? d.time : Math.min(d.time * M.timeMax, d.time + M.timeStep * n);
+  const factor = Math.min(M.factorMax, M.factor + M.factorStep * n);
+  const reach = list => Math.min(d.max, Math.max(d.min, Math.round(list.length / Math.min(M.window, Math.max(60, time)) * dur * factor)));
+  let goal = dur;
+  if (type === 'serve') goal = reach(served);
+  if (type === 'orders') goal = reach(sales);
+  if (type === 'vip') { goal = promoteVip(Math.min(d.countMax, d.count + Math.floor(n / 3))); if (!goal) return start(state, 'serve'); }
+  mission.cur = { type, goal, have: 0, time: dur, left: dur, reward: prize(M.reward) };
   mission.last = type;
   state.tip('mission');
   state.emit('missionStart', mission.cur);
@@ -32,7 +35,8 @@ function start(state, type) {
 
 function end(state, ok) {
   const m = mission.cur;
-  mission.cur = null; mission.wait = M.gap; mission.flash = 3; mission.result = ok ? `Missão cumprida! +${fmt(m.reward)} moedas` : 'Missão falhou';
+  if (ok) mission.done++;
+  mission.cur = null; mission.wait = Math.min(M.gapMax, M.gap + M.gapStep * mission.done); mission.flash = 3; mission.result = ok ? `Missão cumprida! +${fmt(m.reward)} moedas` : 'Missão falhou';
   if (ok) state.addMoney(m.reward);
   state.emit('missionEnd', { ok, reward: m.reward });
 }
@@ -54,8 +58,8 @@ export function init({ state }) {
 export function update(dt, { state, modal }) {
   if (modal) return;   // painel aberto: o tempo da missão não corre
   time += dt;
-  while (served.length && served[0] < time - 60) served.shift();
-  while (sales.length && sales[0] < time - 60) sales.shift();
+  while (served.length && served[0] < time - M.window) served.shift();
+  while (sales.length && sales[0] < time - M.window) sales.shift();
   mission.flash = Math.max(0, mission.flash - dt);
   const m = mission.cur;
   if (!m) {

@@ -8,7 +8,7 @@ import { tut } from './tutorial.js';
 import { save, moveVillage, hasSave, resetGame } from './save.js';
 import { village, look, villageName, nextStop, preview, starsFor, priceBonus, speedBonus, canMove, isOpen, pay } from './village.js';
 import { start as startEvent } from './events.js';
-import { volta, goalText, goalReady, claimGoal, claimAway, daily, dailyReward, claimDaily } from './retention.js';
+import { volta, goalText, goalReady, goalReward, claimGoal, claimAway, daily, dailyReward, claimDaily } from './retention.js';
 import { ranking, cleanName } from './ranking.js';
 import * as log from './log.js';
 
@@ -166,18 +166,18 @@ const VIEWS = {
       const extra = on ? '<small>✔ Em uso</small>' : pick === d.id ? '<em>Usar</em>' : '<small>Tocar</small>';
       return `<button class="ok${on ? ' uso' : ''}" data-${pick === d.id && !on ? 'usar' : 'ver'}="${d.id}"><img alt="" src="${rarePortrait(d)}">${d.name}${extra}</button>`;
     };
-    return `<h3>Álbum ${n}/${list.length}</h3><p>Clientes raros aparecem de vez em quando na fila. Cada novidade atendida vale ${coin(albumReward(ctx.state))}. Toque num conquistado para jogar com ele.</p><div class="album">${[original, ...list].map(cell).join('')}</div><p>${n === list.length ? `✔ Completo: preço +${pct}% para sempre` : `Complete e ganhe preço +${pct}% para sempre`}</p><button class="larga" data-fechar>Fechar</button>`;
+    return `<h3>Álbum ${n}/${list.length}</h3><p>Clientes raros aparecem de vez em quando na fila. Cada novidade atendida vale ${coin(albumReward())}. Toque num conquistado para jogar com ele.</p><div class="album">${[original, ...list].map(cell).join('')}</div><p>${n === list.length ? `✔ Completo: preço +${pct}% para sempre` : `Complete e ganhe preço +${pct}% para sempre`}</p><button class="larga" data-fechar>Fechar</button>`;
   },
   // moldura fixa (não redesenha o campo enquanto se digita); só o miolo muda
   ranking: () => '<h3>Ranking</h3><p>Vale o dinheiro que sobra: caixa + cofre.</p><input aria-label="Seu apelido" placeholder="Seu apelido" autocomplete="off" enterkeyhint="done"><div></div><button class="larga" data-fechar>Fechar</button>',
-  metas: () => `<h3>Metas</h3>${volta.goals.map((g, i) => `<div class="meta"><div>${goalText(g)}<div class="barra"><b style="width:${Math.round(100 * g.have / g.need)}%"></b></div><span>${fmt(g.have)}/${fmt(g.need)} · ${coin(g.reward)}</span></div><button data-meta="${i}" ${goalReady(g) ? '' : 'disabled'}>Receber</button></div>`).join('')}${preview ? '' : '<button class="larga" data-passaporte style="background:#cfe0ea">🗺️ Passaporte</button>'}<button class="larga" data-calmo style="background:#cfe0ea">Tremida e pulos: ${motion.reduce ? 'reduzidos' : 'ligados'}</button><button class="larga" data-fechar>Fechar</button>${hasSave() ? '<button class="larga" data-reiniciar style="background:#cfe0ea">↺ Reiniciar jogo</button>' : ''}`,
+  metas: () => `<h3>Metas</h3>${volta.goals.map((g, i) => `<div class="meta"><div>${goalText(g)}<div class="barra"><b style="width:${Math.round(100 * g.have / g.need)}%"></b></div><span>${fmt(g.have)}/${fmt(g.need)} · ${coin(goalReward())}</span></div><button data-meta="${i}" ${goalReady(g) ? '' : 'disabled'}>Receber</button></div>`).join('')}${preview ? '' : '<button class="larga" data-passaporte style="background:#cfe0ea">🗺️ Passaporte</button>'}<button class="larga" data-calmo style="background:#cfe0ea">Tremida e pulos: ${motion.reduce ? 'reduzidos' : 'ligados'}</button><button class="larga" data-fechar>Fechar</button>${hasSave() ? '<button class="larga" data-reiniciar style="background:#cfe0ea">↺ Reiniciar jogo</button>' : ''}`,
   reset: () => `<h3>Reiniciar o jogo?</h3><p>Você volta para o começo. Será apagado:</p>
 <div class="nota">❌ Moedas<br>❌ Melhorias<br>❌ Viagens e estrelas<br>❌ Álbum<br>❌ Metas<br>❌ Sequência diária</div>
 <p>Não dá para desfazer.</p><button class="larga cancelar" data-fechar>Cancelar</button><button class="larga perigo" data-apagar>Apagar e recomeçar</button>`,
   volta: () => `<h3>Bem-vindo de volta!</h3><p>Os ajudantes continuaram trabalhando enquanto você estava fora.</p><div class="grande">${coin(volta.pending)}</div><button class="larga" data-volta>Receber</button>`,
   diario: () => {
     const { day } = daily();
-    return `<h3>Prêmio diário</h3><p>Volte todo dia: a sequência cresce. Faltou um dia, recomeça.</p><div class="dias">${R.daily.rewards.map((_, i) => `<div class="${i + 1 < day ? 'ok' : i + 1 === day ? 'hoje' : ''}">Dia ${i + 1}<br>${i + 1 < day ? '✔' : coin(dailyReward(i + 1))}</div>`).join('')}</div><button class="larga" data-diario>Receber ${coin(dailyReward(day))}</button>`;
+    return `<h3>Prêmio diário</h3><p>Volte todo dia: a sequência cresce. Faltou um dia, recomeça.</p><div class="dias">${R.daily.seconds.map((_, i) => `<div class="${i + 1 < day ? 'ok' : i + 1 === day ? 'hoje' : ''}">Dia ${i + 1}<br>${i + 1 < day ? '✔' : coin(dailyReward(i + 1))}</div>`).join('')}</div><button class="larga" data-diario>Receber ${coin(dailyReward(day))}</button>`;
   },
 };
 

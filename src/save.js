@@ -8,6 +8,7 @@ import { tut } from './tutorial.js';
 import { wood } from './firewood.js';
 import * as retention from './retention.js';
 import { ev } from './events.js';
+import { mission } from './missions.js';
 import * as albumMod from './album.js';
 import { watchVersion } from './update.js';
 import { cleanName } from './ranking.js';
@@ -34,7 +35,7 @@ export function snapshot() {
     // campos dos desafios: opcionais (saves antigos usam os padrões), por isso a versão continua 1
     reputation: state.reputation, wood: wood.fuel, tips: Object.keys(state.tips),
     volta: retention.snapshot(),
-    album: albumMod.album.found, avatar: albumMod.album.avatar, eventWait: ev.wait,
+    album: albumMod.album.found, avatar: albumMod.album.avatar, eventWait: ev.wait, missoes: mission.done,
     village: village.n, stars: village.stars,   // saves antigos não têm: vila 0, sem estrelas
     cofre: village.vault, apelido: state.nick, tempo: Math.floor(state.played),   // ranking (opcionais)
     pais: village.id, giro: village.lap, selos: village.stamps,   // destino, volta da rota e carimbos do passaporte
@@ -56,7 +57,7 @@ export function moveVillage() {
     compras: d.compras, pago: d.pago, marcos: d.marcos,
     cofre: village.vault + Math.floor(d.money), apelido: d.apelido, tempo: d.tempo,   // a sobra do caixa vai para o cofre
     muted: d.muted, tutorialDone: true, tips: d.tips, album: d.album, avatar: d.avatar,
-    volta: { goals: d.volta.goals, day: d.volta.day, streak: d.volta.streak, rate: 0, pending: 0 },
+    volta: { goals: d.volta.goals, done: d.volta.done, day: d.volta.day, streak: d.volta.streak, rate: 0, pending: 0 },
   };
   try { localStorage.setItem(S.key, JSON.stringify(next)); } catch (e) { return false; }
   resetting = true;   // o autosave e o pagehide não podem sobrescrever
@@ -110,6 +111,7 @@ export function restore(d) {
   log.restore(d.reg, d.t);
   albumMod.restore(d.album, d.avatar);
   if (Number.isFinite(d.eventWait)) ev.wait = Math.max(20, d.eventWait);
+  mission.done = Math.max(0, Math.floor(d.missoes) || 0);
   state.emit('moneyChanged', state.money);
 }
 

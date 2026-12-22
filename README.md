@@ -43,13 +43,14 @@ Ao comprar o último pad (e aos 5 min) cai uma chuva de moedas. Com tudo comprad
 - Nível do restaurante (`src/level.js`, `config.levels`, `levelPriceBonus`): "NV n" + barra no painel, aviso "NÍVEL n!", confete e decoração acumulativa (lampiões, bandeirolas, faixa dourada, passadeira, estrelas).
 
 ## Desafios (números em `config.patience/wood/spoil/missions`)
+- Prêmios em moedas (missões, metas, diário, álbum) valem segundos da renda atual (`retention.prize`); cada missão ou meta concluída dificulta a seguinte.
 - Paciência e reputação (`customers.js`, após 3 níveis): barra no 1º de cada fila; 1–5 estrelas mudam o preço (x0,8–1,3).
 - Lenha (`src/firewood.js`, após o FORNO): toras da pilha até cada forno; o LENHADOR automatiza.
 - Cozido acima de 24 por 12 s estraga (`src/spoil.js`). Missões com tempo (`src/missions.js`, após 4 níveis).
 
 - Viagens (`src/village.js`, `config.villages/prestige`): o botão de viagem mostra "N/60 níveis" e depois a barra "pago / preço" do próximo país, que abre o passaporte (Geleira → Brasil → Japão → Itália → México → Aurora → Águas Mornas → ciclo mais caro); zera moedas, melhorias, nível e estoques.
 - Países (`config.villages.list`, mesmo ciclo pegar → preparar → vender): Brasil pastel + caldo (pedido de 2 ou 3 paga +35%); Japão sushi (sem lenha, servir depressa paga +40%, fila a paciência desde o início); Itália pizza de peixe (lenha desde o começo, preço +40%); México taco (grupos pedem mais).
-- Países são comprados com moedas do jogo (`ticket`: Brasil 150k, Japão 500k, Itália 900k, México 1,6M), depois do patamar de níveis; paga aos poucos, fica comprado para sempre e não conta para estrelas. Marcos de 25/50/75% (3% de volta, Hora Dourada, +1 estrela) e lembrança permanente por país (renda offline +50%, passo +10%, venda +10%, carga +3). Aurora e Águas Mornas continuam grátis.
+- Países são comprados com moedas do jogo (`ticket`: Brasil 350k, Japão 900k, Itália 1,7M, México 2,8M), depois do patamar de níveis; paga aos poucos, fica comprado para sempre e não conta para estrelas. Marcos de 25/50/75% (3% de volta, Hora Dourada, +1 estrela) e lembrança permanente por país (renda offline +50%, passo +10%, venda +10%, carga +3). Aurora e Águas Mornas continuam grátis.
 - Prévia: `?pais=brasil|japao|italia|mexico` abre o país com moedas de teste, sem ler nem gravar o save; botão "Sair da prévia".
 - Estrelas do Norte: ficam para sempre (+8% preço e +1,5% velocidade cada, velocidade até +60%); álbum, metas e sequência diária também ficam.
 - Barracas cheias (`config.full`): com 30 por barraca e o ladrilho COZIDO no limite, os chefs param (balão "CHEIO").
@@ -73,7 +74,7 @@ filas (`crowds`), custo/efeito das melhorias (`upgrades`), chuva final (`rain`),
 - Eventos curtos (Nevasca, Hora Dourada, Cardume): `src/events.js` · clientes raros e álbum: `src/album.js`
 - Antes de cada commit: `python versionar.py` (versiona os módulos no `index.html` para o celular não misturar arquivos em cache)
 
-## Pendências conhecidas (bot: 1ª compra ~30–40 s, 60 níveis ~64 min; jogador estimado ~80 min; até ~115 draws)
+## Pendências conhecidas (bot: 1ª compra ~45 s, 60 níveis ~50 min; jogador estimado ~65–70 min; até ~115 draws)
 - Sem tela de fim além da chuva de moedas. Save não guarda a pilha carregada nas costas nem moedas no chão.
 - Filas são InstancedMesh simples (sem animação de braços); a passagem da mureta é só visual.
 - FPS real em celular não medido.
