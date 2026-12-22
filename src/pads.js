@@ -1,5 +1,5 @@
 import { config } from './config.js';
-import { makePad, coinIcon } from './models.js';
+import { makeUpgradeField, coinIcon } from './models.js';
 import { fly } from './stations.js';
 import { fmt } from './state.js';
 import * as up from './upgrades.js';
@@ -7,10 +7,11 @@ import { canMove } from './village.js';
 import { bottomStack } from './hud.js';
 import * as THREE from 'three';
 
-// Ladrilhos das melhorias: todos à vista, um por melhoria, em grade. Parado em cima paga o próximo nível;
-// depois de comprar é preciso sair e voltar. Perto de um ladrilho aparece o cartão com a frase do efeito.
+// Ladrilhos das melhorias: todos à vista, um por melhoria, em grade, cada um com o seu mestre (um bicho) atrás.
+// Parado em cima paga o próximo nível; depois de comprar é preciso sair e voltar. Perto aparece o cartão com o efeito.
 const payRate = cost => Math.max(config.padPayRate, cost / config.padPayTime);
-const pads = [];   // { def, pad, pos, paid, left, lv, acc, pop, dwell, hold, locked }
+const pads = [];   // { def, i, pos, paid, left, lv, acc, pop, dwell, hold, locked }
+let field = null;
 let st = null, card = null, cardKey = '';
 let payAcc = 0;    // $ pagos que ainda não completaram a nota do topo da torre
 
@@ -24,11 +25,14 @@ function sync(p) {
 function draw(p) {
   const d = p.def, max = up.maxLv(d), done = up.maxed(d), lock = done ? null : up.lock(d);
   p.locked = !!lock;
-  p.pad.set({
+  field.lock(p.i, p.locked);
+  const cost = p.left + p.paid;
+  field.set(p.i, {
     style: done ? 'max' : lock ? 'locked' : 'gray',
     sub: `Nv ${up.lv(d.id)}/${max}`,
     text: done ? 'MÁX' : lock ? lock.short : fmt(p.left, Math.ceil),
     coin: !done && !lock,
+    frac: !done && p.paid > 0 ? Math.round(20 * p.paid / cost) / 20 : 0,
   });
 }
 
@@ -37,6 +41,7 @@ function buy(p) {
   const unlock = up.raise(st, d.id);
   sync(p);
   p.pop = 0; p.hold = true;
+  field.cheer(p.i);
   st.emit('padBought', { id: d.id, lv: p.lv, max: p.lv >= up.maxLv(d), label: d.label, pos: p.pos, unlock, travel: !could && canMove(st) });
   if (st.buys >= 2) st.tip('pace');   // uma vez só
   if (st.band > band) st.emit('tip', { text: config.demand.tip });
@@ -76,13 +81,12 @@ export function init(ctx) {
   const { scene, state } = ctx;
   st = state;
   up.apply(st);
-  for (const def of config.upgrades) {
-    const pad = makePad(def.icon, '', 'gray', config.padSize, def.label), pos = config.padSlots[def.slot];
-    pad.group.position.set(pos.x, 0, pos.z);
-    scene.add(pad.group);
-    const p = { def, pad, pos, paid: 0, left: 0, lv: -1, acc: 0, pop: -1, dwell: 0, hold: false, locked: false };
+  field = makeUpgradeField(config.upgrades.map(d => ({ id: d.id, label: d.label, ...config.padSlots[d.slot] })), config.padSize * 0.9);
+  scene.add(field.group);
+  config.upgrades.forEach((def, i) => {
+    const p = { def, i, pos: config.padSlots[def.slot], paid: 0, left: 0, lv: -1, acc: 0, pop: -1, dwell: 0, hold: false, locked: false };
     sync(p); draw(p); pads.push(p);
-  }
+  });
   st.on('countryPaid', () => up.apply(st));   // lembrança nova (carga, passo)
   card = document.createElement('div');
   card.id = 'melhoria';
@@ -129,13 +133,12 @@ export function update(dt, ctx) {
   let near = null, best = config.padInfoRadius;
   for (const p of pads) {
     sync(p);
-    const g = p.pad.group, dist = Math.hypot(pp.x - p.pos.x, pp.z - p.pos.z);
+    const dist = Math.hypot(pp.x - p.pos.x, pp.z - p.pos.z);
     if (p.pop >= 0) {   // pulo elástico da compra
       p.pop += dt / config.feel.pop.time;
       const k = p.pop >= 1 ? 1 : p.pop;
-      g.position.y = Math.sin(Math.min(1, k / 0.5) * Math.PI) * 0.5;
-      g.scale.setScalar(k >= 1 ? 1 : 1 + config.feel.pop.amp * Math.exp(-3.5 * k) * Math.sin(k * 22));
-      if (k >= 1) { p.pop = -1; g.position.y = 0; }
+      field.pop(p.i, k >= 1 ? 1 : 1 + config.feel.pop.amp * Math.exp(-3.5 * k) * Math.sin(k * 22), k >= 1 ? 0 : Math.sin(Math.min(1, k / 0.5) * Math.PI) * 0.3);
+      if (k >= 1) p.pop = -1;
     }
     if (dist < best) { best = dist; near = p; }
     if (dist >= config.padRadius) { p.dwell = 0; p.hold = false; }
@@ -148,5 +151,7 @@ export function update(dt, ctx) {
     }
     draw(p);   // só redesenha quando algo muda
   }
+  if (near) field.near(near.i);
+  field.tick();
   showCard(near);
 }

@@ -83,7 +83,7 @@ const CSS = `
 #painel .marcos .ok { background:#bfe8e0; color:#14625c; }
 #previa { position:fixed; z-index:20; right:10px; bottom:calc(env(safe-area-inset-bottom) + 10px); min-height:52px; padding:4px 14px; border-radius:18px; border:2px solid #14264a; background:#ffe27a; color:#14264a; font:900 14px/1.25 system-ui,sans-serif; box-shadow:0 3px 0 #14264a; cursor:pointer; }
 #previa small { display:block; font-size:12px; color:#8a2f10; }
-#vila-btn { position:absolute; left:calc(env(safe-area-inset-left) + 124px); right:calc(env(safe-area-inset-right) + 10px); bottom:calc(env(safe-area-inset-bottom) + 13px); min-height:46px; padding:2px 8px; border-radius:23px; border:2px solid #fff3b0; background:linear-gradient(#ffe27a,#ff9a4a); color:#4a1f00; font:900 min(15px,4vw)/1.2 system-ui,sans-serif; white-space:nowrap; overflow:hidden; pointer-events:auto; cursor:pointer; box-shadow:0 3px 0 #14264a; }
+#vila-btn { position:absolute; left:calc(env(safe-area-inset-left) + 124px); right:calc(env(safe-area-inset-right) + 10px); bottom:calc(env(safe-area-inset-bottom) + 13px); max-width:340px; min-height:46px; padding:2px 8px; border-radius:23px; border:2px solid #fff3b0; background:linear-gradient(#ffe27a,#ff9a4a); color:#4a1f00; font:900 min(15px,4vw)/1.2 system-ui,sans-serif; white-space:nowrap; overflow:hidden; pointer-events:auto; cursor:pointer; box-shadow:0 3px 0 #14264a; }
 `;
 
 let ctx = null, btn, albumBtn, rankBtn, vilaBtn, board = null, box = null, kind = '', key = '', wait = 0, checkDaily = true, tick = 0;
