@@ -260,7 +260,7 @@ export const config = {
   moneyItemHeight: 0.085,
   moneyScale: 0.6,
   // baú: max = moedas em voo desenhadas; maxCoins = moedas que saem de um baú cheio; lidTime = s que a tampa fica aberta
-  chest: { max: 150, collectRadius: 1.3, interval: 0.05, flyTime: 0.3, flyIn: 0.4, arc: 0.6, mouthY: 0.55, maxCoins: 12, lidTime: 0.35 },
+  chest: { max: 150, collectRadius: 1.3, interval: 0.05, flyTime: 0.3, flyIn: 0.4, arc: 0.6, mouthY: 0.55, maxCoins: 12, lidTime: 0.35, spray: 5, sprayVip: 14, sprayMax: 48 },   // spray: moedas só de enfeite em cada venda
   // caixa registradora (melhoria 'caixa'; intervalos na tabela dela); autoCoins = moedas voando por baú
   register: { x: 2.9, z: -2.6, autoCoins: 4, flyTime: 0.6, arc: 1.6, stagger: 0.07,
     // atendente ao lado oeste do balcão: posição relativa à caixa, giro (rad), escala; vest = colete e boné; cheer = s comemorando

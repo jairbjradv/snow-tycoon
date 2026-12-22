@@ -1062,7 +1062,7 @@ export function makeTank(w, d, fishCount = 160) {
   const n = Math.round(fishCount / 2);
   const fish = new THREE.InstancedMesh(rawFishGeo, liveFishMat, n);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
-  const jumpers = [];   // os 3 primeiros saltam de vez em quando
+  const jumpers = [], JUMPERS = 6;   // os primeiros saltam de vez em quando
   for (let i = 0; i < n; i++) {
     const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * R * 0.68, depth = rnd();
     p.set(Math.cos(a) * r, 0.02 + depth * 0.09, Math.sin(a) * r);
@@ -1071,11 +1071,16 @@ export function makeTank(w, d, fishCount = 160) {
     fish.setMatrixAt(i, m.compose(p, q, s.setScalar(size)));
     const b = 0.45 + depth * 0.65;
     fish.setColorAt(i, c.setRGB(b * 0.85, b, b * 1.05));
-    if (i < 3) jumpers.push({ x: p.x, y: p.y, z: p.z, yaw, size, color: c.clone(), period: 2.9 + i * 1.3, off: i * 1.7 });
+    if (i < JUMPERS) jumpers.push({ x: p.x, y: p.y, z: p.z, yaw, size, color: c.clone(), period: 2.7 + (i * 0.83) % 2.3, off: i * 0.97, high: 1.15 + (i % 3) * 0.3 });
   }
   fish.frustumCulled = false;
-  // anéis de respingo na saída e na volta de cada salto
-  const ripples = new THREE.InstancedMesh(new THREE.RingGeometry(0.3, 0.42, 16).rotateX(-Math.PI / 2),
+  // respingo na saída e na volta de cada salto: anel + gotas na mesma geometria (a escala em Y faz as gotas subirem e caírem)
+  const splashParts = [bake(new THREE.RingGeometry(0.3, 0.42, 16).rotateX(-Math.PI / 2), '#ffffff')];
+  for (let i = 0; i < 7; i++) {
+    const a = i / 7 * Math.PI * 2 + (i % 2) * 0.3, r = 0.24 + (i % 3) * 0.08;
+    splashParts.push(bake(new THREE.OctahedronGeometry(0.07), '#ffffff', { x: Math.cos(a) * r, y: 0.34 + (i % 3) * 0.16, z: Math.sin(a) * r }));
+  }
+  const ripples = new THREE.InstancedMesh(merge(splashParts),
     new THREE.MeshBasicMaterial({ color: 0xdff8ff, transparent: true, opacity: 0.75, depthWrite: false, toneMapped: false }), jumpers.length);
   ripples.frustumCulled = false; ripples.renderOrder = 2;
   const qp = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), white = new THREE.Color(1, 1, 1), JUMP = 0.85;
@@ -1086,13 +1091,14 @@ export function makeTank(w, d, fishCount = 160) {
       const u = (t + j.off) % j.period, k = u / JUMP, up = k < 1 ? Math.sin(Math.PI * k) : 0;
       // avança no ar, com o focinho subindo e depois mergulhando
       const d = k < 1 ? (k - 0.5) * 0.7 : -0.35;
-      p.set(j.x + Math.sin(j.yaw) * d * up, j.y + up * 1.15, j.z + Math.cos(j.yaw) * d * up);
+      p.set(j.x + Math.sin(j.yaw) * d * up, j.y + up * j.high, j.z + Math.cos(j.yaw) * d * up);
       q.setFromAxisAngle(Y, j.yaw).multiply(qp.setFromAxisAngle(X, k < 1 ? (k - 0.5) * 1.9 : 0));
       fish.setMatrixAt(i, m.compose(p, q, s.setScalar(j.size * (1 + up * 0.35))));
       fish.setColorAt(i, up ? white : j.color);
       const splash = k < 0.45 ? k / 0.45 : k >= 1 && k < 1.55 ? (k - 1) / 0.55 : -1;
       p.set(j.x, 0.13, j.z);
-      ripples.setMatrixAt(i, m.compose(p, q.identity(), s.setScalar(splash < 0 || fish.count <= i ? 0 : 0.5 + splash * 1.2)));
+      const wide = splash < 0 || fish.count <= i ? 0 : 0.5 + splash * 1.2;
+      ripples.setMatrixAt(i, m.compose(p, q.identity(), s.set(wide, wide && Math.sin(Math.PI * splash) * 1.1, wide)));
     });
     fish.instanceMatrix.needsUpdate = fish.instanceColor.needsUpdate = ripples.instanceMatrix.needsUpdate = true;
   };
@@ -1501,13 +1507,13 @@ export function makeConveyor(path, width = 1.3, lift = 0) {
   const group = new THREE.Group();
   const mkTex = (fast) => cachedTex('belt' + fast, () => {
     const cv = canvas(128), g = cv.getContext('2d');
-    g.fillStyle = fast ? '#ee7430' : '#2f93c4'; g.fillRect(0, 0, 128, 128);
+    g.fillStyle = fast ? '#3d4a70' : '#56789c'; g.fillRect(0, 0, 128, 128);   // borracha fosca: o que salta aos olhos é a comida
     for (let x = 0; x < 128; x += 16) {   // gomos de borracha: sulco escuro e quina clara
       g.fillStyle = 'rgba(10,25,60,.28)'; g.fillRect(x, 0, 4, 128);
-      g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(x + 4, 0, 3, 128);
+      g.fillStyle = 'rgba(255,255,255,.09)'; g.fillRect(x + 4, 0, 3, 128);
     }
     g.fillStyle = 'rgba(10,25,60,.35)'; g.fillRect(0, 0, 128, 9); g.fillRect(0, 119, 128, 9);
-    g.strokeStyle = fast ? '#fff6e6' : '#e2fdff'; g.lineWidth = 11; g.lineCap = 'round'; g.lineJoin = 'round';
+    g.strokeStyle = fast ? 'rgba(255,207,82,.85)' : 'rgba(214,240,255,.55)'; g.lineWidth = 9; g.lineCap = 'round'; g.lineJoin = 'round';
     for (const x of fast ? [24, 76] : [50]) { g.beginPath(); g.moveTo(x, 40); g.lineTo(x + 26, 64); g.lineTo(x, 88); g.stroke(); }
     return canvasTex(cv, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
   });
@@ -1555,7 +1561,7 @@ export function makeConveyor(path, width = 1.3, lift = 0) {
     return { x: w.x + sign * w.dx * R * Math.sin(th), z: w.z + sign * w.dz * R * Math.sin(th), dx: w.dx, dz: w.dz, y: top - R * (1 - Math.cos(th)), s: w.s + sign * R * th };
   });
   const run = [...wrap(A, -1).reverse(), ...way.map(w => ({ ...w, y: top })), ...wrap(Z, 1)];
-  const beltMat = new THREE.MeshStandardMaterial({ map: mkTex(false).clone(), roughness: 0.75, side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0.12 });
+  const beltMat = new THREE.MeshStandardMaterial({ map: mkTex(false).clone(), roughness: 0.75, side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0.06 });
   beltMat.map.needsUpdate = true; beltMat.emissiveMap = beltMat.map;
   const belt = new THREE.Mesh(strip(run, [-hw, null], [hw, null]), beltMat);
   belt.receiveShadow = true;

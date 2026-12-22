@@ -4,6 +4,7 @@ import { makeBill, makeBillInstances, makeChest, makeRegister } from './models.j
 import { fly } from './stations.js';
 import { popText } from './fx.js';
 import { fmt } from './state.js';
+import { motion } from './feel.js';
 import { allMaxed, def } from './upgrades.js';
 
 const C = config.chest, R = config.register;
@@ -30,6 +31,15 @@ export function restore(list) {
 
 const throwCoin = (from, to, dur, arc, done, delay = 0) => flights.push({ from, to, t: -delay / dur, dur, arc, done });
 
+/** jorro de moedas só de enfeite, junto da que leva o valor: sobem abertas e caem no baú em fila */
+function spray(from, c, n) {
+  const around = (v, d) => v + (Math.random() - 0.5) * d;
+  for (let k = 0; k < n && flights.length < C.sprayMax; k++) {
+    throwCoin(new THREE.Vector3(around(from.x, 1), from.y + Math.random() * 0.5, around(from.z, 1)), new THREE.Vector3(around(c.x, 0.3), C.mouthY, around(c.z, 0.2)),
+      C.flyIn * (1.05 + Math.random() * 0.5), C.arc * (1.2 + Math.random() * 1.8), () => { c.open = C.lidTime; }, k * 0.035);
+  }
+}
+
 export function init(ctx) {
   im = makeBillInstances(C.max);
   ctx.scene.add(im);
@@ -46,12 +56,13 @@ export function init(ctx) {
   ctx.scene.add(register.group);
 
   // a venda manda a moeda para dentro do baú da barraca
-  ctx.state.on('sale', ({ amount, pos: from, crowd }) => {
+  ctx.state.on('sale', ({ amount, pos: from, crowd, vip }) => {
     const c = chests[crowd];
     c.value += amount; c.n = Math.min(C.maxCoins, c.n + 1);
     if (flights.length >= C.max) return;   // sem desenho: entra direto
     c.incoming += amount;
     throwCoin(new THREE.Vector3(from.x, from.y, from.z), new THREE.Vector3(c.x, C.mouthY, c.z), C.flyIn, C.arc, () => { c.incoming -= amount; c.open = C.lidTime; });
+    if (!motion.reduce) spray(from, c, vip ? C.sprayVip : C.spray);
   });
   ctx.state.on('moneyCollected', ({ amount, auto }) => { if (!auto) { burst += amount; burstIdle = 0; } });
 }
