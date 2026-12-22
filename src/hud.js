@@ -159,7 +159,8 @@ export function init(ctx) {
     if (v > target) punch.kick(J.moneyPunch);
     target = v;
   });
-  ctx.state.on('moneyCollected', () => {
+  ctx.state.on('moneyCollected', ({ auto }) => {
+    if (auto) return;   // a caixa registradora não conta combo
     comboN = comboT > 0 ? comboN + 1 : 1; comboT = config.audio.comboWindow;
     if (comboN < J.combo.min) return;
     comboEl.textContent = `COMBO x${comboN}`; comboEl.style.opacity = '1'; comboPunch.kick(0.3);

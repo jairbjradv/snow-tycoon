@@ -1,6 +1,7 @@
 import { config } from './config.js';
 import { kitchen } from './stations.js';
 import * as pads from './pads.js';
+import * as money from './money.js';
 import * as audio from './audio.js';
 import { tut } from './tutorial.js';
 import { wood } from './firewood.js';
@@ -21,7 +22,8 @@ export function snapshot() {
   return {
     v: S.version, t: retention.seenAt(),
     money: state.money, totalEarned: state.totalEarned, level: state.level,
-    pads: pads.boughtIds(), padProgress: pads.progress(),
+    pads: pads.boughtIds(), padProgress: pads.progress(),   // o nível da caixa vem dos pads 'caixa*'
+    chests: money.snapshot(),
     kitchen: { raw: kitchen.rawStock, cooked: kitchen.cooked, trays: kitchen.trays.map(t => t.stock), tank: kitchen.tankStock },
     player: { x: p.x, z: p.z },
     muted: audio.isMuted(), tutorialDone: tut.done,
@@ -68,6 +70,7 @@ export function restore(d) {
   const { state, player } = ctx;
   pads.restore(Array.isArray(d.pads) ? d.pads : [], d.padProgress);
   pads.restoreRepeat(d.repeat);   // depois dos pads fixos (aplica os multiplicadores por cima)
+  money.restore(d.chests);
   state.reputation = Math.min(5, Math.max(1, num(d.reputation, config.patience.repStart)));
   if (Array.isArray(d.wood)) d.wood.forEach((v, i) => { if (i < wood.fuel.length && Number.isFinite(v)) wood.fuel[i] = Math.min(config.wood.max, Math.max(0, v)); });
   if (Array.isArray(d.tips)) d.tips.forEach(id => { state.tips[id] = true; });

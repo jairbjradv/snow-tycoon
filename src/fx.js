@@ -141,7 +141,7 @@ export function init(ctx) {
     const c = playerRef.group.position;
     CONFETTI.forEach(col => burst(c.x, c.z, col, 10, { ring: false, y: 1 }));
   });
-  ctx.state.on('moneyCollected', () => squash.kick(J.coin));
+  ctx.state.on('moneyCollected', ({ auto }) => { if (!auto) squash.kick(J.coin); });
   ctx.state.on('fishTaken', () => squash.kick(J.fish));
   ctx.state.on('cookedTaken', () => squash.kick(J.fish));
   ctx.state.on('padBought', () => squash.kick(J.buy));

@@ -15,6 +15,7 @@ export const state = {
   carryCap: config.carryCap,
   speedMul: 1,
   chefCount: 1,
+  registerLv: 0,      // nível da caixa registradora (pads 'caixa*')
   unlocked: {},
   regenMul: 1,        // pads 'pesca'/'pesca2' multiplicam a recarga do tanque
   level: 1,           // nível do restaurante (level.js)

@@ -28,7 +28,7 @@ function applyEffect(e) {
 // ---- vagas do campo ----
 const shown = () => pads.filter(p => p.slot >= 0 && !p.done);
 const busy = i => pads.some(p => p.slot === i && (!p.done || p.pop >= 0));   // pad pulando ainda segura a vaga
-const ready = p => !p.done && p.slot < 0 && (!p.def.after || st.unlocked[p.def.after]);
+const ready = p => !p.done && p.slot < 0 && (!p.def.after || st.unlocked[p.def.after]) && (!p.def.min || pads.filter(o => o.done).length >= p.def.min);
 function moveTo(p, i) {
   p.slot = i; p.pos = config.padSlots[i]; p.hold = true;   // surgiu sob os pés: só cobra depois de sair e voltar
   p.pad.group.position.set(p.pos.x, 0, p.pos.z);

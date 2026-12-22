@@ -1,28 +1,58 @@
 import * as THREE from 'three';
 import { config } from './config.js';
-import { makeBill, makeBillInstances } from './models.js';
+import { makeBill, makeBillInstances, makeChest, makeRegister } from './models.js';
 import { fly } from './stations.js';
 import { popText } from './fx.js';
 import { fmt } from './state.js';
 
-const F = config.floorBills;
-export const bills = [];    // notas no chão: { x, z, rot, value, from, t, arrived }
-let im, camera, hudRoot, mergeIdx = 0, tCollect = 0;
+const C = config.chest, R = config.register;
+// um baú por barraca: value = moedas guardadas (save); incoming = parte ainda voando até ele; n = vendas guardadas
+export const chests = config.crowds.map(c => ({ x: c.cash.x, z: c.cash.z, value: 0, incoming: 0, n: 0, lid: 0, open: 0 }));
+/** moedas que já dá para recolher de um baú */
+export const ready = c => c.value - c.incoming;
+
+const views = [];     // malhas dos baús (mesma ordem)
+const flights = [];   // moedas instanciadas em voo: { from, to, t, dur, arc, done }
+let im, register, tCollect = 0, tAuto = 0, autoPending = 0;   // autoPending: recolhido pela caixa, ainda voando (entra no save)
 let burst = 0, burstIdle = 0, drainT = 0;   // soma do "+$" a mostrar
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0);
 
-export function init(ctx) {
-  camera = ctx.camera;
-  hudRoot = document.getElementById('hud');
-  im = makeBillInstances(F.max);
-  ctx.scene.add(im);
-  // a venda solta uma nota espalhada no chão perto da bandeja da multidão
-  ctx.state.on('sale', ({ amount, pos: from, crowd }) => {
-    if (bills.length >= F.max) { bills[mergeIdx++ % bills.length].value += amount; return; }
-    const c = config.crowds[crowd].cash, a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * F.scatterR;
-    bills.push({ x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r, rot: Math.random() * Math.PI, value: amount, from: new THREE.Vector3(from.x, from.y, from.z), t: 0, arrived: false });
+/** save: conteúdo de cada baú; o que está indo para a caixa vai junto no 1º (não se perde se fechar no meio do voo) */
+export const snapshot = () => chests.map((c, i) => Math.round(c.value + (i ? 0 : autoPending)));
+export function restore(list) {
+  if (!Array.isArray(list)) return;   // save antigo: baús vazios
+  chests.forEach((c, i) => {
+    c.value = Number.isFinite(list[i]) && list[i] > 0 ? Math.floor(list[i]) : 0;
+    c.incoming = 0; c.n = c.value ? C.maxCoins : 0;
   });
-  ctx.state.on('moneyCollected', ({ amount }) => { burst += amount; burstIdle = 0; });
+}
+
+const throwCoin = (from, to, dur, arc, done, delay = 0) => flights.push({ from, to, t: -delay / dur, dur, arc, done });
+
+export function init(ctx) {
+  im = makeBillInstances(C.max);
+  ctx.scene.add(im);
+  for (const c of chests) {
+    const v = makeChest();
+    v.group.position.set(c.x, 0, c.z);
+    v.group.visible = false;
+    ctx.scene.add(v.group);
+    views.push(v);
+  }
+  register = makeRegister();
+  register.group.position.set(R.x, 0, R.z);
+  register.group.visible = false;
+  ctx.scene.add(register.group);
+
+  // a venda manda a moeda para dentro do baú da barraca
+  ctx.state.on('sale', ({ amount, pos: from, crowd }) => {
+    const c = chests[crowd];
+    c.value += amount; c.n = Math.min(C.maxCoins, c.n + 1);
+    if (flights.length >= C.max) return;   // sem desenho: entra direto
+    c.incoming += amount;
+    throwCoin(new THREE.Vector3(from.x, from.y, from.z), new THREE.Vector3(c.x, C.mouthY, c.z), C.flyIn, C.arc, () => { c.incoming -= amount; c.open = C.lidTime; });
+  });
+  ctx.state.on('moneyCollected', ({ amount, auto }) => { if (!auto) { burst += amount; burstIdle = 0; } });
 }
 
 // "+moedas" flutuante (DOM) sobre o jogador
@@ -31,34 +61,63 @@ function floatText(player, amount) {
   popText(p.x, 2.6, p.z, '+', { coin: fmt(amount) });   // pool de textos em fx.js (sem criar DOM por evento)
 }
 
+// encostou no baú: uma moeda por vez voa até o pinguim (a torre nas costas vai até moneyCap; o excesso soma na do topo)
+function collect(ctx, c) {
+  const { player, state } = ctx, stack = player.stack;
+  const total = ready(c), n = Math.max(1, c.n), v = n > 1 ? Math.max(1, Math.round(total / n)) : total;
+  c.value -= v; c.n = c.value - c.incoming > 0 ? n - 1 : 0; c.open = C.lidTime;
+  state.emit('billPick', { x: c.x, z: c.z });
+  const mesh = makeBill(); mesh.userData.kind = 'money'; mesh.userData.value = v;
+  mesh.scale.setScalar(config.moneyScale);
+  const room = stack.canAccept('money', config.moneyCap);
+  const idx = room ? stack.reserve('money') : config.moneyCap - 1;
+  fly(mesh, new THREE.Vector3(c.x, C.mouthY, c.z), out => player.body.localToWorld(stack.slotLocal(idx, out, 'money')), m => {
+    if (room) stack.push(m);
+    else if (stack.top('money')) stack.top('money').userData.value += v;
+    state.addMoney(v);
+    state.emit('moneyCollected', { amount: v });
+  }, C.flyTime, 0.5);
+}
+
+// caixa registradora: esvazia todos os baús; o dinheiro entra quando as moedas chegam nela
+function autoCollect(state) {
+  const to = new THREE.Vector3(R.x, register.mouthY, R.z);
+  let sum = 0, delay = 0;
+  chests.forEach(c => {
+    const v = ready(c);
+    if (v <= 0) return;
+    const n = Math.min(R.autoCoins, Math.max(1, c.n), v), part = Math.floor(v / n);
+    c.value -= v; c.n = 0; c.open = C.lidTime; autoPending += v; sum += v;
+    for (let k = 0; k < n; k++, delay += R.stagger) {
+      const amount = k ? part : v - part * (n - 1);
+      throwCoin(new THREE.Vector3(c.x, C.mouthY, c.z), to, R.flyTime, R.arc, () => {
+        autoPending -= amount;
+        state.addMoney(amount);
+        state.emit('moneyCollected', { amount, auto: true });
+        register.ring();
+      }, delay);
+    }
+  });
+  if (sum > 0) popText(R.x, 2.4, R.z, '+', { coin: fmt(sum) });
+}
+
 export function update(dt, ctx) {
   const { player, state } = ctx;
   const pp = player.group.position, stack = player.stack;
-  tCollect = Math.min(tCollect + dt, F.interval);
+  tCollect = Math.min(tCollect + dt, C.interval);
 
-  // voo da nota até o chão
-  for (const b of bills) {
-    if (b.arrived) continue;
-    b.t += dt / F.flyIn;
-    if (b.t >= 1) b.arrived = true;
+  if (tCollect >= C.interval) {
+    const c = chests.find(o => ready(o) > 0 && Math.hypot(o.x - pp.x, o.z - pp.z) < C.collectRadius);
+    if (c) { tCollect = 0; collect(ctx, c); }
   }
 
-  // jogador passa por cima: recolhe para a torre verde nas costas (coluna própria, até moneyCap)
-  if (tCollect >= F.interval && stack.canAccept('money', config.moneyCap)) {
-    let best = -1, bd = F.collectRadius;
-    bills.forEach((b, i) => { if (!b.arrived) return; const d = Math.hypot(b.x - pp.x, b.z - pp.z); if (d < bd) { bd = d; best = i; } });
-    if (best >= 0) {
-      tCollect = 0;
-      const b = bills.splice(best, 1)[0], idx = stack.reserve('money');
-      state.emit('billPick', { x: b.x, z: b.z });
-      const mesh = makeBill(); mesh.userData.kind = 'money'; mesh.userData.value = b.value;
-      mesh.scale.setScalar(config.moneyScale);
-      fly(mesh, new THREE.Vector3(b.x, 0.1, b.z), out => player.body.localToWorld(stack.slotLocal(idx, out, 'money')), m => {
-        stack.push(m);
-        state.addMoney(b.value);
-        state.emit('moneyCollected', { amount: b.value });
-      }, F.flyTime, 0.5);
-    }
+  const lv = Math.min(state.registerLv, R.intervals.length);
+  register.group.visible = lv > 0;
+  if (lv > 0) {
+    register.setLevel(lv);
+    register.tick(dt);
+    tAuto += dt;
+    if (tAuto >= R.intervals[lv - 1]) { tAuto = 0; autoCollect(state); }
   }
 
   // fim do jogo: sem mais pads, a torre de notas não tem para onde ir -> as notas vão embora sozinhas
@@ -72,14 +131,28 @@ export function update(dt, ctx) {
     }
   }
 
-  // render instanciado
-  bills.forEach((b, i) => {
-    const k = Math.min(b.t, 1);
-    pos.set(b.from.x + (b.x - b.from.x) * k, b.from.y + (0.06 - b.from.y) * k + Math.sin(k * Math.PI) * 0.6, b.from.z + (b.z - b.from.z) * k);
-    q.setFromAxisAngle(Y, b.rot);
-    im.setMatrixAt(i, m4.compose(pos, q, sc));
+  // moedas em voo (instanciadas: um só desenho)
+  let n = 0;
+  for (let i = flights.length - 1; i >= 0; i--) {
+    const f = flights[i];
+    f.t += dt / f.dur;
+    if (f.t >= 1) { flights.splice(i, 1); f.done(); continue; }
+    if (f.t < 0 || n >= C.max) continue;   // ainda na fila para sair
+    pos.lerpVectors(f.from, f.to, f.t); pos.y += Math.sin(f.t * Math.PI) * f.arc;
+    q.setFromAxisAngle(Y, f.t * 9);
+    im.setMatrixAt(n++, m4.compose(pos, q, sc));
+  }
+  im.count = n; im.instanceMatrix.needsUpdate = true;
+
+  chests.forEach((c, i) => {
+    const v = views[i];
+    v.group.visible = config.crowds[i].active;
+    if (!v.group.visible) return;
+    c.open = Math.max(0, c.open - dt);
+    c.lid += ((c.open > 0 ? 1 : 0) - c.lid) * Math.min(1, dt * 14);
+    const shown = ready(c);
+    v.set(c.lid, shown > 0, shown > 0 ? fmt(shown) : '');
   });
-  im.count = bills.length; im.instanceMatrix.needsUpdate = true;
 
   if (burst > 0) {
     burstIdle += dt;

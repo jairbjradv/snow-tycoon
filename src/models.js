@@ -239,7 +239,16 @@ function helperIcon(g, cx, cy, s) {   // lontra ajudante
   g.restore();
   fishShape(g, cx + s * 0.55, cy + s * 0.65, s * 0.5, true);
 }
-const ICONS = { raw: rawIcon, cooked: cookedIcon, money: moneyIcon, stack: stackIcon, chevron: chevronIcon, chef: chefIcon, oven: ovenIcon, belt: beltIcon, crowd: crowdIcon, x: xIcon, rod: rodIcon, helper: helperIcon };
+function registerIcon(g, cx, cy, s) {   // caixa registradora de gelo
+  g.save(); g.lineJoin = 'round'; g.strokeStyle = OUT; g.lineWidth = s * 0.09;
+  slab(g, cx - s * 0.9, cy + s * 0.05, s * 1.8, s * 0.7, '#8fd8ea');
+  g.fillStyle = '#2a86b8'; g.beginPath(); g.moveTo(cx - s * 0.72, cy + s * 0.05); g.lineTo(cx - s * 0.5, cy - s * 0.42); g.lineTo(cx + s * 0.5, cy - s * 0.42); g.lineTo(cx + s * 0.72, cy + s * 0.05); g.closePath(); g.fill(); g.stroke();
+  g.fillStyle = '#fff'; g.beginPath(); g.roundRect(cx - s * 0.45, cy - s * 0.95, s * 0.9, s * 0.4, s * 0.08); g.fill(); g.stroke();
+  for (const x of [-0.3, 0, 0.3]) disc(g, cx + s * x, cy - s * 0.18, s * 0.09, '#fff6e6', null);
+  coinShape(g, cx, cy + s * 0.4, s * 0.24);
+  g.restore();
+}
+const ICONS = { register: registerIcon, raw: rawIcon, cooked: cookedIcon, money: moneyIcon, stack: stackIcon, chevron: chevronIcon, chef: chefIcon, oven: ovenIcon, belt: beltIcon, crowd: crowdIcon, x: xIcon, rod: rodIcon, helper: helperIcon };
 
 // ---------- peixes ----------
 // deitado (lado largo para cima), cabeça em +z, cauda em -z, ~1.1 de comprimento, ~0.4 de largura.
@@ -1092,6 +1101,83 @@ export function makeBillInstances(max) {
   const im = new THREE.InstancedMesh(getCoinGeo(), coinMat(), max);
   im.count = 0; im.frustumCulled = false;
   return im;
+}
+
+// ---------- baú das moedas e caixa registradora ----------
+/** plaquinha (Sprite) com texto e, se `coin`, a moeda ao lado; redesenha só quando muda */
+function makeTag(sx = 1.5) {
+  const cv = canvas(256, 80), g = cv.getContext('2d'), tex = canvasTex(cv);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, toneMapped: false }));
+  sprite.scale.set(sx, sx * 80 / 256, 1); sprite.renderOrder = 9;
+  let last = null;
+  return { sprite, set(text, coin = true) {
+    if (text === last) return; last = text;
+    g.clearRect(0, 0, 256, 80);
+    g.font = '900 46px Arial Black, Arial, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left';
+    const tw = g.measureText(text).width, cw = coin ? 52 : 0, w = Math.min(252, tw + cw + 36), x0 = 128 - (tw + cw) / 2;
+    g.fillStyle = 'rgba(20,38,74,.94)'; g.beginPath(); g.roundRect(128 - w / 2, 6, w, 68, 30); g.fill();
+    g.strokeStyle = '#ffcb3d'; g.lineWidth = 5; g.stroke();
+    if (coin) coinShape(g, x0 + 22, 40, 22);
+    g.fillStyle = '#fff'; g.fillText(text, x0 + cw, 43);
+    tex.needsUpdate = true;
+  } };
+}
+
+let chestGeo = null;
+function getChestGeo() {
+  if (chestGeo) return chestGeo;
+  const bx = (w, h, d, x, y, z, c) => rbox(w, h, d, c, { x, y, z }, 0.025);
+  const W = 0.92, D = 0.6, H = 0.42, ICE = '#9fdcf0';
+  const box = [bx(W, 0.08, D, 0, 0.08, 0, '#8a6238')];
+  for (let k = 0; k < 2; k++) {
+    const y = 0.12 + 0.15 * (k + 0.5), c = k ? '#c98f52' : '#b47c44';
+    box.push(bx(W, 0.14, 0.08, 0, y, D / 2 - 0.04, c), bx(W, 0.14, 0.08, 0, y, -D / 2 + 0.04, c), bx(0.08, 0.14, D, -W / 2 + 0.04, y, 0, c), bx(0.08, 0.14, D, W / 2 - 0.04, y, 0, c));
+  }
+  for (const x of [-0.3, 0.3]) box.push(bx(0.09, H, D + 0.03, x, H / 2 + 0.04, 0, ICE));   // cintas de gelo
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box.push(ball(0.09, '#f4fbff', { sy: 0.6, x: sx * 0.42, y: 0.05, z: sz * 0.27 }, 7, 5));   // pés de neve
+  // tampa: origem na dobradiça (fundo), cresce para +z
+  const lid = [bx(W + 0.04, 0.1, D + 0.04, 0, 0.05, D / 2, '#c98f52'), bx(W - 0.1, 0.09, D - 0.14, 0, 0.13, D / 2, '#a86f3a')];
+  for (const x of [-0.3, 0.3]) lid.push(bx(0.09, 0.14, D + 0.06, x, 0.1, D / 2, ICE));
+  lid.push(capsule(0.05, W - 0.35, '#f4fbff', { rz: Math.PI / 2, y: 0.19, z: D / 2 - 0.08 }, 3, 7), bx(0.14, 0.16, 0.05, 0, 0.02, D + 0.03, T.coin.gold));
+  const gold = [];
+  for (let i = 0; i < 11; i++) gold.push(cyl(0.11, 0.11, 0.035, i % 2 ? T.coin.gold : T.coin.shine, { rx: (i % 3 - 1) * 0.3, rz: (i % 4 - 1.5) * 0.18, x: (i % 4 - 1.5) * 0.18, y: 0.36 + (i % 3) * 0.035, z: (Math.floor(i / 4) - 1) * 0.14 }, 9));
+  // as moedas vão fundidas na caixa (a tampa fechada as cobre): um desenho a menos por baú
+  return (chestGeo = { box: merge([...box, ...gold]), lid: merge(lid), D, H });
+}
+/** Baú de madeira e gelo. { group, set(tampa 0..1, temMoedas, texto) } */
+export function makeChest() {
+  const G = getChestGeo(), group = new THREE.Group(), mat = vstd(0.75);
+  const lid = mesh(G.lid, mat, 0, G.H + 0.03, -G.D / 2);
+  const tag = makeTag(1.5); tag.sprite.position.set(0, 1.25, 0);
+  group.add(mesh(G.box, mat, 0, 0, 0, true), lid, tag.sprite);
+  return { group, set(open, full, text) {
+    lid.rotation.x = -1.7 * open;
+    tag.sprite.visible = full;
+    if (full) tag.set(text);
+  } };
+}
+
+/** Caixa registradora de gelo sobre um balcão. { group, mouthY, setLevel(1..3), ring(), tick(dt) } */
+export function makeRegister() {
+  const bx = (w, h, d, x, y, z, c, o = {}) => rbox(w, h, d, c, { x, y, z, ...o }, 0.04);
+  const parts = [
+    bx(1.3, 0.55, 0.85, 0, 0.32, 0, '#c98f52'), bx(1.42, 0.08, 0.97, 0, 0.63, 0, '#f4dcb4'), bx(1.34, 0.1, 0.89, 0, 0.06, 0, '#8a6238'),
+    bx(0.95, 0.3, 0.6, 0, 0.82, 0, '#8fd8ea'), bx(0.82, 0.08, 0.34, 0, 1.0, 0.09, '#2a86b8', { rx: 0.4 }),   // corpo e teclado
+    bx(0.62, 0.3, 0.14, 0, 1.17, -0.2, '#2a86b8'), bx(0.5, 0.18, 0.02, 0, 1.18, -0.12, '#fff6e6'),             // visor
+    bx(0.8, 0.14, 0.05, 0, 0.8, 0.31, '#e9f8ff'),   // gaveta
+    capsule(0.06, 0.55, '#f4fbff', { rz: Math.PI / 2, y: 1.36, z: -0.2 }, 3, 7),
+    cyl(0.04, 0.04, 0.26, '#8a6238', { x: 0.54, y: 0.88, z: 0 }, 7), ball(0.085, '#e4546f', { x: 0.54, y: 1.03, z: 0 }),   // alavanca
+  ];
+  for (let i = 0; i < 8; i++) parts.push(cyl(0.045, 0.045, 0.05, i % 3 ? '#fff6e6' : '#ff8a5b', { rx: 0.4, x: (i % 4 - 1.5) * 0.18, y: 1.06 - Math.floor(i / 4) * 0.055, z: 0.04 + Math.floor(i / 4) * 0.13 }, 8));
+  parts.push(cyl(0.16, 0.16, 0.04, T.coin.gold, { rx: Math.PI / 2, y: 0.33, z: 0.45 }, 14));
+  const group = new THREE.Group(), body = mesh(merge(parts), vstd(0.6), 0, 0, 0, true);
+  const tag = makeTag(1.7); tag.sprite.position.set(0, 1.85, 0);
+  group.add(body, tag.sprite);
+  let kick = 0;
+  return { group, mouthY: 1.15,
+    setLevel(lv) { tag.set(`CAIXA Nv${lv}`, false); },
+    ring() { kick = 1; },
+    tick(dt) { kick = Math.max(0, kick - dt * 6); body.scale.set(1 + kick * 0.06, 1 - kick * 0.08, 1 + kick * 0.06); } };
 }
 
 let ringTex = null;

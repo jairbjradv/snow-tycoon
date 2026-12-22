@@ -26,15 +26,18 @@ const bot = { update() {
   const cp = config.cookedPad, rp = config.rawPad, tz = config.tank.zone;
   const act = config.crowds.map((c, i) => ({ c, i })).filter(o => o.c.active);
   const tray = act.sort((a, b) => K.trays[a.i].stock - K.trays[b.i].stock)[0].c.tray;
-  const floorVal = Mo.bills.reduce((a, b) => a + (b.arrived ? b.value : 0), 0);
+  // baús: sem caixa o bot recolhe à mão; com a caixa, deixa para ela
+  const full_chests = Mo.chests.filter(c => Mo.ready(c) > 0);
+  const chestVal = state.registerLv ? 0 : full_chests.reduce((a, c) => a + Mo.ready(c), 0);
   let tgt;
   const low = state.unlocked.oven && !state.unlocked.lenhador ? Wd.fuel.slice(0, state.chefCount).findIndex(f => f < 3) : -1;
   const full = Wd.fuel.slice(0, state.chefCount).findIndex(f => f < config.wood.max - 1);
   const raw = s.count('raw'), cooked = s.count('cooked'), money = s.count('money'), logs = s.count('wood');   // pilhas independentes
-  if (logs > 0) { const f = config.chef.fires[Math.max(0, full)]; tgt = { x: f.x, z: f.z + config.wood.zoneDz }; if (logs >= Math.min(cap, 12)) bot.loading = false; if (bot.loading) tgt = config.wood.pile; }
+  // fornos cheios: segue com o resto; a pilha só dá o que cabe no forno (senão o bot trava esperando mais lenha)
+  if (logs > 0 && full >= 0) { const f = config.chef.fires[full]; tgt = { x: f.x, z: f.z + config.wood.zoneDz }; if (logs >= Math.min(cap, 12, Math.floor(config.wood.max - Wd.fuel[full]))) bot.loading = false; if (bot.loading) tgt = config.wood.pile; }
   else if (low >= 0) { bot.loading = true; tgt = config.wood.pile; }
   else if (paying(money)) tgt = goal.pos;
-  else if (floorVal >= 18 && money < config.moneyCap) tgt = Mo.bills.filter(b => b.arrived).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0] || tz;
+  else if (chestVal >= 18) tgt = full_chests.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
   else if (cooked > 0 && !(at(cp.x, cp.z, 1.4) && cooked < cap && K.cooked > 0)) tgt = tray;
   else if (K.cooked > 0 && cooked < cap) tgt = cp;
   else if (raw > 0 && (raw >= cap || K.rawStock + K.rawClaimed >= 3 || !at(tz.x, tz.z, 1.5))) tgt = rp;
@@ -46,5 +49,5 @@ g.systems.splice(1, 0, bot);
 Object.assign(window, { __log: log, __K: K, __Cm: Cm, __Mo: Mo });
 window.__run = (secs, stopAt = 11) => {
   for (let i = 0; i < secs * 60 && log.length < stopAt; i++) { simT += 1 / 60; g.systems.forEach(s => s.update?.(1 / 60, g)); }
-  return { simT: +simT.toFixed(1), log: log.map(l => l.id + '@' + l.t).join(' '), money: state.money, chefs: state.chefCount, q: Cm.crowds.map(c => c.queue.length), stack: Object.fromEntries(Object.keys(config.stackKinds).map(k => [k, player.stack.count(k)])), cooked: K.cooked, raw: K.rawStock, trays: K.trays.map(t => t.stock), floor: Mo.bills.length };
+  return { simT: +simT.toFixed(1), log: log.map(l => l.id + '@' + l.t).join(' '), money: state.money, chefs: state.chefCount, q: Cm.crowds.map(c => c.queue.length), stack: Object.fromEntries(Object.keys(config.stackKinds).map(k => [k, player.stack.count(k)])), cooked: K.cooked, raw: K.rawStock, trays: K.trays.map(t => t.stock), chests: Mo.snapshot(), caixa: state.registerLv };
 };

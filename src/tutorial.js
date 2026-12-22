@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { config } from './config.js';
 import { makeArrow } from './models.js';
 import { kitchen } from './stations.js';
-import { bills } from './money.js';
+import { chests, ready } from './money.js';
 import * as pads from './pads.js';
 import { bottomStack } from './hud.js';
 
@@ -24,7 +24,7 @@ const STEPS = [
   { tip: 'Leve os peixes ao ladrilho de peixe cru!', at: () => (ctxRef.state.unlocked.belt ? config.table : rawP), ok: () => seen.raw > 0 },
   { tip: () => (kitchen.cooked > 0 ? 'Pegue o peixe cozido!' : 'O chef está cozinhando…'), at: () => cookedP, ok: () => seen.cooked > 0 },
   { tip: 'Leve até a barraca!', at: () => config.crowds[0].tray, ok: () => seen.tray > 0 },
-  { tip: 'Recolha as moedas!', at: () => (bills.length ? bills[0] : config.crowds[0].cash), ok: () => seen.bill > 0 },
+  { tip: 'Encoste no baú para pegar as moedas!', at: () => chests.find(c => ready(c) > 0) || chests[0], ok: () => seen.bill > 0 },
   { tip: 'Pague o ladrilho de melhoria!', at: () => { const c = pads.current(); return c ? c.pos : config.crowds[0].cash; }, ok: () => seen.pad > 0 },
 ];
 

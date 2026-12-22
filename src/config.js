@@ -214,7 +214,7 @@ export const config = {
       tray: { x: 9.2, z: -16.5, radius: 1.5, displayMax: 12 },
       queue: { x: 11.4, z: -16.5, dx: 1, dz: 0, sx: 0, sz: -1, perCol: 7, cols: 3 },
       exit: [{ x: 11, z: -15.2 }, { x: 17.6, z: -15.2 }, { x: 19.8, z: -16 }],
-      spawn: { x: 19.5, z: -16.5 }, cash: { x: 6.0, z: -14.5 } },
+      spawn: { x: 19.5, z: -16.5 }, cash: { x: 4.8, z: -14.5 } },   // fora da esteira de servir (x=6,2)
     { id: 'moss', palette: 3, active: false,   // abre com o pad 'expand2' (oeste, entra pela cerca oeste)
       tray: { x: -6.8, z: -5.4, radius: 1.5, displayMax: 12 },
       queue: { x: -8.9, z: -4.4, dx: -1, dz: 0, sx: 0, sz: 1, perCol: 9, cols: 3 },   // ao sul do tanque (não cobre a frente)
@@ -239,11 +239,14 @@ export const config = {
   impatientTime: 4,         // s sem peixe até aparecerem emojis
   alertTime: 1.5,           // s sem peixe até a bandeja piscar vermelho
 
-  // ---- Dinheiro: notas no chão -> pilha verde nas costas -> voam até os pads ----
+  // ---- Dinheiro: venda -> baú da barraca -> pilha nas costas (ou caixa registradora) -> pads ----
   moneyCap: 40,             // máx. de notas na torre do jogador
   moneyItemHeight: 0.085,
   moneyScale: 0.6,
-  floorBills: { max: 150, collectRadius: 1.1, interval: 0.05, flyTime: 0.3, scatterR: 1.4, flyIn: 0.4 },
+  // baú: max = moedas em voo desenhadas; maxCoins = moedas que saem de um baú cheio; lidTime = s que a tampa fica aberta
+  chest: { max: 150, collectRadius: 1.3, interval: 0.05, flyTime: 0.3, flyIn: 0.4, arc: 0.6, mouthY: 0.55, maxCoins: 12, lidTime: 0.35 },
+  // caixa registradora (pads 'caixa', 'caixa2', 'caixa3'): intervalo de coleta por nível (s); autoCoins = moedas voando por baú
+  register: { x: 2.9, z: -2.6, intervals: [10, 5, 2], autoCoins: 4, flyTime: 0.6, arc: 1.6, stagger: 0.07 },
   payFlyTime: 0.35,         // nota voando da torre até o pad
   floatText: { delay: 0.25 },       // s sem coletar até mostrar o "+$"
 
@@ -267,6 +270,13 @@ export const config = {
     { id: 'oven',   icon: 'oven',    label: 'FORNO',      cost: 700, hint: 'O chef assa mais rápido (usa lenha).',
       effect: { mul: { 'config.cookTime': 0.55 } } },
     { id: 'belt',   icon: 'belt',    label: 'ESTEIRA',    cost: 1000, hint: 'O peixe cru vai sozinho ao chef.', effect: {} },
+    // min: só surge depois de N compras (quando recolher à mão começa a cansar)
+    { id: 'caixa',  icon: 'register', label: 'CAIXA',     cost: 900, min: 4, hint: 'Recolhe os baús sozinha a cada 10 s.',
+      effect: { add: { 'state.registerLv': 1 } } },
+    { id: 'caixa2', icon: 'register', label: 'CAIXA Nv2', cost: 2600, after: 'caixa', min: 7, hint: 'Agora a cada 5 s.',
+      effect: { add: { 'state.registerLv': 1 } } },
+    { id: 'caixa3', icon: 'register', label: 'CAIXA Nv3', cost: 6500, after: 'caixa2', min: 11, hint: 'Agora a cada 2 s.',
+      effect: { add: { 'state.registerLv': 1 } } },
     { id: 'lenhador', icon: 'helper', label: 'LENHADOR',  cost: 1400, after: 'oven', hint: 'Leva a lenha ao forno por você.', effect: {} },
     { id: 'queue1', icon: 'crowd',   label: 'CLIENTES',   cost: 1800, hint: 'Chegam mais clientes.',
       effect: { add: { 'config.maxQueue': 4 }, mul: { 'config.customerSpawnInterval': 0.75 } } },

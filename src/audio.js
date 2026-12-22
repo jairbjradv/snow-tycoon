@@ -157,7 +157,8 @@ export function init(ctx) {
   st.on('trayDelivered', e => play('tray', e.belt));
   st.on('cookStart', () => play('sizzle'));
   st.on('cooked', () => play('ding'));
-  st.on('moneyCollected', () => {
+  st.on('moneyCollected', ({ auto }) => {
+    if (auto) return play('coin', 0);   // caixa registradora: só o tilintar, sem combo nem vibração
     comboN = tNow - comboAt < A.comboWindow ? comboN + 1 : 0; comboAt = tNow;
     play('coin', comboN);
     if (comboN >= 3 && ++comboVib % F.comboVibEvery === 0) vibrate(F.vibMs.combo);
