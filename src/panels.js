@@ -1,12 +1,13 @@
 import { config } from './config.js';
 import { fmt } from './state.js';
-import { coinIcon, rarePortrait } from './models.js';
+import { coinIcon, rarePortrait, stampIcon } from './models.js';
 import { album, has, albumReward } from './album.js';
 import { setBlocked } from './input.js';
 import { motion, setReduce } from './feel.js';
 import { tut } from './tutorial.js';
 import { save, moveVillage, hasSave, resetGame } from './save.js';
-import { village, look, villageName, starsFor, priceBonus, speedBonus, canMove } from './village.js';
+import { village, look, villageName, nextStop, preview, starsFor, priceBonus, speedBonus, canMove, isOpen, pay } from './village.js';
+import { start as startEvent } from './events.js';
 import { volta, goalText, goalReady, claimGoal, claimAway, daily, dailyReward, claimDaily } from './retention.js';
 
 // Painéis em DOM (metas, volta, prêmio diário e álbum) e os botões de troféu e álbum no canto inferior esquerdo.
@@ -46,7 +47,25 @@ const CSS = `
 #hud.titulo > #painel { opacity:1 !important; }
 #painel .perigo { background:#fff; color:#b3261e; border:3px solid #b3261e; min-height:60px; margin-top:18px; }
 #painel .cancelar { min-height:68px; font-size:22px; }
-#vila-btn { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom) + 13px); min-height:46px; padding:0 16px; border-radius:23px; border:2px solid #fff3b0; background:linear-gradient(#ffe27a,#ff9a4a); color:#4a1f00; font:900 16px system-ui,sans-serif; white-space:nowrap; pointer-events:auto; cursor:pointer; box-shadow:0 3px 0 #14264a; }
+#painel .rota { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:8px 0; }
+#painel .rota div { position:relative; padding:4px 1px; border-radius:12px; border:2px dashed #9fb8c8; font-size:11px; line-height:1.2; color:#5a6b86; }
+#painel .rota div > img { display:block; width:80%; margin:0 auto; }
+#painel .rota b, #painel .rota small { display:block; }
+#painel .rota small { font-size:9.5px; }
+#painel .rota .ok { border-style:solid; background:#e2f1f8; color:#14264a; }
+#painel .rota .aqui { border-style:solid; border-color:#ff8a5b; background:#ffe27a; color:#14264a; }
+#painel .rota .prox { border-style:solid; border-color:#1f9c94; background:#bfe8e0; color:#14264a; }
+#painel .rota em { position:absolute; left:50%; top:30%; transform:translate(-50%,-50%) rotate(-14deg); padding:1px 3px; border:2px solid #c02e24; border-radius:4px; background:rgba(255,255,255,.85); color:#c02e24; font-size:9px; font-style:normal; font-weight:900; white-space:nowrap; }
+#painel .destaque { display:flex; gap:8px; align-items:center; text-align:left; }
+#painel .destaque img { width:88px; flex:none; }
+#painel .destaque p { font-size:13.5px; }
+#painel .grossa { height:16px; }
+#painel .marcos { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+#painel .marcos div { padding:5px 2px; border-radius:12px; background:#e2f1f8; font-size:11px; }
+#painel .marcos .ok { background:#bfe8e0; color:#14625c; }
+#previa { position:fixed; z-index:20; right:10px; bottom:calc(env(safe-area-inset-bottom) + 10px); min-height:52px; padding:4px 14px; border-radius:18px; border:2px solid #14264a; background:#ffe27a; color:#14264a; font:900 14px/1.25 system-ui,sans-serif; box-shadow:0 3px 0 #14264a; cursor:pointer; }
+#previa small { display:block; font-size:12px; color:#8a2f10; }
+#vila-btn { position:absolute; left:124px; right:10px; bottom:calc(env(safe-area-inset-bottom) + 13px); min-height:46px; padding:2px 8px; border-radius:23px; border:2px solid #fff3b0; background:linear-gradient(#ffe27a,#ff9a4a); color:#4a1f00; font:900 15px/1.2 system-ui,sans-serif; white-space:nowrap; overflow:hidden; pointer-events:auto; cursor:pointer; box-shadow:0 3px 0 #14264a; }
 `;
 
 let ctx = null, btn, albumBtn, vilaBtn, box = null, kind = '', key = '', wait = 0, checkDaily = true, tick = 0;
@@ -54,22 +73,34 @@ const coin = v => `<img alt="moedas" src="${coinIcon()}" style="width:1em;height
 
 const pct = v => Math.round((v - 1) * 100);
 const VIEWS = {
-  // confirmação da mudança: o que zera, o que fica e o bônus que se ganha
-  vila: () => {
-    const n = village.n + 1, gain = starsFor(ctx.state.totalEarned), total = village.stars + gain;
-    return `<h3>${look(n).icon} ${villageName(n)}</h3><p>${look(n).rule}</p>
-<div class="nota">❌ <b>Recomeça:</b> moedas, melhorias, nível e estoques. Os preços da nova vila são maiores.</div>
+  // passaporte com a rota: o próximo destino em destaque, o resto em silhueta até ser comprado ou visitado.
+  // País se compra (aos poucos); depois a viagem é confirmada: o que zera, o que fica e o bônus que se ganha
+  viagem: () => {
+    const to = nextStop(), L = look(to.id), can = canMove(ctx.state), open = isOpen(to.id), gain = starsFor(ctx.state.totalEarned), total = village.stars + gain;
+    const stops = config.villages.list.map((v, i) => {
+      const here = v.id === village.id, next = v.id === to.id, own = village.owned.includes(v.id), seen = own || village.stamps.includes(v.id);
+      const tag = here ? 'Você está aqui' : next ? 'Próximo' : own ? 'Comprado' : seen ? 'Visitado' : v.ticket ? coin(v.ticket) : '🔒';
+      return `<div class="${here ? 'aqui' : next ? 'prox' : seen ? 'ok' : ''}">${own ? '<em>✔ CARIMBO</em>' : ''}<img alt="" src="${stampIcon(v.id, seen || next)}"><b>${i + 1}. ${v.name.replace(/^Vila das? /, '')}</b><small>${tag}</small></div>`;
+    }).join('');
+    const paid = village.paid[to.id] ?? 0, S = L.souvenir;
+    const gift = S ? `<div class="nota">${S.icon} <b>Lembrança: ${S.name}</b><br>Para sempre: ${S.text}.</div>` : '';
+    const buy = `<div class="barra grossa"><b style="width:${Math.floor(100 * paid / L.ticket)}%"></b></div><p>${coin(paid)} de ${coin(L.ticket)}</p>
+<div class="marcos">${config.villages.marks.map((m, k) => `<div class="${k < (village.marks[to.id] ?? 0) ? 'ok' : ''}">${m.at * 100}%<br>${m.text}</div>`).join('')}</div>
+<button class="larga" data-pagar ${ctx.state.money >= 1 ? '' : 'disabled'}>Pagar ${coin(Math.min(Math.floor(ctx.state.money), L.ticket - paid))}</button><p>Dá para pagar aos poucos: o que já foi pago fica guardado.</p><button class="larga" data-fechar style="background:#cfe0ea">Fechar</button>`;
+    const go = `<div class="nota">❌ <b>Recomeça:</b> moedas, melhorias, nível e estoques. Os preços do próximo destino são maiores.</div>
 <div class="nota">✔ <b>Fica:</b> álbum, metas e sequência diária.</div>
 <div class="grande">+${gain} ⭐</div><p>Estrelas do Norte (total ${total}): preço +${pct(priceBonus(total))}% e velocidade +${pct(speedBonus(total))}%, para sempre.</p>
-<button class="larga" data-mudar>Mudar de vila</button><button class="larga" data-fechar style="background:#cfe0ea">Agora não</button>`;
+<button class="larga" data-mudar>✈️ Viajar para ${villageName(to.id, to.lap)}</button><button class="larga" data-fechar style="background:#cfe0ea">Agora não</button>`;
+    const locked = `<div class="nota">🔒 Compre todos os ladrilhos daqui para ${open ? 'liberar o próximo destino' : `começar a pagar (${coin(L.ticket)})`}.</div><button class="larga" data-fechar>Fechar</button>`;
+    return `<h3>Passaporte</h3><div class="rota">${stops}</div><div class="destaque"><img alt="" src="${stampIcon(to.id)}"><p><b>Próximo: ${villageName(to.id, to.lap)}</b><br>${L.rule}</p></div>${gift}${!can ? locked : open ? go : buy}`;
   },
   album: () => {
     const list = config.rares.list, n = list.filter(d => has(d.id)).length, pct = Math.round(config.rares.completeBonus * 100);
     return `<h3>Álbum ${n}/${list.length}</h3><p>Clientes raros aparecem de vez em quando na fila. Cada novidade atendida vale ${coin(albumReward(ctx.state))}.</p><div class="album">${list.map(d => `<div class="${has(d.id) ? 'ok' : ''}"><img alt="" src="${rarePortrait(d, has(d.id))}">${has(d.id) ? d.name : '???'}</div>`).join('')}</div><p>${n === list.length ? `✔ Completo: preço +${pct}% para sempre` : `Complete e ganhe preço +${pct}% para sempre`}</p><button class="larga" data-fechar>Fechar</button>`;
   },
-  metas: () => `<h3>Metas</h3>${volta.goals.map((g, i) => `<div class="meta"><div>${goalText(g)}<div class="barra"><b style="width:${Math.round(100 * g.have / g.need)}%"></b></div><span>${fmt(g.have)}/${fmt(g.need)} · ${coin(g.reward)}</span></div><button data-meta="${i}" ${goalReady(g) ? '' : 'disabled'}>Receber</button></div>`).join('')}<button class="larga" data-calmo style="background:#cfe0ea">Tremida e pulos: ${motion.reduce ? 'reduzidos' : 'ligados'}</button><button class="larga" data-fechar>Fechar</button>${hasSave() ? '<button class="larga" data-reiniciar style="background:#cfe0ea">↺ Reiniciar jogo</button>' : ''}`,
+  metas: () => `<h3>Metas</h3>${volta.goals.map((g, i) => `<div class="meta"><div>${goalText(g)}<div class="barra"><b style="width:${Math.round(100 * g.have / g.need)}%"></b></div><span>${fmt(g.have)}/${fmt(g.need)} · ${coin(g.reward)}</span></div><button data-meta="${i}" ${goalReady(g) ? '' : 'disabled'}>Receber</button></div>`).join('')}${preview ? '' : '<button class="larga" data-passaporte style="background:#cfe0ea">🗺️ Passaporte</button>'}<button class="larga" data-calmo style="background:#cfe0ea">Tremida e pulos: ${motion.reduce ? 'reduzidos' : 'ligados'}</button><button class="larga" data-fechar>Fechar</button>${hasSave() ? '<button class="larga" data-reiniciar style="background:#cfe0ea">↺ Reiniciar jogo</button>' : ''}`,
   reset: () => `<h3>Reiniciar o jogo?</h3><p>Você volta para o começo. Será apagado:</p>
-<div class="nota">❌ Moedas<br>❌ Melhorias<br>❌ Vilas e estrelas<br>❌ Álbum<br>❌ Metas<br>❌ Sequência diária</div>
+<div class="nota">❌ Moedas<br>❌ Melhorias<br>❌ Viagens e estrelas<br>❌ Álbum<br>❌ Metas<br>❌ Sequência diária</div>
 <p>Não dá para desfazer.</p><button class="larga cancelar" data-fechar>Cancelar</button><button class="larga perigo" data-apagar>Apagar e recomeçar</button>`,
   volta: () => `<h3>Bem-vindo de volta!</h3><p>Os ajudantes continuaram trabalhando enquanto você estava fora.</p><div class="grande">${coin(volta.pending)}</div><button class="larga" data-volta>Receber</button>`,
   diario: () => {
@@ -108,7 +139,12 @@ function onClick(e) {
   if (!b || b.disabled) return;
   if (b.dataset.calmo != null) { setReduce(!motion.reduce); render(); return; }
   if (b.dataset.meta != null) { claimGoal(+b.dataset.meta); save(); render(); return; }
-  if (b.dataset.mudar != null && moveVillage()) return;   // a página recarrega já na vila nova
+  if (b.dataset.mudar != null && moveVillage()) return;   // a página recarrega já no novo destino
+  if (b.dataset.pagar != null) {
+    for (const m of pay(ctx.state, nextStop().id)) if (m.event) startEvent(m.event);
+    save(); render(); return;
+  }
+  if (b.dataset.passaporte != null) { open('viagem'); return; }
   if (b.dataset.reiniciar != null) { open('reset'); return; }
   if (b.dataset.apagar != null) { resetGame(); return; }
   if (b.dataset.volta != null) claimAway();
@@ -140,12 +176,32 @@ export function init(c) {
   root.appendChild(albumBtn);
   vilaBtn = document.createElement('button');
   vilaBtn.id = 'vila-btn';
-  vilaBtn.textContent = '🗺️ Nova vila';
   vilaBtn.style.display = 'none';
   vilaBtn.addEventListener('pointerdown', e => e.stopPropagation());
-  vilaBtn.addEventListener('click', () => open('vila'));
+  vilaBtn.addEventListener('click', () => open('viagem'));
   root.appendChild(vilaBtn);
+  if (preview) {   // selo da prévia, fora do #hud: aparece também no título
+    const sair = document.createElement('button');
+    sair.id = 'previa';
+    sair.innerHTML = `Prévia: ${look().name}<small>✕ Sair da prévia</small>`;
+    sair.addEventListener('pointerdown', e => e.stopPropagation());
+    sair.addEventListener('click', () => location.replace(location.pathname));
+    document.body.appendChild(sair);
+  }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDaily = true; });
+}
+
+// botão de viagem (só com o restaurante completo): vira barra "pago / preço" enquanto o próximo país não é comprado
+let travel = '';
+function drawTravel() {
+  if (vilaBtn.style.display) { vilaBtn.style.display = ''; ctx.state.tip('vila'); }
+  const to = nextStop(), L = look(to.id), open = isOpen(to.id), paid = village.paid[to.id] ?? 0;
+  const text = open ? `✈️ Viajar: ${villageName(to.id, to.lap)}` : `🎟️ Próximo país: ${L.name}<br>${fmt(paid)} / ${fmt(L.ticket)}`;
+  if (text === travel) return;
+  travel = text;
+  const p = open ? 100 : Math.floor(100 * paid / L.ticket);
+  vilaBtn.innerHTML = text;
+  vilaBtn.style.background = open ? '' : `linear-gradient(90deg,#ffb45a ${p}%,#fff6d8 ${p}%)`;
 }
 
 export function update(dt) {
@@ -153,9 +209,9 @@ export function update(dt) {
   btn.style.display = albumBtn.style.display = '';
   albumBtn.classList.toggle('aviso', album.news);
   btn.classList.toggle('aviso', volta.goals.some(goalReady));
-  if (vilaBtn.style.display && canMove(ctx.state)) { vilaBtn.style.display = ''; ctx.state.tip('vila'); }
+  if (!preview && canMove(ctx.state)) drawTravel();
   if (box) { tick += dt; if (tick >= 0.3) { tick = 0; render(); } return; }
-  const due = checkDaily && daily().due;
+  const due = !preview && checkDaily && daily().due;
   if (!volta.pending && !due) { wait = 0; return; }
   wait += dt;
   if (wait < R.openDelay) return;

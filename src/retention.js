@@ -1,5 +1,6 @@
 import { config } from './config.js';
 import { state } from './state.js';
+import { perk } from './village.js';
 
 // Motivos para voltar (só lógica; os painéis ficam em panels.js):
 // metas curtas permanentes, ganhos enquanto estava fora e prêmio diário. Tudo vai no save, no campo opcional `volta`.
@@ -48,7 +49,7 @@ export function rate() {
 }
 export function awayGain(ms, perSec) {
   const A = R.away, s = Math.min(A.maxSeconds, Math.max(0, num(ms) / 1000));   // relógio atrasado = 0
-  return s < A.minSeconds ? 0 : Math.floor(num(perSec) * s * A.factor);
+  return s < A.minSeconds ? 0 : Math.floor(num(perSec) * s * A.factor * perk('away'));
 }
 const hasHelpers = () => R.away.helpers.some(id => state.unlocked[id]);
 function creditAway(since) {

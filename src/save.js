@@ -9,11 +9,12 @@ import * as retention from './retention.js';
 import { ev } from './events.js';
 import * as albumMod from './album.js';
 import { watchVersion } from './update.js';
-import { village, starsFor, canMove } from './village.js';
+import { village, preview, nextStop, starsFor, canMove, isOpen } from './village.js';
 
 // Progresso em localStorage (chave versionada). Salva a cada config.save.interval s e em visibilitychange/pagehide.
 // Restaura: dinheiro, renda total, pads (via pads.restore, silencioso), nível, estoques da cozinha, posição e som.
 // ?reset na URL apaga o save. O botão "Reiniciar jogo" (título e metas, panels.js) usa resetGame().
+// Prévia (?pais=, village.js): nada aqui lê, grava ou apaga o save de verdade.
 const S = config.save;
 let ctx = null, timer = 0, resetting = false;
 
@@ -32,15 +33,19 @@ export function snapshot() {
     volta: retention.snapshot(),
     album: albumMod.album.found, eventWait: ev.wait,
     village: village.n, stars: village.stars,   // saves antigos não têm: vila 0, sem estrelas
+    pais: village.id, giro: village.lap, selos: village.stamps,   // destino, volta da rota e carimbos do passaporte
+    compras: village.owned, pago: village.paid, marcos: village.marks, gasto: village.spent,   // países comprados, pagamento parcial e marcos
   };
 }
 
-/** Prestígio: grava um save zerado na próxima vila (ficam álbum, metas, sequência diária, dicas e som) e recarrega. */
+/** Prestígio: grava um save zerado no próximo destino (ficam álbum, metas, sequência diária, dicas e som) e recarrega. */
 export function moveVillage() {
-  if (resetting || !ctx || !canMove(ctx.state)) return false;
-  const d = snapshot();
+  if (preview || resetting || !ctx || !canMove(ctx.state) || !isOpen(nextStop().id)) return false;
+  const d = snapshot(), to = nextStop();
   const next = {
     v: S.version, t: Date.now(), village: village.n + 1, stars: village.stars + starsFor(ctx.state.totalEarned),
+    pais: to.id, giro: to.lap, selos: [...new Set([...village.stamps, to.id])],
+    compras: d.compras, pago: d.pago, marcos: d.marcos,
     muted: d.muted, tutorialDone: true, tips: d.tips, album: d.album,
     volta: { goals: d.volta.goals, day: d.volta.day, streak: d.volta.streak, rate: 0, pending: 0 },
   };
@@ -51,13 +56,17 @@ export function moveVillage() {
 }
 
 export function save() {
-  if (resetting || !ctx) return false;
+  if (preview || resetting || !ctx) return false;
   try { localStorage.setItem(S.key, JSON.stringify(snapshot())); return true; } catch (e) { return false; }
 }
 
-export function clearSave() { resetting = true; try { localStorage.removeItem(S.key); } catch (e) { /* sem storage */ } }
+export function clearSave() {
+  if (preview) return;
+  resetting = true; try { localStorage.removeItem(S.key); } catch (e) { /* sem storage */ }
+}
 
 function read() {
+  if (preview) return null;
   try {
     const d = JSON.parse(localStorage.getItem(S.key) || 'null');
     return d && d.v === S.version ? d : null;   // versão diferente = ignora
@@ -97,6 +106,7 @@ export const hasSave = () => read() !== null;
 
 /** Jogo novo de verdade: apaga todas as chaves do jogo (menos a do som) e recarrega. */
 export function resetGame() {
+  if (preview) return location.reload();
   resetting = true;   // o autosave e o pagehide não podem regravar antes do reload
   try {
     Object.keys(localStorage).filter(k => k.startsWith('snowTycoon.') && k !== config.audio.muteKey).forEach(k => localStorage.removeItem(k));
@@ -107,7 +117,8 @@ export function resetGame() {
 export function init(c) {
   ctx = c;
   const q = new URLSearchParams(location.search);
-  if (q.has('reset')) {
+  if (preview) { c.state.money = config.preview.money; c.state.emit('moneyChanged', c.state.money); }
+  else if (q.has('reset')) {
     clearSave(); resetting = false;
     try { localStorage.removeItem(S.key); } catch (e) { /* sem storage */ }
     q.delete('reset');

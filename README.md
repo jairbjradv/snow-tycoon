@@ -40,7 +40,10 @@ Ao comprar o último pad (e aos 5 min) cai uma chuva de moedas. Com tudo comprad
 - Cozido acima de 24 por 12 s estraga (`src/spoil.js`). Missões com tempo (`src/missions.js`, após 4 pads).
 - Pads repetíveis (velocidade, carga, forno, preço) depois dos fixos.
 
-- Vilas (`src/village.js`, `config.villages/prestige`): com os pads fixos comprados surge "Nova vila" (Geleira → Aurora → Águas Mornas → ciclo mais caro); zera moedas, pads, nível e estoques.
+- Viagens (`src/village.js`, `config.villages/prestige`): com os pads fixos comprados surge o botão de viagem (vira a barra "pago / preço" do próximo país), que abre o passaporte (Geleira → Brasil → Japão → Itália → México → Aurora → Águas Mornas → ciclo mais caro); zera moedas, pads, nível e estoques.
+- Países (`config.villages.list`, mesmo ciclo pegar → preparar → vender): Brasil pastel + caldo (pedido de 2 ou 3 paga +35%); Japão sushi (sem lenha, servir depressa paga +40%, fila a paciência desde o início); Itália pizza de peixe (lenha desde o começo, preço +40%); México taco (grupos pedem mais).
+- Países são comprados com moedas do jogo (`ticket`: Brasil 100k, Japão 380k, Itália 700k, México 1,3M), depois de completar a área; paga aos poucos, fica comprado para sempre e não conta para estrelas. Marcos de 25/50/75% (3% de volta, Hora Dourada, +1 estrela) e lembrança permanente por país (renda offline +50%, passo +10%, venda +10%, carga +3). Aurora e Águas Mornas continuam grátis.
+- Prévia: `?pais=brasil|japao|italia|mexico` abre o país com moedas de teste, sem ler nem gravar o save; botão "Sair da prévia".
 - Estrelas do Norte: ficam para sempre (+8% preço e +1,5% velocidade cada, velocidade até +60%); álbum, metas e sequência diária também ficam.
 - Barracas cheias (`config.full`): com 30 por barraca e o ladrilho COZIDO no limite, os chefs param (balão "CHEIO").
 

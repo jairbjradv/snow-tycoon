@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { config } from './config.js';
-import { makeChef, makeFirePit, makeOven, makeBubble, bubbleMaterial, makeCheck, makeRawFish, makeCookedFish } from './models.js';
+import { makeChef, makeStation, makeBubble, bubbleMaterial, makeCheck, makeRawFish, makeCookedFish } from './models.js';
 import { kitchen, fly } from './stations.js';
 import { wood, burn } from './firewood.js';
+import { usesWood } from './village.js';
 
 // Chef: idle -> toRaw -> toFire -> cook -> toCooked -> (deposita) -> idle
 const chefs = [];
@@ -11,7 +12,7 @@ let scene, time = 0, st, flying = 0;   // flying: assados em voo até a platafor
 function addChef(i) {
   const C = config.chef, f = C.fires[i % C.fires.length];
   const model = makeChef(), bubble = makeBubble('alert'), check = makeCheck();
-  const oven = !!st.unlocked.oven, fire = oven ? makeOven() : makeFirePit();
+  const oven = !!st.unlocked.oven, fire = makeStation(oven);
   fire.group.position.set(f.x, 0, f.z);
   const fireStand = { x: f.x + C.fireStandDx, z: f.z + C.fireStandDz }, face = Math.atan2(f.x - fireStand.x, f.z - fireStand.z);
   model.group.position.set(fireStand.x, 0, fireStand.z);
@@ -52,7 +53,7 @@ function hold(c, mesh) {
 // pad 'oven': troca a fogueira pelo forno-máquina
 function upgradeFire(c) {
   scene.remove(c.fire.group);
-  c.fire = makeOven();
+  c.fire = makeStation(true);
   c.fire.group.position.set(c.f.x, 0, c.f.z);
   scene.add(c.fire.group);
   c.isOven = true;
@@ -90,7 +91,7 @@ function updateChef(c, dt, state) {
       break;
     case 'light':   // forno a lenha: sem toras o chef espera (balão de alerta)
       turnTo(c, c.face, dt);
-      if (!c.isOven || burn(c.i)) { c.state = 'cook'; c.t = 0; state.emit('cookStart', { chef: c.i }); }
+      if (!usesWood(state) || burn(c.i)) { c.state = 'cook'; c.t = 0; state.emit('cookStart', { chef: c.i }); }
       break;
     case 'cook':
       turnTo(c, c.face, dt);
@@ -116,7 +117,7 @@ function updateChef(c, dt, state) {
   const cooking = c.state === 'cook';
   c.model.arm.rotation.x = cooking ? -0.5 + Math.sin(time * 12 + c.i) * 0.6 : c.moving ? Math.sin(time * 10) * 0.35 : 0;
   c.model.body.position.y = c.moving ? Math.abs(Math.sin(time * 12 + c.i)) * 0.06 : 0;
-  const out = c.isOven && !cooking && wood.fuel[c.i] < config.wood.perBatch;
+  const out = usesWood(state) && !cooking && wood.fuel[c.i] < config.wood.perBatch;
   c.fire.tick(time + c.i, cooking ? 1 : out ? -1 : 0);
   const full = c.state === 'idle' && stallsFull();
   if (full) state.tip('full');

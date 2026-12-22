@@ -4,7 +4,7 @@ import { mission, missionText } from './missions.js';
 import { spoil } from './spoil.js';
 import { coinIcon } from './models.js';
 import { fmt } from './state.js';
-import { village, villageName } from './village.js';
+import { village, villageName, preview } from './village.js';
 import { motion, spring } from './feel.js';
 import { open as openPanel } from './panels.js';
 
@@ -47,7 +47,7 @@ function initChallenges(ctx, row) {
   misEl = el('visibility:hidden;width:100%;max-width:280px;height:48px;box-sizing:border-box;padding:4px 9px;border-radius:12px;background:#f4fdff;color:#14264a;font-weight:800;font-size:12px;line-height:1.2;overflow:hidden;', mid);
   const stack = bottomStack();
   warnEl = el('display:none;padding:6px 14px;border-radius:14px;background:#cf3d63;color:#fff;font-weight:800;font-size:13px;', stack);
-  warnEl.textContent = 'Peixe cozido estragando!';
+  warnEl.textContent = config.food.spoiled;
   tipEl = el('display:none;width:max-content;max-width:84%;padding:10px 18px;border-radius:18px;background:#14264a;border:2px solid #6fe0d6;color:#fff;font-weight:800;font-size:15px;text-align:center;box-shadow:0 3px 10px rgba(0,0,0,.3);', stack);
   ctx.state.on('tip', e => tipQueue.push(e.text));
 }
@@ -103,8 +103,9 @@ function initTitle(ctx, root) {
   if (!ctx.paused) return;
   const t = el('', root);
   t.id = 'titulo';
-  const sub = village.n ? `${villageName().toUpperCase()} · ⭐ ${village.stars}` : 'BICHOS DO GELO';
-  t.innerHTML = `<h1>Snow<br>Tycoon</h1><h2 style="${village.n ? 'letter-spacing:.02em;font-size:min(4.1vw,20px);padding:6px 12px;white-space:nowrap' : ''}">${sub}</h2><p>Toque para começar</p>`;
+  const trip = village.n || preview;
+  const sub = preview ? `PRÉVIA · ${villageName().toUpperCase()}` : village.n ? `${villageName().toUpperCase()} · ⭐ ${village.stars}` : 'BICHOS DO GELO';
+  t.innerHTML = `<h1>Snow<br>Tycoon</h1><h2 style="${trip ? 'letter-spacing:.02em;font-size:min(4.1vw,20px);padding:6px 12px;white-space:nowrap' : ''}">${sub}</h2><p>Toque para começar</p>`;
   root.classList.add('titulo');
   if (ctx.loaded) {   // só com progresso salvo
     const r = el('', t, 'button');

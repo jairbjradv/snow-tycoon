@@ -5,8 +5,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { config } from './config.js';
+import { look } from './village.js';
 
 const T = config.theme;
+// país do destino atual (null nas vilas de gelo). A troca de destino recarrega a página, então vale para a sessão.
+const PAIS = look().country ? look().id : null;
+const FISH_RAW = PAIS ? look().food.raw : null;   // [dorso, meio, barriga, cauda] do peixe local
 
 // ---------- helpers ----------
 const matCache = new Map();
@@ -76,7 +80,8 @@ const OUT = '#14264a';
 function fishShape(g, cx, cy, s, raw) {
   cx -= s * 0.18;
   const P = raw
-    ? { top: '#3f8ea8', mid: '#b5e2e4', bot: '#f0fbfb', tail: '#4aa3b8', fin: '#39869f', stripe: null }
+    ? FISH_RAW ? { top: FISH_RAW[0], mid: FISH_RAW[1], bot: FISH_RAW[2], tail: FISH_RAW[3], fin: FISH_RAW[0], stripe: null }
+      : { top: '#3f8ea8', mid: '#b5e2e4', bot: '#f0fbfb', tail: '#4aa3b8', fin: '#39869f', stripe: null }
     : { top: '#d9552a', mid: '#ff9440', bot: '#ffcd74', tail: '#e9682a', fin: '#c4461a', stripe: '#a83a12' };
   g.save(); g.lineJoin = 'round'; g.lineWidth = s * 0.08; g.strokeStyle = OUT;
   // cauda
@@ -104,7 +109,55 @@ function fishShape(g, cx, cy, s, raw) {
   g.restore();
 }
 const rawIcon = (g, cx, cy, s) => fishShape(g, cx, cy, s, true);
-const cookedIcon = (g, cx, cy, s) => fishShape(g, cx, cy, s, false);
+
+// ---- comidas dos países (ícones 2D) ----
+const inked = (g, s, fill) => { g.fillStyle = fill; g.fill(); g.lineWidth = s * 0.09; g.strokeStyle = OUT; g.stroke(); };
+const dot = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
+function pastelShape(g, cx, cy, s) {
+  g.save(); g.lineJoin = 'round';
+  const b = cy + s * 0.42;
+  g.beginPath(); g.arc(cx, b, s * 0.86, Math.PI, 0); g.closePath(); inked(g, s, '#f4b440');
+  g.strokeStyle = '#c87a1c'; g.lineWidth = s * 0.08; g.setLineDash([s * 0.09, s * 0.1]); g.beginPath(); g.arc(cx, b, s * 0.68, Math.PI * 1.05, Math.PI * 1.95); g.stroke(); g.setLineDash([]);
+  for (const [x, y, r] of [[-0.25, 0.02, 0.11], [0.28, 0.12, 0.09], [0.02, -0.18, 0.07]]) dot(g, cx + s * x, cy + s * y, s * r, '#dd8f24');
+  dot(g, cx - s * 0.34, cy - s * 0.16, s * 0.08, '#ffe08a');
+  g.restore();
+}
+function sushiShape(g, cx, cy, s) {
+  g.save(); g.lineJoin = 'round';
+  g.beginPath(); g.roundRect(cx - s * 0.72, cy - s * 0.02, s * 1.44, s * 0.6, s * 0.28); inked(g, s, '#fffaf0');
+  g.beginPath(); g.moveTo(cx - s * 0.86, cy + s * 0.14); g.quadraticCurveTo(cx - s * 0.6, cy - s * 0.66, cx, cy - s * 0.58); g.quadraticCurveTo(cx + s * 0.68, cy - s * 0.52, cx + s * 0.86, cy + s * 0.14); g.quadraticCurveTo(cx, cy - s * 0.12, cx - s * 0.86, cy + s * 0.14); g.closePath(); inked(g, s, '#ff7a52');
+  g.strokeStyle = '#ffd0bd'; g.lineWidth = s * 0.08; g.lineCap = 'round';
+  for (const x of [-0.45, 0.35]) { g.beginPath(); g.moveTo(cx + s * (x + 0.14), cy - s * 0.44); g.lineTo(cx + s * (x - 0.08), cy - s * 0.12); g.stroke(); }
+  g.fillStyle = '#163524'; g.fillRect(cx - s * 0.13, cy - s * 0.6, s * 0.26, s * 1.18);
+  g.restore();
+}
+function pizzaShape(g, cx, cy, s) {
+  g.save();
+  g.beginPath(); g.arc(cx, cy, s * 0.74, 0, Math.PI * 2); inked(g, s, '#e6a24a');
+  dot(g, cx, cy, s * 0.57, '#d8432a');
+  for (const [x, y, r] of [[-0.24, -0.2, 0.2], [0.24, -0.14, 0.18], [0.02, 0.26, 0.22], [-0.3, 0.2, 0.12]]) dot(g, cx + s * x, cy + s * y, s * r, '#ffdc74');
+  for (const [x, y] of [[0.06, -0.28], [-0.16, 0.06], [0.28, 0.14]]) { g.fillStyle = '#8fb8ea'; g.beginPath(); g.ellipse(cx + s * x, cy + s * y, s * 0.15, s * 0.07, 0.6, 0, Math.PI * 2); g.fill(); }
+  for (const [x, y] of [[-0.06, -0.06], [0.2, 0.34], [-0.34, -0.02]]) dot(g, cx + s * x, cy + s * y, s * 0.085, '#2f8f4e');
+  g.restore();
+}
+function tacoShape(g, cx, cy, s) {
+  g.save(); g.lineJoin = 'round';
+  for (const [x, y, r, c] of [[-0.52, -0.08, 0.22, '#5bb84a'], [0.5, -0.08, 0.22, '#5bb84a'], [-0.18, -0.24, 0.24, '#fff0e0'], [0.2, -0.26, 0.23, '#ff9a6a'], [0.02, -0.12, 0.2, '#5bb84a'], [-0.36, -0.2, 0.11, '#d9342a'], [0.38, -0.24, 0.11, '#d9342a'], [0.03, -0.38, 0.09, '#d9342a']]) dot(g, cx + s * x, cy + s * y, s * r, c);
+  g.beginPath(); g.arc(cx, cy - s * 0.14, s * 0.84, 0, Math.PI); g.closePath(); inked(g, s, '#f6c552');
+  for (const [x, y] of [[-0.36, 0.16], [0.1, 0.38], [0.4, 0.08], [-0.02, 0.08]]) dot(g, cx + s * x, cy + s * y, s * 0.065, '#cf8a26');
+  g.restore();
+}
+/** copo de caldo de cana (Brasil) */
+function cupShape(g, cx, cy, s) {
+  g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
+  g.strokeStyle = '#e4475f'; g.lineWidth = s * 0.16; g.beginPath(); g.moveTo(cx + s * 0.05, cy - s * 0.2); g.lineTo(cx + s * 0.42, cy - s); g.stroke();
+  g.beginPath(); g.moveTo(cx - s * 0.52, cy - s * 0.55); g.lineTo(cx + s * 0.52, cy - s * 0.55); g.lineTo(cx + s * 0.36, cy + s * 0.75); g.lineTo(cx - s * 0.36, cy + s * 0.75); g.closePath(); inked(g, s, '#c4e45a');
+  g.fillStyle = '#f2ffd0'; g.fillRect(cx - s * 0.46, cy - s * 0.5, s * 0.92, s * 0.18);
+  g.restore();
+}
+const FOOD_ICONS = { brasil: pastelShape, japao: sushiShape, italia: pizzaShape, mexico: tacoShape };
+/** ícone da comida pronta do destino (peixe assado nas vilas de gelo) */
+const cookedIcon = (g, cx, cy, s) => (PAIS ? FOOD_ICONS[PAIS](g, cx, cy, s) : fishShape(g, cx, cy, s, false));
 
 const disc = (g, x, y, r, fill, line = OUT, lw = r * 0.16) => {
   g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = fill; g.fill();
@@ -137,7 +190,7 @@ function slab(g, x, y, w, h, c, line = OUT) {
 }
 function stackIcon(g, cx, cy, s) {   // cesto de vime com peixes (mais carga)
   fishShape(g, cx - s * 0.25, cy - s * 0.42, s * 0.62, true);
-  fishShape(g, cx + s * 0.3, cy - s * 0.2, s * 0.62, false);
+  cookedIcon(g, cx + s * 0.3, cy - s * 0.2, s * 0.62);
   g.save(); g.lineJoin = 'round'; g.lineWidth = s * 0.09; g.strokeStyle = OUT;
   g.fillStyle = '#d8a15c'; g.beginPath(); g.moveTo(cx - s * 0.82, cy); g.lineTo(cx + s * 0.82, cy); g.lineTo(cx + s * 0.58, cy + s * 0.75); g.lineTo(cx - s * 0.58, cy + s * 0.75); g.closePath(); g.fill(); g.stroke();
   g.strokeStyle = '#8a5a2c'; g.lineWidth = s * 0.06;
@@ -248,7 +301,48 @@ function registerIcon(g, cx, cy, s) {   // caixa registradora de gelo
   coinShape(g, cx, cy + s * 0.4, s * 0.24);
   g.restore();
 }
-const ICONS = { register: registerIcon, raw: rawIcon, cooked: cookedIcon, money: moneyIcon, stack: stackIcon, chevron: chevronIcon, chef: chefIcon, oven: ovenIcon, belt: beltIcon, crowd: crowdIcon, x: xIcon, rod: rodIcon, helper: helperIcon };
+/** ladrilho do fogo nos países: tacho (Brasil), faca (Japão), forno de tijolo (Itália), chapa (México) */
+function localStationIcon(g, cx, cy, s) {
+  g.save(); g.lineJoin = 'round'; g.lineCap = 'round'; g.strokeStyle = OUT; g.lineWidth = s * 0.09;
+  const flame = y => { for (const [x, h, c] of [[-0.3, 0.42, '#ff7a2e'], [0.3, 0.42, '#ff7a2e'], [0, 0.55, '#ffd45c']]) { g.beginPath(); g.moveTo(cx + s * (x - 0.17), cy + s * y); g.quadraticCurveTo(cx + s * x, cy + s * (y - h * 2), cx + s * (x + 0.17), cy + s * y); g.closePath(); g.fillStyle = c; g.fill(); } };
+  if (PAIS === 'japao') {
+    g.beginPath(); g.roundRect(cx - s * 0.95, cy + s * 0.2, s * 1.9, s * 0.45, s * 0.12); inked(g, s, '#e8bd7c');
+    g.beginPath(); g.moveTo(cx - s * 0.75, cy - s * 0.05); g.quadraticCurveTo(cx - s * 0.2, cy - s * 0.62, cx + s * 0.35, cy - s * 0.5); g.lineTo(cx + s * 0.35, cy - s * 0.05); g.closePath(); inked(g, s, '#e8eef6');
+    g.beginPath(); g.roundRect(cx + s * 0.34, cy - s * 0.42, s * 0.6, s * 0.3, s * 0.1); inked(g, s, '#5a3a2a');
+  } else if (PAIS === 'italia') {
+    g.beginPath(); g.rect(cx + s * 0.3, cy - s * 0.9, s * 0.26, s * 0.5); inked(g, s, '#d9ccaa');
+    g.beginPath(); g.arc(cx, cy + s * 0.55, s * 0.92, Math.PI, 0); g.closePath(); inked(g, s, '#c96a45');
+    g.beginPath(); g.arc(cx, cy + s * 0.55, s * 0.46, Math.PI, 0); g.closePath(); inked(g, s, '#3a1c12');
+    flame(0.52);
+  } else {
+    flame(0.8);
+    if (PAIS === 'brasil') { g.beginPath(); g.arc(cx, cy - s * 0.12, s * 0.8, 0, Math.PI); g.closePath(); inked(g, s, '#3d4458'); g.beginPath(); g.ellipse(cx, cy - s * 0.12, s * 0.8, s * 0.22, 0, 0, Math.PI * 2); inked(g, s, '#f0a92c'); pastelShape(g, cx + s * 0.05, cy - s * 0.5, s * 0.5); }
+    else { g.beginPath(); g.ellipse(cx, cy + s * 0.1, s * 0.92, s * 0.34, 0, 0, Math.PI * 2); inked(g, s, '#454b5e'); tacoShape(g, cx, cy - s * 0.28, s * 0.62); }
+  }
+  g.restore();
+}
+const ICONS = { register: registerIcon, raw: rawIcon, cooked: cookedIcon, money: moneyIcon, stack: stackIcon, chevron: chevronIcon, chef: chefIcon, oven: PAIS ? localStationIcon : ovenIcon, belt: beltIcon, crowd: crowdIcon, x: xIcon, rod: rodIcon, helper: helperIcon };
+
+const stamps = new Map();
+/** carimbo do passaporte (dataURL), desenho nosso: a comida do país, o peixe da Geleira, a estrela da Aurora, a fonte das Águas. */
+export function stampIcon(id, lit = true) {
+  const key = id + lit;
+  if (!stamps.has(key)) {
+    const cv = canvas(128), g = cv.getContext('2d');
+    if (!lit) g.filter = 'brightness(0) opacity(.3)';   // silhueta
+    const bg = { geleira: '#bfe6f4', brasil: '#8fe09a', japao: '#ffc2d2', italia: '#ffd9a8', mexico: '#9fe6dc', aurora: '#2a356e', termas: '#ffd0b0' }[id];
+    disc(g, 64, 64, 58, bg, OUT, 6);
+    g.strokeStyle = 'rgba(20,38,74,.45)'; g.lineWidth = 3; g.setLineDash([7, 7]); g.beginPath(); g.arc(64, 64, 49, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+    if (FOOD_ICONS[id]) FOOD_ICONS[id](g, 64, 66, 40);
+    else if (id === 'aurora') starShape(g, 64, 66, 34);
+    else if (id === 'termas') {
+      g.fillStyle = '#4fc3c8'; g.strokeStyle = OUT; g.lineWidth = 5; g.beginPath(); g.ellipse(64, 86, 34, 14, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.strokeStyle = '#c4461a'; g.lineCap = 'round'; for (const x of [46, 64, 82]) { g.beginPath(); g.moveTo(x, 68); g.bezierCurveTo(x - 12, 56, x + 12, 46, x, 32); g.stroke(); }
+    } else fishShape(g, 70, 66, 40, false);
+    stamps.set(key, cv.toDataURL());
+  }
+  return stamps.get(key);
+}
 
 // ---------- peixes ----------
 // deitado (lado largo para cima), cabeça em +z, cauda em -z, ~1.1 de comprimento, ~0.4 de largura.
@@ -260,12 +354,14 @@ function buildFish(raw) {
   tailG.setAttribute('position', new THREE.Float32BufferAttribute([...A, ...B, ...C, ...A, ...C, ...D], 3));
   tailG.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(18).fill(0).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   tailG.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(12).fill(0), 2));
+  const [top, mid, belly, tail] = FISH_RAW ?? ['#3f8ea8', '#b5dfe2', '#eefafa', '#4a9db4'];
   const col = raw
     ? (x, y, z, c) => {
       const t = clamp01(Math.abs(x) / 0.2);
-      c.set('#b5dfe2');
-      if (x > 0) c.lerp(_k.set('#3f8ea8'), Math.pow(t, 1.1)); else c.lerp(_k.set('#eefafa'), Math.pow(t, 1.1) * 0.9);
-      if (z < -0.2) c.lerp(_k.set('#4a9db4'), 0.6);
+      c.set(mid);
+      if (x > 0) c.lerp(_k.set(top), Math.pow(t, 1.1)); else c.lerp(_k.set(belly), Math.pow(t, 1.1) * 0.9);
+      if (PAIS === 'brasil' && Math.sin(z * 17) > 0.72) c.lerp(_k.set('#1d3018'), 0.7);   // listras do tucunaré
+      if (z < -0.2) c.lerp(_k.set(tail), 0.6);
     }
     : (x, y, z, c) => {
       const t = clamp01(Math.abs(x) / 0.2);
@@ -276,14 +372,50 @@ function buildFish(raw) {
     };
   return merge([
     bake(body, col, { sy: 0.5 }),
-    bake(tailG, raw ? '#4a9db4' : '#e5662a'),
+    bake(tailG, raw ? tail : '#e5662a'),
     ball(0.032, '#10202e', { x: 0.06, y: 0.08, z: 0.3 }, 5, 4),
   ]);
 }
-const rawFishGeo = buildFish(true), cookedFishGeo = buildFish(false);
+
+// ---- comidas dos países (3D): deitadas como o peixe, ~0,95 de comprimento (z), ~0,5 de largura ----
+const FOOD_GEOS = {
+  brasil() {   // pastel: meia-lua dourada com a borda amassada
+    const sh = new THREE.Shape();
+    sh.moveTo(-0.47, 0); sh.absarc(0, 0, 0.47, Math.PI, 0, true); sh.lineTo(-0.47, 0);
+    const body = new THREE.ExtrudeGeometry(sh, { depth: 0.07, bevelThickness: 0.05, bevelSize: 0.04, bevelSegments: 2, curveSegments: 9 });
+    const parts = [bake(body, (x, y, z, c) => { c.set('#f2ac36'); if (Math.sin(x * 26) * Math.sin(z * 19) > 0.3) c.lerp(_k.set('#cf7a18'), 0.75); }, { rx: -Math.PI / 2, ry: Math.PI / 2, x: 0.23, y: -0.035 })];
+    for (let k = 0; k < 9; k++) { const a = Math.PI * (k + 0.5) / 9; parts.push(bake(new THREE.OctahedronGeometry(0.058, 0), '#ffd06a', { sy: 0.75, x: 0.23 - Math.sin(a) * 0.45, z: -Math.cos(a) * 0.45 })); }
+    return parts;
+  },
+  japao() {   // tábua com dois niguiris
+    const parts = [rbox(0.62, 0.05, 1.0, '#a86f3c', { y: -0.09 }, 0.015)];
+    for (const z of [-0.23, 0.21]) {
+      parts.push(ball(0.2, '#fffaf0', { sx: 1.2, sy: 0.55, sz: 0.8, y: -0.005, z }, 8, 6), rbox(0.54, 0.08, 0.27, '#ff6f45', { y: 0.11, z }, 0.035));
+      for (const x of [-0.14, 0.14]) parts.push(rbox(0.035, 0.02, 0.27, '#ffd6c4', { ry: 0.45, x, y: 0.155, z }, 0.006));
+    }
+    parts.push(rbox(0.1, 0.23, 0.29, '#163524', { y: 0.052, z: 0.21 }, 0.02), ball(0.07, '#7ec850', { sy: 0.7, x: 0.18, y: -0.03, z: 0.43 }, 6, 4));
+    return parts;
+  },
+  italia() {   // pizza de peixe
+    const parts = [cyl(0.47, 0.45, 0.07, '#e9b263', {}, 16), torus(0.43, 0.06, '#c97f2c', { rx: Math.PI / 2, y: 0.04 }, 5, 18), cyl(0.39, 0.39, 0.02, '#d8432a', { y: 0.042 }, 14)];
+    for (const [x, z, r] of [[-0.16, -0.14, 0.14], [0.17, -0.08, 0.13], [0.01, 0.2, 0.15], [-0.22, 0.14, 0.09], [0.16, -0.27, 0.08]]) parts.push(ball(r, '#ffdc74', { sy: 0.16, x, y: 0.055, z }, 8, 4));
+    for (const [x, z, a] of [[0.05, -0.2, 0.5], [-0.11, 0.03, -0.7], [0.19, 0.1, 1.2], [-0.03, 0.29, 0.2]]) parts.push(rbox(0.16, 0.035, 0.07, '#8fb8ea', { ry: a, x, y: 0.085, z }, 0.015));
+    for (const [x, z] of [[-0.04, -0.06], [0.14, 0.25], [-0.25, -0.02]]) parts.push(ball(0.065, '#2f8f4e', { sy: 0.35, x, y: 0.092, z }, 6, 4));
+    return parts;
+  },
+  mexico() {   // taco: tortilha dobrada com o recheio para cima
+    const shell = new THREE.CylinderGeometry(0.29, 0.29, 0.92, 12, 4, true, -Math.PI / 2, Math.PI);
+    const parts = [bake(shell, (x, y, z, c) => { c.set('#f6c552'); if (Math.sin(x * 31) * Math.sin(z * 23) > 0.45) c.lerp(_k.set('#c98620'), 0.75); }, { rx: Math.PI / 2, y: 0.13 })];
+    for (let i = 0; i < 7; i++) parts.push(bake(new THREE.IcosahedronGeometry(0.11, 0), i % 2 ? '#5bb84a' : '#3f9a3a', { sy: 0.7, ry: i, x: (i % 2 ? -1 : 1) * 0.13, y: 0.03, z: -0.36 + i * 0.12 }));
+    for (let i = 0; i < 4; i++) parts.push(rbox(0.19, 0.1, 0.15, i % 2 ? '#fff0e0' : '#ff9a6a', { ry: i * 0.8, y: 0.08, z: -0.27 + i * 0.18 }, 0.03));
+    for (let i = 0; i < 6; i++) parts.push(bake(new THREE.BoxGeometry(0.06, 0.05, 0.06), '#d9342a', { ry: i, x: (i % 2 ? 1 : -1) * 0.08, y: 0.14, z: -0.32 + i * 0.13 }));
+    return parts;
+  },
+};
+const rawFishGeo = buildFish(true), cookedFishGeo = PAIS ? merge(FOOD_GEOS[PAIS]()) : buildFish(false);
 const fishExtra = { side: THREE.DoubleSide, metalness: 0.12 };
 const rawFishMat = vstd(0.4, { ...fishExtra, emissive: 0x10262a, emissiveIntensity: 0.6 });
-const cookedFishMat = vstd(0.55, { ...fishExtra, emissive: 0x3a1505, emissiveIntensity: 0.5 });
+const cookedFishMat = vstd(0.55, { ...fishExtra, emissive: PAIS ? 0x241808 : 0x3a1505, emissiveIntensity: 0.5 });
 
 /** Peixe cru (Mesh, azul-petróleo prateado). Comprimento ao longo de z. */
 export function makeRawFish() { const m = new THREE.Mesh(rawFishGeo, rawFishMat); m.userData.kind = 'raw'; return m; }
@@ -302,6 +434,24 @@ const eyes = (y, z, dx, r = 0.04) => [-1, 1].flatMap(s => [
   ball(r * 0.36, '#ffffff', { x: s * dx + r * 0.3, y: y + r * 0.35, z: z + r * 0.85 }, 4, 3),
 ]);
 
+/** acessório local sobre uma cabeça de centro (0, y, 0) e raio r; `chef` = versão de cozinheiro. Vilas de gelo: nada. */
+function localHat(y, r, chef = false) {
+  const ring = (rr, t, c, h) => torus(rr, t, c, { rx: Math.PI / 2, y: h }, 4, 12);
+  if (PAIS === 'brasil') {
+    if (chef) return [cyl(r * 0.68, r * 0.74, r * 0.5, '#fff6e6', { y: y + r * 0.98 }, 12), ring(r * 0.73, 0.03, '#1f9d55', y + r * 0.82)];
+    return [cyl(r * 1.45, r * 1.45, 0.035, '#f2cf63', { y: y + r * 0.68 }, 14), cyl(r * 0.66, r * 0.82, r * 0.55, '#f2cf63', { y: y + r * 0.98 }, 12), ring(r * 0.8, 0.028, '#1f9d55', y + r * 0.79)];
+  }
+  if (PAIS === 'japao') return [ring(r * 0.93, 0.036, '#fffaf0', y + r * 0.47), ball(0.042, '#d93a4a', { y: y + r * 0.47, z: r * 0.97 }, 6, 5),
+    ...[-1, 1].map(s => rbox(0.055, 0.17, 0.025, '#fffaf0', { rz: s * 0.6, x: s * 0.06, y: y + r * 0.28, z: -r * 0.98 }, 0.01))];
+  if (PAIS === 'italia') {
+    if (chef) return [cyl(r * 0.62, r * 0.66, r * 0.8, '#fffaf0', { y: y + r * 1.18 }, 12), ball(r * 0.78, '#fffaf0', { sy: 0.55, y: y + r * 1.66 }, 10, 7), ring(r * 0.65, 0.025, '#d93a2f', y + r * 0.86)];
+    return [dome(r * 1.05, '#4f6b3a', { sy: 0.55, y: y + r * 0.55, z: -0.01 }, 12, 4), rbox(r * 1.1, 0.035, r * 0.6, '#3f5a2e', { y: y + r * 0.6, z: r * 0.9 }, 0.015), ball(0.032, '#3f5a2e', { y: y + r * 1.14 }, 6, 4)];
+  }
+  if (PAIS === 'mexico') return [cyl(r * 1.62, r * 1.62, 0.035, '#e8b04a', { y: y + r * 0.7 }, 16), ring(r * 1.6, 0.034, '#d9482f', y + r * 0.75),
+    cyl(r * 0.44, r * 0.8, r * 0.82, '#e8b04a', { y: y + r * 1.1 }, 12), ball(r * 0.45, '#e8b04a', { sy: 0.6, y: y + r * 1.5 }, 8, 5), ring(r * 0.74, 0.03, '#1f9c94', y + r * 0.86)];
+  return [];
+}
+
 /** Jogador, o pinguim pescador: { group, body } (body gira/balança; a pilha é filha de body). */
 export function makePlayer() {
   const group = new THREE.Group(), body = new THREE.Group();
@@ -315,9 +465,11 @@ export function makePlayer() {
     ...eyes(1.11, 0.27, 0.09),
     cone(0.085, 0.19, P.beak, { sy: 1, sz: 0.62, rx: Math.PI / 2, y: 1.0, z: 0.32 }),
     ...[-1, 1].map(s => ball(0.045, P.cheek, { sz: 0.4, x: s * 0.175, y: 1.01, z: 0.215 }, 6, 5)),
-    dome(0.265, P.beanie, { sy: 0.9, y: 1.19, z: -0.01 }),                                // gorro
-    torus(0.248, 0.045, P.band, { rx: Math.PI / 2, y: 1.2, z: -0.01 }, 6, 18),
-    ball(0.085, '#fff6e6', { y: 1.46, z: -0.02 }, 8, 6),                                  // pompom
+    ...(PAIS ? localHat(1.07, 0.26) : [
+      dome(0.265, P.beanie, { sy: 0.9, y: 1.19, z: -0.01 }),                              // gorro
+      torus(0.248, 0.045, P.band, { rx: Math.PI / 2, y: 1.2, z: -0.01 }, 6, 18),
+      ball(0.085, '#fff6e6', { y: 1.46, z: -0.02 }, 8, 6),                                // pompom
+    ]),
     torus(0.262, 0.068, P.scarf, { rx: Math.PI / 2, y: 0.85, z: 0.01 }, 7, 18),           // cachecol
     rbox(0.13, 0.3, 0.06, P.scarf, { rz: 0.18, x: 0.17, y: 0.68, z: 0.31 }, 0.025),
     rbox(0.14, 0.05, 0.065, '#fff6e6', { rz: 0.18, x: 0.19, y: 0.57, z: 0.315 }, 0.02),
@@ -348,9 +500,11 @@ export function makeChef() {
     ...[-1, 1].map(s => cone(0.038, 0.27, W.tusk, { rx: Math.PI, rz: s * 0.08, x: s * 0.085, y: 0.77, z: 0.31 }, 7)),   // presas
     ...eyes(1.16, 0.245, 0.11, 0.035),
     ...[-1, 1].map(s => capsule(0.028, 0.07, '#6a4038', { rz: Math.PI / 2 - s * 0.25, x: s * 0.12, y: 1.24, z: 0.23 }, 2, 5)),   // sobrancelhas
-    cyl(0.19, 0.2, 0.11, '#fff6e6', { y: 1.32 }, 14),                                        // boina de cozinheiro
-    ball(0.25, W.cap, { sy: 0.45, x: 0.03, y: 1.42 }, 14, 8),
-    ball(0.05, '#fff6e6', { x: 0.03, y: 1.53 }, 6, 5),
+    ...(PAIS ? localHat(1.05, 0.28, true) : [
+      cyl(0.19, 0.2, 0.11, '#fff6e6', { y: 1.32 }, 14),                                      // boina de cozinheiro
+      ball(0.25, W.cap, { sy: 0.45, x: 0.03, y: 1.42 }, 14, 8),
+      ball(0.05, '#fff6e6', { x: 0.03, y: 1.53 }, 6, 5),
+    ]),
     capsule(0.095, 0.24, W.hide, { sx: 0.6, rz: -0.45, x: -0.43, y: 0.52 }),                  // nadadeira parada
     ...[-1, 1].map(s => ball(0.15, '#7d504a', { sy: 0.4, sz: 1.25, x: s * 0.24, y: 0.06, z: 0.14 }, 10, 6)),
   ];
@@ -360,12 +514,21 @@ export function makeChef() {
   // nadadeira direita com a frigideira (pivô)
   const arm = new THREE.Group();
   arm.position.set(0.38, 0.75, 0);
+  // ferramenta na nadadeira: frigideira (gelo), escumadeira, faca, pá de forno ou espátula
+  const TOOLS = {
+    brasil: () => [rbox(0.055, 0.045, 0.5, '#c98a4e', { z: 0.66 }, 0.015), cyl(0.19, 0.19, 0.025, '#b9c2d4', { z: 1.04 }, 14), torus(0.19, 0.025, '#6d7890', { rx: Math.PI / 2, z: 1.04 }, 4, 14)],
+    japao: () => [rbox(0.06, 0.07, 0.24, '#5a3a2a', { z: 0.56 }, 0.02), rbox(0.025, 0.16, 0.52, '#e8eef6', { y: -0.02, z: 0.94 }, 0.008)],
+    italia: () => [rbox(0.05, 0.045, 0.62, '#b47c44', { z: 0.72 }, 0.015), rbox(0.46, 0.035, 0.46, '#e2b87a', { z: 1.22 }, 0.012)],
+    mexico: () => [rbox(0.055, 0.045, 0.45, '#8a6238', { z: 0.64 }, 0.015), rbox(0.26, 0.025, 0.3, '#b9c2d4', { z: 0.98 }, 0.01)],
+  };
   const armParts = [
     capsule(0.095, 0.3, W.hide, { sy: 1, rx: Math.PI / 2, z: 0.2 }),
     ball(0.11, W.hide, { sy: 0.7, z: 0.42 }, 8, 6),
-    rbox(0.055, 0.045, 0.4, '#c98a4e', { z: 0.62 }, 0.015),
-    cyl(0.26, 0.23, 0.06, '#35496e', { x: -0.07, z: 0.98 }, 16),
-    torus(0.25, 0.032, '#ff8a5b', { rx: Math.PI / 2, x: -0.07, y: 0.035, z: 0.98 }, 5, 16),
+    ...(PAIS ? TOOLS[PAIS]() : [
+      rbox(0.055, 0.045, 0.4, '#c98a4e', { z: 0.62 }, 0.015),
+      cyl(0.26, 0.23, 0.06, '#35496e', { x: -0.07, z: 0.98 }, 16),
+      torus(0.25, 0.032, '#ff8a5b', { rx: Math.PI / 2, x: -0.07, y: 0.035, z: 0.98 }, 5, 16),
+    ]),
   ];
   arm.add(mesh(merge(armParts), vstd(0.55, { metalness: 0.15 }), 0, 0, 0, true));
   const hand = new THREE.Object3D(); hand.position.set(0.3, 0.84, 0.98);
@@ -451,9 +614,12 @@ const scarf = (color = '#ffffff') => [
   tagged(bake(new THREE.BoxGeometry(0.11, 0.24, 0.05), color, { rz: 0.2, x: 0.13, y: 0.63, z: 0.27 }), 1),
 ];
 // C = cores do corpo e sc = cor do cachecol (os raros passam as próprias; a fila comum tinge por instância)
-function penguinGeo(C = T.customer, sc) {
+// acessório local da fila (crown = -1: some no VIP, que já usa a coroa); os raros não levam
+const hats = (on, y, r) => (on ? localHat(y, r).map(g => tagged(g, 0, -1)) : []);
+function penguinGeo(C = T.customer, sc, hat = true) {
   const P = T.penguin;
   return merge([
+    ...hats(hat, 0.98, 0.22),
     ...[
       ball(0.28, C.penguin, { sy: 1.35, sz: 0.9, y: 0.45 }, 9, 7),
       ball(0.22, C.penguinBelly, { sy: 1.3, sz: 0.55, y: 0.44, z: 0.16 }, 8, 6),
@@ -467,8 +633,9 @@ function penguinGeo(C = T.customer, sc) {
     ...scarf(sc),
   ]);
 }
-function sealGeo(C = T.customer, sc) {
+function sealGeo(C = T.customer, sc, hat = true) {
   return merge([
+    ...hats(hat, 0.97, 0.235),
     ...[
       ball(0.31, C.seal, { sy: 1.25, sz: 0.95, y: 0.38 }, 9, 7),
       ball(0.22, C.sealLight, { sy: 1.3, sz: 0.55, y: 0.38, z: 0.19 }, 8, 6),
@@ -483,8 +650,9 @@ function sealGeo(C = T.customer, sc) {
     ...scarf(sc),
   ]);
 }
-function bearGeo(C = T.customer, sc, crown = true) {
+function bearGeo(C = T.customer, sc, crown = true, hat = true) {
   return merge([
+    ...hats(hat, 0.99, 0.235),
     ...[
       capsule(0.27, 0.2, C.bear, { y: 0.47 }, 2, 9),
       ball(0.19, C.bearLight, { sy: 1.2, sz: 0.55, y: 0.45, z: 0.21 }, 7, 5),
@@ -510,7 +678,7 @@ function animalMaterial() {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float tint;\nattribute float crown;\nattribute float aVip;')
       .replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\n  vColor.rgb = color.rgb * mix(vec3(1.0), instanceColor.rgb, tint);\n#endif')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed *= 1.0 - step(0.5, crown) * (1.0 - step(0.5, aVip));');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed *= 1.0 - step(0.5, crown) * (1.0 - step(0.5, aVip)) - step(0.5, -crown) * step(0.5, aVip);');
   };
   return mat;
 }
@@ -602,7 +770,7 @@ const rareGeos = new Map();
 export function makeRareCustomer(def) {
   if (!rareGeos.has(def.id)) {
     const C = { penguin: def.coat, penguinBelly: def.belly, seal: def.coat, sealLight: def.belly, bear: def.coat, bearLight: def.belly };
-    const body = def.species === 'penguin' ? penguinGeo(C, def.scarf) : def.species === 'seal' ? sealGeo(C, def.scarf) : bearGeo(C, def.scarf, false);
+    const body = def.species === 'penguin' ? penguinGeo(C, def.scarf, false) : def.species === 'seal' ? sealGeo(C, def.scarf, false) : bearGeo(C, def.scarf, false, false);
     rareGeos.set(def.id, merge([body, ...accessory(def.acc, def.accColor).map(g => tagged(g))]));
   }
   const m = new THREE.Mesh(rareGeos.get(def.id), vstd(0.8, { side: THREE.DoubleSide }));
@@ -666,14 +834,14 @@ export function makeTank(w, d, fishCount = 160) {
   const group = new THREE.Group(), oval = new THREE.Group();
   oval.scale.z = d / w;
   group.add(oval);
-  const R = w / 2;
+  const R = w / 2, [deep, shallow] = config.world.water, [edge, chunkA, chunkB] = config.world.rim;
   const water = bake(new THREE.CircleGeometry(R * 0.88, 48).rotateX(-Math.PI / 2),
-    (x, y, z, c) => { c.set('#06203a').lerp(_k.set('#13577a'), clamp01(Math.hypot(x, z) / (R * 0.88)) ** 2); });
+    (x, y, z, c) => { c.set(deep).lerp(_k.set(shallow), clamp01(Math.hypot(x, z) / (R * 0.88)) ** 2); });
   oval.add(mesh(water, vstd(0.18, { metalness: 0.25 }), 0, 0.04, 0));
-  const rim = [torus(R * 0.865, 0.085, '#8fdcea', { rx: Math.PI / 2, y: 0.07 }, 5, 40)];
+  const rim = [torus(R * 0.865, 0.085, edge, { rx: Math.PI / 2, y: 0.07 }, 5, 40)];
   for (let i = 0; i < 34; i++) {
     const a = i / 34 * Math.PI * 2, r = R * (0.955 + (i % 3) * 0.018), sz = 0.22 + ((i * 7) % 5) * 0.028;
-    rim.push(bake(new THREE.IcosahedronGeometry(sz, 1), i % 4 ? '#f4fbff' : '#d6ecfa', { sy: 0.55, x: Math.cos(a) * r, y: 0.07, z: Math.sin(a) * r }));
+    rim.push(bake(new THREE.IcosahedronGeometry(sz, 1), i % 4 ? chunkA : chunkB, { sy: 0.55, x: Math.cos(a) * r, y: 0.07, z: Math.sin(a) * r }));
   }
   oval.add(mesh(merge(rim), vstd(0.85), 0, 0, 0, false));
   // peixes rondando à flor d'água
@@ -805,7 +973,7 @@ export function makeCrate(w = 2.0, d = 1.4, h = 0.45, color = T.scarves[stallCou
     parts.push(rbox(sw + 0.005, 0.07, 0.74, c, { rx: tilt, x, y: ay, z: az }, 0.02));
     parts.push(bake(new THREE.CylinderGeometry(sw / 2, sw / 2, 0.05, 8, 1, false, -Math.PI / 2, Math.PI), c, { rx: Math.PI / 2, x, y: ay - 0.16, z: az + 0.34 }));   // barrado
   }
-  parts.push(capsule(0.08, w + 0.2, '#f4fbff', { rz: Math.PI / 2, y: ay + 0.19, z: az - 0.33 }, 3, 7));   // neve no alto do toldo
+  parts.push(capsule(0.08, w + 0.2, config.world.capColor, { rz: Math.PI / 2, y: ay + 0.19, z: az - 0.33 }, 3, 7));   // neve no alto do toldo (país: ripa colorida)
   const group = new THREE.Group();
   const cm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, emissive: 0xff1010, emissiveIntensity: 0 });
   group.add(mesh(merge(parts), cm, 0, 0, 0, true));
@@ -946,6 +1114,120 @@ export function makeOven() {
   };
 }
 
+// ---- fogo de cada chef nos países (mesma interface { group, tick(time, level) } da fogueira/forno) ----
+const stonesRing = (parts, r, shades) => {
+  for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2 + 0.3; parts.push(bake(new THREE.IcosahedronGeometry(0.15 + (i % 3) * 0.025, 0), shades[i % shades.length], { sy: 0.7, ry: i, x: Math.cos(a) * r, y: 0.1, z: Math.sin(a) * r })); }
+};
+// cada construtor enche `parts` (fixo) e devolve { flame: [x,y,z,escala] | null, food: [[x,y,z,escala]...] } (comida à mostra ao preparar)
+const KITCHENS = {
+  brasil(parts, up) {   // tacho de fritura; melhorado: fogão a lenha de tijolo com dois tachos
+    const pan = (x, y, r) => parts.push(
+      bake(new THREE.SphereGeometry(r, 16, 5, 0, Math.PI * 2, Math.PI * 0.6, Math.PI * 0.4), '#4a5066', { x, y: y + r * 0.31 }),
+      bake(new THREE.CircleGeometry(r * 0.92, 18).rotateX(-Math.PI / 2), '#f0a92c', { x, y: y - 0.02 }),
+      torus(r * 0.95, 0.04, '#2a2f40', { rx: Math.PI / 2, x, y }, 5, 20));
+    if (!up) {
+      stonesRing(parts, 0.7, ['#b9825a', '#a56f4a', '#cf9a6a']);
+      pan(0, 0.72, 0.66);
+      for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3 + 0.5; parts.push(cyl(0.045, 0.055, 0.66, '#2a2f40', { x: Math.cos(a) * 0.55, y: 0.33, z: Math.sin(a) * 0.55 }, 6)); }
+      return { flame: [0, 0.05, 0.1, 1.15], food: [[-0.17, 0.75, -0.08, 0.5], [0.2, 0.75, 0.15, 0.45]] };
+    }
+    parts.push(rbox(1.75, 0.66, 1.05, '#c4663f', { y: 0.33 }, 0.05), rbox(1.85, 0.08, 1.15, '#e8d8c0', { y: 0.69 }, 0.03), rbox(0.6, 0.36, 0.06, '#2a1410', { y: 0.24, z: 0.52 }, 0.02),
+      cyl(0.13, 0.16, 0.9, '#c4663f', { x: 0.7, y: 1.1, z: -0.42 }, 9), cyl(0.18, 0.18, 0.08, '#3fae6a', { x: 0.7, y: 1.58, z: -0.42 }, 9));
+    for (const y of [0.18, 0.46]) for (const x of [-0.62, 0.62]) parts.push(rbox(0.42, 0.03, 0.02, '#f0c8a8', { x, y, z: 0.53 }, 0.005));
+    for (const x of [-0.42, 0.42]) pan(x, 0.98, 0.4);
+    return { flame: [0, 0.08, 0.5, 0.6], food: [[-0.42, 0.99, 0, 0.45], [0.42, 0.99, 0, 0.45]] };
+  },
+  japao(parts, up) {   // bancada de corte, sem fogo; melhorada: cortina e lanternas
+    parts.push(rbox(1.75, 0.11, 0.98, '#e8bd7c', { y: 0.7 }, 0.03), rbox(1.62, 0.3, 0.86, '#7a4a30', { y: 0.5 }, 0.04));
+    for (const x of [-0.72, 0.72]) for (const z of [-0.34, 0.34]) parts.push(cyl(0.07, 0.08, 0.4, '#5a3a2a', { x, y: 0.2, z }, 7));
+    parts.push(rbox(0.72, 0.05, 0.6, '#f8e8c8', { x: -0.42, y: 0.78 }, 0.015), bake(rawFishGeo.clone(), (x, y, z, c) => c.set(FISH_RAW[1]).lerp(_k.set(FISH_RAW[0]), x > 0 ? 0.6 : 0), { sx: 0.65, sy: 0.65, sz: 0.65, ry: Math.PI / 2, x: -0.42, y: 0.87 }),
+      rbox(0.4, 0.02, 0.09, '#e8eef6', { ry: 0.25, x: -0.36, y: 0.82, z: 0.36 }, 0.005), rbox(0.18, 0.05, 0.08, '#3a2a22', { ry: 0.25, x: -0.07, y: 0.82, z: 0.29 }, 0.015),
+      cyl(0.25, 0.21, 0.2, '#a86f3c', { x: 0.55, y: 0.86, z: -0.18 }, 14), dome(0.22, '#fffaf0', { sy: 0.55, x: 0.55, y: 0.95, z: -0.18 }, 12, 4),
+      torus(0.23, 0.025, '#5a3a2a', { rx: Math.PI / 2, x: 0.55, y: 0.83, z: -0.18 }, 4, 14));
+    if (up) {
+      for (const x of [-0.95, 0.95]) parts.push(cyl(0.05, 0.06, 1.9, '#7a3a34', { x, y: 0.95, z: -0.5 }, 7), ball(0.17, '#e8485a', { sy: 1.25, x, y: 1.68, z: -0.36 }, 10, 8), cyl(0.09, 0.09, 0.06, '#2a1a18', { x, y: 1.9, z: -0.36 }, 8));
+      parts.push(rbox(2.1, 0.09, 0.09, '#7a3a34', { y: 1.92, z: -0.5 }, 0.02));
+      for (let i = 0; i < 5; i++) parts.push(rbox(0.33, 0.46, 0.03, '#2b3f8c', { x: -0.72 + i * 0.36, y: 1.65, z: -0.5 }, 0.01), ball(0.07, '#fffaf0', { sz: 0.25, x: -0.72 + i * 0.36, y: 1.66, z: -0.475 }, 8, 6));
+    }
+    return { flame: null, food: [[0.34, 0.86, 0.2, 0.55]] };
+  },
+  italia(parts, up) {   // forno a lenha de tijolo (desde o começo); melhorado: faixa nas três cores e chaminé alta
+    parts.push(cyl(0.95, 1.0, 0.48, '#c9b996', { y: 0.24 }, 18), dome(0.78, '#8a3f2c', { y: 0.48 }, 18, 6));
+    const bricks = ['#c96a45', '#d9804f', '#b4573a'];
+    let k = 0;
+    [[0.13, 14], [0.37, 12], [0.58, 9], [0.74, 5]].forEach(([y, n], row) => {
+      const r = Math.sqrt(Math.max(0.05, 0.86 * 0.86 - y * y)) - 0.07, tilt = -Math.asin(y / 0.9);
+      for (let i = 0; i < n; i++) {
+        const a = (i + (row % 2) * 0.5) / n * Math.PI * 2;
+        if (row < 2 && Math.cos(a) > 0.8) continue;   // boca do forno
+        const g = new THREE.BoxGeometry(Math.PI * 2 * r / n * 0.92, 0.21, 0.15);
+        g.rotateX(tilt); g.translate(0, y + 0.48, r); g.rotateY(a);
+        parts.push(bake(g, bricks[k++ % 3]));
+      }
+    });
+    parts.push(bake(new THREE.CircleGeometry(0.34, 16, 0, Math.PI), '#2a1410', { y: 0.52, z: 0.79 }), bake(new THREE.TorusGeometry(0.37, 0.075, 5, 14, Math.PI), '#e8dcc0', { y: 0.52, z: 0.8 }),
+      rbox(0.98, 0.09, 0.36, '#e8dcc0', { y: 0.48, z: 0.92 }, 0.03),
+      cyl(0.12, 0.15, up ? 0.85 : 0.55, '#c9b996', { x: 0.4, y: up ? 1.42 : 1.27, z: -0.25 }, 9), cyl(0.17, 0.17, 0.08, '#c65a3a', { x: 0.4, y: up ? 1.88 : 1.58, z: -0.25 }, 9));
+    if (up) ['#2f8f4e', '#f1ead8', '#d93a2f'].forEach((c, i) => parts.push(rbox(0.32, 0.14, 0.04, c, { x: (i - 1) * 0.32, y: 0.24, z: 0.99 }, 0.01)));
+    return { flame: [0, 0.54, 0.83, 0.55], food: [[0, 0.56, 1.02, 0.52]] };
+  },
+  mexico(parts, up) {   // chapa sobre pedras; melhorada: fogão de barro com azulejos e chapa maior
+    const plate = (y, r) => parts.push(cyl(r, r * 0.96, 0.08, '#454b5e', { y }, 20), torus(r, 0.035, '#2a2f40', { rx: Math.PI / 2, y: y + 0.04 }, 4, 22));
+    if (!up) {
+      stonesRing(parts, 0.72, ['#b5533c', '#d98a55', '#9a4a38']);
+      for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3 + 0.5; parts.push(rbox(0.2, 0.5, 0.2, '#9a4a38', { ry: -a, x: Math.cos(a) * 0.56, y: 0.25, z: Math.sin(a) * 0.56 }, 0.05)); }
+      plate(0.55, 0.72);
+      return { flame: [0, 0.04, 0.3, 1.05], food: [[-0.25, 0.64, -0.05, 0.55], [0.27, 0.64, 0.12, 0.55]] };
+    }
+    parts.push(rbox(1.75, 0.6, 1.08, '#d98a55', { y: 0.3 }, 0.09), rbox(0.55, 0.32, 0.06, '#2a1410', { y: 0.22, z: 0.53 }, 0.02),
+      cyl(0.14, 0.18, 0.95, '#d98a55', { x: 0.68, y: 1.05, z: -0.42 }, 9), cyl(0.2, 0.2, 0.08, '#2fa39a', { x: 0.68, y: 1.55, z: -0.42 }, 9));
+    for (let i = 0; i < 8; i++) parts.push(rbox(0.18, 0.12, 0.03, ['#2fa39a', '#f4f0e0', '#e0407a'][i % 3], { x: -0.72 + i * 0.206, y: 0.5, z: 0.545 }, 0.01));
+    plate(0.66, 0.66);
+    return { flame: [0, 0.07, 0.51, 0.55], food: [[-0.24, 0.75, -0.08, 0.55], [0.26, 0.75, 0.12, 0.55]] };
+  },
+};
+let flameGeo = null;
+/** Posto de preparo de um chef: fogueira/forno de gelo, ou o do país (3 a 4 desenhos). */
+export function makeStation(upgraded) {
+  if (!PAIS) return upgraded ? makeOven() : makeFirePit();
+  const group = new THREE.Group(), parts = [];
+  const K = KITCHENS[PAIS](parts, upgraded);
+  group.add(mesh(merge(parts), vstd(0.85, { side: THREE.DoubleSide }), 0, 0, 0, true));
+  let flame = null, glow = null;
+  if (K.flame) {
+    flameGeo ||= merge([cone(0.2, 0.52, '#e8421a', { y: 0.26 }, 7), cone(0.13, 0.42, '#ff8a1f', { x: 0.19, y: 0.21 }, 6), cone(0.13, 0.38, '#ff8a1f', { x: -0.18, y: 0.19 }, 6), cone(0.09, 0.34, '#ffd45c', { y: 0.17, z: 0.13 }, 6)]);
+    const [x, y, z, s] = K.flame;
+    flame = mesh(flameGeo, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), x, y, z);
+    glow = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: getGlowTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, opacity: 0.5 }));
+    glow.position.y = 0.06; glow.renderOrder = 3;
+    flame.scale.setScalar(s);
+    group.add(flame, glow);
+  }
+  const food = mesh(merge(K.food.map(([x, y, z, s]) => cookedFishGeo.clone().scale(s, s, s).translate(x, y, z))), cookedFishMat);
+  food.visible = false;
+  group.add(food);
+  return {
+    group,
+    tick(time, level = 0) {   // level: 1 preparando, 0 à espera, -1 sem lenha
+      food.visible = level > 0;
+      food.position.y = level > 0 ? Math.abs(Math.sin(time * 9)) * 0.06 : 0;
+      if (!flame) return;
+      flame.visible = level >= 0;
+      const s = K.flame[3] * (level > 0 ? 1.15 : 0.75);
+      flame.scale.set(s, s * (1 + Math.sin(time * 14) * 0.16), s);
+      glow.material.opacity = level < 0 ? 0 : (level > 0 ? 0.7 : 0.4) + Math.sin(time * 9) * 0.05;
+    },
+  };
+}
+
+/** Copos de caldo de cana nas mãos de quem sai (Brasil): 1 desenho. count=0 inicial. */
+export function makeCupInstances(max) {
+  const geo = merge([cyl(0.11, 0.085, 0.24, '#c4e45a', {}, 9), cyl(0.114, 0.111, 0.04, '#f2ffd0', { y: 0.1 }, 9), cyl(0.014, 0.014, 0.26, '#e4475f', { rz: -0.3, x: 0.05, y: 0.18 }, 5)]);
+  const im = new THREE.InstancedMesh(geo, vstd(0.45, { emissive: 0x1c2a06, emissiveIntensity: 0.5 }), max);
+  im.count = 0; im.frustumCulled = false;
+  return im;
+}
+
 /** Esteira ao longo de `path` [{x,z}...]. { group, setStyle('blue'|'hazard' = rápida), scroll(offset), length, pointAt(s,out) }. */
 export function makeConveyor(path, width = 1.3, lift = 0) {
   const group = new THREE.Group();
@@ -989,17 +1271,19 @@ export function makeConveyor(path, width = 1.3, lift = 0) {
 }
 
 const ICE_COLS = ['#8fdce6', '#b6ecf0', '#72c9dc', '#d4f6f6', '#9ae3e0'];
+// nos países o "muro" é cerca-viva, biombo, muro caiado ou de adobe
+const WALL_COLS = { brasil: ['#3f9a4a', '#56b05a', '#2f8540'], japao: ['#9a5248', '#e8d8c8', '#b46a5e'], italia: ['#e8dcc0', '#d9ccaa', '#c97c55'], mexico: ['#d98a55', '#b5533c', '#e8a56a'] };
 /** Muro de gelo (blocos arredondados instanciados). { group, melt(k 0..1) } k=1 => sumiu. */
 export function makeIceWall({ x, z, w, d, h }) {
   const group = new THREE.Group();
-  const nx = 4, nz = 3, n = nx * nz;
+  const nx = 4, nz = 3, n = nx * nz, cols = PAIS ? WALL_COLS[PAIS] : ICE_COLS;
   const im = new THREE.InstancedMesh(new RoundedBoxGeometry(1, 1, 1, 3, 0.18),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x17808f, emissiveIntensity: 0.35, roughness: 0.15, metalness: 0.05, transparent: true, opacity: 0.93 }), n);
+    new THREE.MeshStandardMaterial(PAIS ? { color: 0xffffff, roughness: 0.9 } : { color: 0xffffff, emissive: 0x17808f, emissiveIntensity: 0.35, roughness: 0.15, metalness: 0.05, transparent: true, opacity: 0.93 }), n);
   const blocks = [], c = new THREE.Color();
   for (let i = 0; i < n; i++) {
     const ix = i % nx, iz = Math.floor(i / nx);
     blocks.push({ x: x - w / 2 + (ix + 0.5) * w / nx, z: z - d / 2 + (iz + 0.5) * d / nz, sx: w / nx * 1.02, sz: d / nz * 1.02, h: h * (0.7 + ((i * 7) % 5) * 0.08) });
-    im.setColorAt(i, c.set(ICE_COLS[i % ICE_COLS.length]).multiplyScalar(0.92));
+    im.setColorAt(i, c.set(cols[i % cols.length]).multiplyScalar(0.92));
   }
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
   function melt(k) {
@@ -1230,8 +1514,9 @@ export function makeWoodpile() {
   [[5, 0], [4, 1], [3, 2], [2, 3]].forEach(([n, layer]) => {
     for (let i = 0; i < n; i++) parts.push(getLogGeo().clone().rotateY(Math.PI / 2).scale(1, 1, 1.8).translate((i - (n - 1) / 2) * 0.29, 0.15 + layer * 0.25, 0));
   });
-  for (const s of [-1, 1]) parts.push(cyl(0.08, 0.1, 1.1, '#24395c', { x: s * 0.85, y: 0.55 }, 7), ball(0.11, '#f4fbff', { sy: 0.6, x: s * 0.85, y: 1.12 }, 7, 5));
-  parts.push(capsule(0.09, 0.3, '#f4fbff', { sy: 0.55, rz: Math.PI / 2, y: 1.03 }, 3, 7));
+  const cap = config.world.capColor;
+  for (const s of [-1, 1]) parts.push(cyl(0.08, 0.1, 1.1, '#24395c', { x: s * 0.85, y: 0.55 }, 7), ball(0.11, cap, { sy: 0.6, x: s * 0.85, y: 1.12 }, 7, 5));
+  parts.push(capsule(0.09, 0.3, cap, { sy: 0.55, rz: Math.PI / 2, y: 1.03 }, 3, 7));
   const group = new THREE.Group();
   group.add(mesh(merge(parts), vstd(0.9), 0, 0, 0, true));
   return { group };
@@ -1321,6 +1606,7 @@ export function bubbleMaterial(icon) {
       g.fillStyle = '#fff'; g.fillText('x' + n, 136, 84);
       if (vip) starShape(g, 156, 28, 22);
     } else cookedIcon(g, 92, 78, 62);
+    if (!red && n > 1 && config.combo) cupShape(g, 36, 40, 26);   // Brasil: o caldo vai junto
     bubbleMats.set(icon, new THREE.SpriteMaterial({ map: canvasTex(cv), depthWrite: false, toneMapped: false }));
   }
   return bubbleMats.get(icon);
@@ -1385,7 +1671,7 @@ export function makeGround(W) {
   const R = W.restaurant;
   const sg = new THREE.PlaneGeometry(W.sizeX + 30, W.sizeZ + 30, 45, 46).rotateX(-Math.PI / 2);
   const sp = sg.attributes.position, sc = new Float32Array(sp.count * 3), near = new THREE.Color(0xf4f9fe), far = new THREE.Color(0xbfd3ee), cc = new THREE.Color();
-  const green = new THREE.Color(0x8fe6c8), violet = new THREE.Color(0xb9a6ee);
+  const green = new THREE.Color(W.tint ? 0x8fe6c8 : 0xdfe8d8), violet = new THREE.Color(W.tint ? 0xb9a6ee : 0xeee2d4);
   for (let i = 0; i < sp.count; i++) {
     const x = sp.getX(i) + W.cx, z = sp.getZ(i) + W.cz;
     const dist = Math.hypot(Math.max(0, Math.abs(x - R.x) - R.w / 2), Math.max(0, Math.abs(z - R.z) - R.d / 2));
@@ -1409,20 +1695,20 @@ export function makeGround(W) {
       let px = rnd() * S, py = rnd() * S, a = rnd() * 6.3;
       x.beginPath(); x.moveTo(px, py);
       for (let k = 0; k < 5; k++) { a += (rnd() - 0.5) * 1.4; px += Math.cos(a) * 24; py += Math.sin(a) * 24; x.lineTo(px, py); }
-      x.strokeStyle = 'rgba(232,255,255,.45)'; x.lineWidth = 1.5 + rnd() * 1.5; x.stroke();
+      x.strokeStyle = W.crack; x.lineWidth = 1.5 + rnd() * 1.5; x.stroke();
     }
     // manchas de neve acumulada
     for (let i = 0; i < 46; i++) {
       const px = rnd() * S, py = rnd() * S, r = 9 + rnd() * 24;
       for (let k = 0; k < 6; k++) {
         const ox = px + (rnd() - 0.5) * r * 2.4, oy = py + (rnd() - 0.5) * r * 1.5, rr = r * (0.4 + rnd() * 0.6);
-        x.fillStyle = 'rgba(240,252,255,.5)'; x.beginPath(); x.arc(ox, oy, rr, 0, Math.PI * 2); x.fill();
+        x.fillStyle = W.patch; x.beginPath(); x.arc(ox, oy, rr, 0, Math.PI * 2); x.fill();
       }
     }
     // neve encostada na mureta
     const e = 46;
     for (const [x0, y0, x1, y1, rx, ry, rw, rh] of [[0, 0, e, 0, 0, 0, e, S], [S, 0, S - e, 0, S - e, 0, e, S], [0, 0, 0, e, 0, 0, S, e], [0, S, 0, S - e, 0, S - e, S, e]]) {
-      const gr = x.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, 'rgba(244,251,255,.95)'); gr.addColorStop(1, 'rgba(244,251,255,0)');
+      const gr = x.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, `rgba(${W.edge},.95)`); gr.addColorStop(1, `rgba(${W.edge},0)`);
       x.fillStyle = gr; x.fillRect(rx, ry, rw, rh);
     }
     return canvasTex(cv);
@@ -1442,9 +1728,9 @@ export function makeFence(W) {
     dome(0.215, '#ffffff', { sy: 0.6, x: 0.04, y: 0.54 }, 8, 3),
   ]);
   // pedra = branco x cor da mureta (config); a neve do topo continua branca
-  const col = stoneG.attributes.color, p0 = stoneG.attributes.position, stone = new THREE.Color(W.fenceColor);
+  const col = stoneG.attributes.color, p0 = stoneG.attributes.position, stone = new THREE.Color(W.fenceColor), cap = new THREE.Color(W.capColor);
   for (let i = 0; i < col.count; i++) {
-    if (p0.getY(i) >= 0.539) { col.setXYZ(i, 0.93, 0.97, 1); continue; }
+    if (p0.getY(i) >= 0.539) { col.setXYZ(i, cap.r, cap.g, cap.b); continue; }
     col.setXYZ(i, col.getX(i) * stone.r, col.getY(i) * stone.g, col.getZ(i) * stone.b);
   }
   const pts = [];
@@ -1550,6 +1836,44 @@ function iglooGeo() {
   return merge(parts);
 }
 
+// ---- cenário dos países: árvore, casa, enfeite baixo e montinho (os mesmos 4 desenhos do cenário de gelo) ----
+function houseGeo(style) {
+  const door = { brasil: '#2f8f4e', japao: '#5a3a2a', italia: '#2f6b4a', mexico: '#2fa39a' }[style];
+  const parts = [rbox(1.7, 1.05, 1.4, style === 'italia' ? '#f0cf8a' : style === 'mexico' ? '#e8a56a' : '#fff6e6', { y: 0.52 }, 0.07),
+    rbox(0.38, 0.64, 0.05, door, { y: 0.32, z: 0.71 }, 0.02),
+    ...[-1, 1].flatMap(s => [rbox(0.34, 0.3, 0.04, '#2a3a5c', { x: s * 0.52, y: 0.62, z: 0.71 }, 0.02), rbox(0.4, 0.06, 0.08, door, { x: s * 0.52, y: 0.44, z: 0.72 }, 0.015)])];
+  const roof = (r, h, y, c) => bake(new THREE.ConeGeometry(r, h, 4), c, { ry: Math.PI / 4, y });
+  if (style === 'japao') parts.push(roof(1.6, 0.46, 1.26, '#3a4060'), rbox(0.95, 0.4, 0.8, '#fff6e6', { y: 1.55 }, 0.03), roof(1.02, 0.52, 1.98, '#3a4060'), ball(0.09, '#e8b04a', { y: 2.28 }, 6, 5));
+  else if (style === 'mexico') parts.push(rbox(1.86, 0.16, 1.56, '#b5533c', { y: 1.1 }, 0.04), rbox(0.7, 0.3, 0.6, '#e8a56a', { x: -0.45, y: 1.32, z: -0.3 }, 0.05),
+    ...[-0.6, -0.2, 0.2, 0.6].map(x => cyl(0.055, 0.055, 0.2, '#6a4028', { rx: Math.PI / 2, x, y: 0.9, z: 0.76 }, 6)));
+  else parts.push(roof(1.32, 0.78, 1.43, style === 'italia' ? '#c65a3a' : '#d9642f'), rbox(0.18, 0.42, 0.18, '#c9b996', { x: 0.5, y: 1.55, z: -0.25 }, 0.02));
+  return merge(parts);
+}
+function treeGeo(style) {
+  if (style === 'brasil') {   // coqueiro
+    const parts = [0, 1, 2, 3].map(i => cyl(0.12 - i * 0.01, 0.15 - i * 0.01, 0.66, i % 2 ? '#a8743f' : '#96632f', { rz: -0.1 * i, x: i * i * 0.035, y: 0.32 + i * 0.62 }, 7));
+    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; parts.push(bake(new THREE.ConeGeometry(0.28, 1.35, 4), i % 2 ? '#2f9c52' : '#3fb05f', { sz: 0.18, rz: -Math.PI / 2 - 0.3, ry: a, x: 0.32 + Math.cos(a) * 0.62, y: 2.55, z: -Math.sin(a) * 0.62 })); }
+    for (const x of [0.2, 0.46]) parts.push(ball(0.13, '#8a5a2c', { x, y: 2.4, z: 0.08 }, 7, 5));
+    return merge(parts);
+  }
+  if (style === 'japao') return merge([cyl(0.12, 0.2, 1.3, '#5d3a34', { y: 0.65 }, 7), cyl(0.06, 0.08, 0.8, '#5d3a34', { rz: -0.7, x: 0.3, y: 1.35 }, 5),
+    ...[[0, 2.1, 0, 0.82], [0.68, 1.85, 0.1, 0.55], [-0.62, 1.9, -0.1, 0.6], [0.05, 2.65, 0, 0.52]].map(([x, y, z, r], i) => bake(new THREE.IcosahedronGeometry(r, 1), i % 2 ? '#ffc2d6' : '#ff9fc0', { sy: 0.8, x, y, z }))]);
+  if (style === 'italia') return merge([cyl(0.1, 0.14, 0.5, '#5d4434', { y: 0.25 }, 6), ball(0.52, '#2f6b45', { sy: 3, y: 1.9 }, 9, 8), ball(0.3, '#3d7f52', { sy: 2.4, x: 0.12, y: 1.5, z: 0.24 }, 7, 6)]);
+  const arm = s => [capsule(0.13, 0.45, '#3f8f5a', { rz: Math.PI / 2, x: s * 0.42, y: 1.1 + s * 0.2 }, 2, 7), capsule(0.13, 0.55, '#479c63', { x: s * 0.66, y: 1.45 + s * 0.2 }, 2, 7)];
+  return merge([capsule(0.26, 1.9, '#3f8f5a', { y: 1.2 }, 3, 9), ...arm(-1), ...arm(1), ball(0.1, '#ff6f9c', { sy: 0.6, y: 2.42 }, 7, 5)]);
+}
+function propGeo(style) {
+  if (style === 'brasil') return merge([...[[0, 0.28, 0, 0.34], [0.32, 0.2, 0.12, 0.24], [-0.3, 0.2, 0.08, 0.26]].map(([x, y, z, r]) => bake(new THREE.IcosahedronGeometry(r, 1), '#3fa055', { sy: 0.8, x, y, z })),
+    ...[[0, 0.58, 0.1], [0.34, 0.4, 0.26], [-0.32, 0.42, 0.24], [0.14, 0.5, -0.22]].map(([x, y, z], i) => ball(0.085, i % 2 ? '#ffd23a' : '#ff5a6e', { x, y, z }, 6, 4))]);
+  if (style === 'japao') return merge([cyl(0.28, 0.34, 0.14, '#9a9faa', { y: 0.07 }, 6), cyl(0.09, 0.12, 0.55, '#b5bac6', { y: 0.4 }, 6), rbox(0.36, 0.3, 0.36, '#ffe6a0', { y: 0.82 }, 0.03),
+    bake(new THREE.ConeGeometry(0.44, 0.28, 4), '#8a8f9c', { ry: Math.PI / 4, y: 1.11 }), ball(0.08, '#8a8f9c', { y: 1.29 }, 6, 4)]);
+  if (style === 'italia') return merge([cyl(0.32, 0.22, 0.48, '#c96a45', { y: 0.24 }, 10), torus(0.32, 0.045, '#d9804f', { rx: Math.PI / 2, y: 0.47 }, 4, 12),
+    ...[[0, 0.72, 0, 0.3], [0.2, 0.62, 0.1, 0.2], [-0.18, 0.66, -0.08, 0.22]].map(([x, y, z, r]) => bake(new THREE.IcosahedronGeometry(r, 1), '#8a9a55', { x, y, z }))]);
+  return merge(Array.from({ length: 9 }, (_, i) => { const a = i * Math.PI * 2 / 9, t = i % 3 ? 0.75 : 0.35; return bake(new THREE.ConeGeometry(0.11, 0.82, 4), i % 2 ? '#5f9a86' : '#4f8a78', { sz: 0.45, rz: -t, ry: a, x: Math.cos(a) * 0.24, y: 0.34, z: -Math.sin(a) * 0.24 }); }));
+}
+const HOUSE_TINTS = { brasil: ['#ffffff', '#ffd9c4', '#c9ecff', '#e4ffc8', '#ffe9a0', '#f0d4ff'] };
+const MOUNDS = { brasil: 0x86c560, japao: 0xf6bed0, italia: 0x93ae55, mexico: 0xd9904f };
+
 /** Iglus ao fundo, pinheiros, cristais de gelo e montinhos de neve em volta do restaurante. */
 export function makeScenery(W) {
   const R = W.restaurant, g = new THREE.Group();
@@ -1571,7 +1895,7 @@ export function makeScenery(W) {
     cone(r * 0.62, hgt * 0.48, '#e9f7ff', { y: y + hgt * 0.29 }, 9),
   ];
   const pine = merge([cyl(0.14, 0.2, 0.6, '#5d4434', { y: 0.3 }, 6), ...tier(0.95, 1.5, 1.25), ...tier(0.74, 1.3, 2.05), ...tier(0.5, 1.15, 2.85)]);
-  const trees = scatter(pine, vstd(0.9), pts, ([x, z], i) => [x, z, 0.8 + ((i * 37) % 5) * 0.13]);
+  const trees = scatter(PAIS ? treeGeo(PAIS) : pine, vstd(0.9, PAIS ? { side: THREE.DoubleSide } : {}), pts, ([x, z], i) => [x, z, 0.8 + ((i * 37) % 5) * 0.13]);
   pts.forEach((_, i) => { const b = 0.86 + ((i * 13) % 5) * 0.06; trees.setColorAt(i, c.setRGB(b, b, b)); });
   // iglus: arco ao fundo e alguns nas laterais, entradas voltadas para o restaurante
   const igloos = [
@@ -1579,7 +1903,8 @@ export function makeScenery(W) {
     [-8, z0 - 9.5, 2.1], [6, z0 - 10, 2.3],
     [x0 - 4, -14, 2], [x0 - 4.5, -1, 1.7], [x1 + 4, -9, 2.1], [x1 + 4.5, 5, 1.8],
   ];
-  scatter(iglooGeo(), vstd(0.85), igloos, ([x, z, sc]) => [x, z, sc, Math.atan2(R.x - x, R.z - z) * 0.8]);
+  const homes = scatter(PAIS ? houseGeo(PAIS) : iglooGeo(), vstd(0.85), igloos, ([x, z, sc]) => [x, z, sc, Math.atan2(R.x - x, R.z - z) * 0.8]);
+  if (HOUSE_TINTS[PAIS]) igloos.forEach((_, i) => homes.setColorAt(i, c.set(HOUSE_TINTS[PAIS][i % HOUSE_TINTS[PAIS].length])));
   // cristais de gelo em touceiras
   const shard = (r, h, x, z, rz, col) => bake(new THREE.OctahedronGeometry(r, 0), col, { sy: h / r, rz, x, y: h * 0.62, z });
   const crystal = merge([shard(0.28, 1.15, 0, 0, 0.05, '#a6f4ee'), shard(0.2, 0.75, 0.36, 0.1, -0.4, '#74d8e8'), shard(0.17, 0.6, -0.32, 0.16, 0.45, '#b9b4f6')]);
@@ -1591,7 +1916,7 @@ export function makeScenery(W) {
     else if (side === 2) spots.push([R.x + R.w / 2 + off, R.z - R.d / 2 + t * R.d]);
     else spots.push([R.x - R.w / 2 + t * R.w, R.z + R.d / 2 + off]);
   }
-  scatter(crystal, vstd(0.15, { flatShading: true, emissive: 0x1d6f86, emissiveIntensity: 0.55 }), spots, ([x, z], i) => [x, z, 0.7 + ((i * 17) % 5) * 0.2]);
+  scatter(PAIS ? propGeo(PAIS) : crystal, PAIS ? vstd(0.85, { side: THREE.DoubleSide }) : vstd(0.15, { flatShading: true, emissive: 0x1d6f86, emissiveIntensity: 0.55 }), spots, ([x, z], i) => [x, z, 0.7 + ((i * 17) % 5) * 0.2]);
   // montinhos de neve fora da mureta
   const mpts = [];
   for (let i = 0; i < 34; i++) {
@@ -1603,17 +1928,58 @@ export function makeScenery(W) {
     else mpts.push([x0 + ring + t * (R.w + 2), z1 - ring + off + 0.5]);
   }
   const moundG = new THREE.SphereGeometry(1, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.4, 0.42, 1);
-  scatter(moundG, std(0xf2f8ff, 1), mpts, ([x, z], i) => [x, z, 0.7 + ((i * 17) % 6) * 0.3, i, -0.02]);
+  scatter(moundG, std(PAIS ? MOUNDS[PAIS] : 0xf2f8ff, 1), mpts, ([x, z], i) => [x, z, 0.7 + ((i * 17) % 6) * 0.3, i, -0.02]);
   return g;
+}
+
+/** enfeite dos países nas vagas livres (1 desenho): guarda-sol, lanterna de papel, mesinha de praça ou bandeirinhas recortadas */
+function localDecorGeo(kind) {
+  const parts = [];
+  if (kind === 'feira') {
+    parts.push(cyl(0.04, 0.05, 1.7, '#fff6e6', { y: 0.85 }, 6), bake(new THREE.ConeGeometry(1.0, 0.42, 16, 1, true), (x, y, z, c) => c.set(Math.floor((Math.atan2(z, x) + Math.PI) / (Math.PI / 4)) % 2 ? '#fff6e6' : '#ff6a4a'), { y: 1.72 }),
+      ball(0.07, '#1f9d55', { y: 1.97 }, 6, 4), rbox(1.3, 0.05, 0.6, '#2f85ea', { y: 0.04, z: 0.55 }, 0.02), rbox(1.3, 0.06, 0.14, '#ffd23a', { y: 0.05, z: 0.55 }, 0.02));
+  } else if (kind === 'bonbori') {
+    parts.push(cyl(0.05, 0.07, 1.5, '#5a2e2a', { y: 0.75 }, 6), rbox(0.7, 0.07, 0.07, '#5a2e2a', { x: 0.28, y: 1.5 }, 0.015), cyl(0.3, 0.36, 0.12, '#8a8f9c', { y: 0.06 }, 8),
+      ball(0.3, '#ff5a5e', { sy: 1.2, x: 0.55, y: 1.08 }, 12, 9), cyl(0.15, 0.15, 0.07, '#2a1a18', { x: 0.55, y: 1.44 }, 10), cyl(0.13, 0.13, 0.07, '#2a1a18', { x: 0.55, y: 0.72 }, 10),
+      torus(0.3, 0.012, '#ffd0a0', { rx: Math.PI / 2, x: 0.55, y: 1.08 }, 3, 16));
+  } else if (kind === 'piazza') {
+    parts.push(cyl(0.06, 0.08, 0.7, '#3a4258', { y: 0.35 }, 7), cyl(0.3, 0.34, 0.05, '#3a4258', { y: 0.03 }, 10));
+    for (let i = 0; i < 16; i++) parts.push(rbox(0.25, 0.05, 0.25, (i + Math.floor(i / 4)) % 2 ? '#d93a2f' : '#fff6e6', { x: -0.375 + (i % 4) * 0.25, y: 0.73, z: -0.375 + Math.floor(i / 4) * 0.25 }, 0.008));
+    parts.push(cyl(0.07, 0.09, 0.26, '#2f6b45', { x: 0.14, y: 0.89, z: -0.1 }, 8), cyl(0.03, 0.04, 0.14, '#2f6b45', { x: 0.14, y: 1.08, z: -0.1 }, 6));
+    for (const x of [-0.85, 0.85]) parts.push(cyl(0.22, 0.2, 0.08, '#c97c55', { x, y: 0.45 }, 10), cyl(0.05, 0.08, 0.42, '#3a4258', { x, y: 0.21 }, 6));
+  } else {
+    const col = ['#e0407a', '#1fa89c', '#f28a1f', '#7a3fb0', '#ffd23a'];
+    for (const x of [-1.15, 1.15]) parts.push(cyl(0.05, 0.07, 1.9, '#8a6238', { x, y: 0.95 }, 6), ball(0.09, '#2fa39a', { x, y: 1.94 }, 6, 4));
+    col.forEach((c, i) => { const x = -0.8 + i * 0.4, y = 1.62 - Math.sin((i + 0.5) / 5 * Math.PI) * 0.16; parts.push(rbox(0.33, 0.3, 0.02, c, { x, y, z: 0 }, 0.005), cone(0.07, 0.13, c, { rx: Math.PI, x, y: y - 0.2 }, 4)); });
+    parts.push(rbox(2.3, 0.025, 0.025, '#fff6e6', { y: 1.72 }, 0.005));
+  }
+  return merge(parts);
+}
+/** moenda de caldo de cana, com barraquinha listrada (Brasil): 1 desenho */
+function moendaGeo() {
+  const parts = [rbox(1.3, 0.55, 0.75, '#c98a4e', { y: 0.45 }, 0.05), rbox(1.4, 0.08, 0.85, '#f4dcb4', { y: 0.76 }, 0.02),
+    ...[-0.5, 0.5].map(x => torus(0.2, 0.055, '#3a4258', { x, y: 0.22, z: 0.42 }, 5, 14)),
+    rbox(0.42, 0.34, 0.34, '#b9c2d4', { x: -0.32, y: 0.97 }, 0.04), cyl(0.09, 0.09, 0.4, '#6d7890', { rx: Math.PI / 2, x: -0.32, y: 1.04 }, 8), torus(0.19, 0.028, '#d93a2f', { ry: Math.PI / 2, x: -0.57, y: 0.99 }, 4, 14),
+    cyl(0.12, 0.1, 0.3, '#c4e45a', { x: 0.14, y: 0.95, z: 0.1 }, 10), ...[0.36, 0.53].map(x => cyl(0.07, 0.055, 0.15, '#c4e45a', { x, y: 0.88, z: 0.2 }, 8))];
+  for (let i = 0; i < 4; i++) parts.push(cyl(0.035, 0.035, 0.95, i % 2 ? '#8fbf3a' : '#b8a640', { rz: Math.PI / 2 - 0.35, x: -0.75, y: 1.12 + i * 0.05, z: -0.2 + i * 0.1 }, 6));
+  for (const x of [-0.66, 0.66]) parts.push(cyl(0.035, 0.035, 1.5, '#8a6238', { x, y: 1.5, z: -0.32 }, 6));
+  for (let i = 0; i < 6; i++) parts.push(rbox(0.27, 0.06, 0.62, i % 2 ? '#ffd23a' : '#1f9d55', { rx: 0.3, x: -0.665 + i * 0.266, y: 2.2, z: -0.18 }, 0.015));
+  return merge(parts);
 }
 
 /** Enfeites próprios das vilas novas (2 draw calls, sem sombra). 'lanternas': estrelas-do-norte flutuando com poça
  *  de luz no chão.'termas': poças mornas com pedras e vapor. spots = [[x, z, escala]]. { group, tick(dt) } ou null. */
-export function makeVillageDecor(kind, spots) {
+export function makeVillageDecor(kind, spots, moenda) {
   if (!kind) return null;
   const group = new THREE.Group(), n = spots.length;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color(), Y = new THREE.Vector3(0, 1, 0);
   const inst = (geo, mat, count) => { const im = new THREE.InstancedMesh(geo, mat, count); im.frustumCulled = false; group.add(im); return im; };
+  if (PAIS) {
+    const deco = inst(localDecorGeo(kind), vstd(0.8, { side: THREE.DoubleSide }), n);
+    spots.forEach(([x, z, k], i) => deco.setMatrixAt(i, m.compose(p.set(x, 0, z), q.setFromAxisAngle(Y, Math.sin(i * 2.7) * 0.4), s.setScalar(k))));
+    if (moenda) group.add(mesh(moendaGeo(), vstd(0.7), moenda.x, 0, moenda.z, true));
+    return { group, tick() {} };
+  }
   let time = 0, move;
   if (kind === 'lanternas') {
     const shape = new THREE.Shape();   // estrela de 4 pontas (a de cima mais comprida)

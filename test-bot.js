@@ -3,6 +3,7 @@ const g = window.__game, { config, state, player, input } = g;
 const K = (await import('/src/stations.js')).kitchen;
 const Wd = (await import('/src/firewood.js')).wood;
 const Cm = await import('/src/customers.js'), Mo = await import('/src/money.js'), P = await import('/src/pads.js');
+const { usesWood } = await import('/src/village.js');
 const log = []; let simT = 0;
 state.on('padBought', e => log.push({ t: +simT.toFixed(1), id: e.id }));
 // Alvo de compra: o pad à mostra em que falta menos ou, com tudo comprado, o repetível em que falta menos.
@@ -10,7 +11,7 @@ state.on('padBought', e => log.push({ t: +simT.toFixed(1), id: e.id }));
 let goal = null, pay = false, away = null;   // away: repetível recém-comprado (precisa sair de cima antes de voltar)
 function paying(bills) {
   const cur = P.progress().sort((a, b) => a.left - b.left)[0], rep = P.repeatState();
-  const def = !cur && config.repeat.filter(d => d.max == null || rep[d.id].lv < d.max).sort((a, b) => rep[a.id].left - rep[b.id].left)[0];
+  const def = !cur && config.repeat.filter(d => rep[d.id].slot >= 0 && (d.max == null || rep[d.id].lv < d.max)).sort((a, b) => rep[a.id].left - rep[b.id].left)[0];
   const next = cur ? { key: cur.id, pos: config.padSlots[cur.slot], left: cur.left }
     : def && { key: def.id + rep[def.id].lv, pos: config.padSlots[rep[def.id].slot], left: rep[def.id].left };
   if (goal && next && goal.key !== next.key) { pay = false; if (!cur) away = goal.pos; }
@@ -30,7 +31,7 @@ const bot = { update() {
   const full_chests = Mo.chests.filter(c => Mo.ready(c) > 0);
   const chestVal = state.registerLv ? 0 : full_chests.reduce((a, c) => a + Mo.ready(c), 0);
   let tgt;
-  const low = state.unlocked.oven && !state.unlocked.lenhador ? Wd.fuel.slice(0, state.chefCount).findIndex(f => f < 3) : -1;
+  const low = usesWood(state) && !state.unlocked.lenhador ?Wd.fuel.slice(0, state.chefCount).findIndex(f => f < 3) : -1;
   const full = Wd.fuel.slice(0, state.chefCount).findIndex(f => f < config.wood.max - 1);
   const raw = s.count('raw'), cooked = s.count('cooked'), money = s.count('money'), logs = s.count('wood');   // pilhas independentes
   // fornos cheios: segue com o resto; a pilha só dá o que cabe no forno (senão o bot trava esperando mais lenha)

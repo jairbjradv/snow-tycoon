@@ -3,7 +3,7 @@ import { config } from './config.js';
 import { makeWoodpile, makeWoodLabel, makeLog, makeZoneRing, makeLumberjack } from './models.js';
 import { fly, dropTop } from './stations.js';
 import { helperMul } from './events.js';
-import { speedBonus } from './village.js';
+import { speedBonus, usesWood } from './village.js';
 
 // Lenha (pad 'oven'): cada forno tem sua reserva; o chef só assa se houver toras (chef.js usa burn()).
 // O jogador pega toras na pilha e leva à frente do forno; o pad 'lenhador' faz isso sozinho.
@@ -41,7 +41,7 @@ export function init(ctx) { scene = ctx.scene; }
 
 export function update(dt, ctx) {
   const { player, state } = ctx;
-  if (!state.unlocked.oven) return;
+  if (!usesWood(state)) return;
   if (!built) { build(); state.tip('wood'); }
   time += dt;
   const n = Math.min(state.chefCount, wood.fuel.length), p = player.group.position, stack = player.stack, P = W.pile;

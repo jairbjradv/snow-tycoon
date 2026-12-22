@@ -10,7 +10,7 @@ const served = [];   // instantes dos peixes servidos (janela de 60 s)
 let sales = [], time = 0;
 
 export const missionText = m => ({
-  serve: `Sirva ${m.goal} peixes`, orders: `Complete ${m.goal} pedidos`, vip: `Atenda ${m.goal} VIPs`, keep: 'Não perca nenhum cliente',
+  serve: `Sirva ${m.goal} ${config.food.many}`, orders: `Complete ${m.goal} pedidos`, vip: `Atenda ${m.goal} VIPs`, keep: 'Não perca nenhum cliente',
 })[m.type];
 
 function start(state, type) {

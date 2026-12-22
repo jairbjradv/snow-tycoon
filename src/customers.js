@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { config } from './config.js';
 import { kitchen } from './stations.js';
-import { makeCustomerInstanced, makeBubble, bubbleMaterial, makeEmoji, makeFishInstances, makePatienceBar, makeRareCustomer } from './models.js';
+import { makeCustomerInstanced, makeBubble, bubbleMaterial, makeEmoji, makeFishInstances, makePatienceBar, makeRareCustomer, makeCupInstances } from './models.js';
 import { saleMul } from './events.js';
 import { album, albumMul, nextRare, collect } from './album.js';
 import { saleBonus } from './village.js';
@@ -42,7 +42,7 @@ function rollOrder() {
 
 export const customers = [];   // todos ativos (fila + saindo), de todas as multidões
 export const crowds = [];      // { cfg, i, queue[], spawnT, serveT, waitT, started, bubbles[], emojis[] }
-let crowd, carried, scene, time = 0, colorsDirty = true, buzzCd = 0;   // buzzCd: cooldown global do evento 'trayEmpty'
+let crowd, carried, cups = null, scene, time = 0, colorsDirty = true, buzzCd = 0;   // buzzCd: cooldown global do evento 'trayEmpty'
 const tmp = new THREE.Vector3();
 const fm = new THREE.Matrix4(), fq = new THREE.Quaternion(), fp = new THREE.Vector3(), fs = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
@@ -89,6 +89,7 @@ export function init(ctx) {
   carried = makeFishInstances('cooked', CAP);   // peixe nas mãos de quem sai
   carried.count = 0; carried.frustumCulled = false; carried.castShadow = false;
   ctx.scene.add(carried);
+  if (config.combo) { cups = makeCupInstances(CAP); ctx.scene.add(cups); }
   config.crowds.forEach((cfg, i) => {
     const cr = { cfg, i, queue: [], spawnT: 0, serveT: 0, waitT: 0, started: false, bubbles: [], emojis: [] };
     for (let k = 0; k < config.bubbleCount; k++) { const b = makeBubble('fish'); b.visible = false; ctx.scene.add(b); cr.bubbles.push(b); }
@@ -160,8 +161,11 @@ function updateCrowd(cr, dt, state) {
         q.shift();
         head.state = 'leaving';
         // pedido de N peixes paga preço*N*bônus; VIP (pede 3) paga preço*mult (x5) no lugar
-        const amount = Math.round(config.salePrice * state.levelMul * priceMul(state) * albumMul() * saleMul() * saleBonus() * (head.vip ? config.vip.mult : head.order * config.orders.bonus[head.order - 1]));
-        if (head.pmax !== undefined) addRep(state, head.pt <= head.pmax * PT.fastFrac ? PT.gainFast : PT.gainOk);
+        const fast = head.pmax !== undefined && head.pt <= head.pmax * PT.fastFrac;
+        // regras de país: copo de caldo no pedido de 2 ou mais; bônus por servir depressa
+        const extra = (head.order >= 2 ? 1 + config.combo : 1) * (fast ? 1 + config.fastBonus : 1);
+        const amount = Math.round(config.salePrice * state.levelMul * priceMul(state) * albumMul() * saleMul() * saleBonus() * extra * (head.vip ? config.vip.mult : head.order * config.orders.bonus[head.order - 1]));
+        if (head.pmax !== undefined) addRep(state, fast ? PT.gainFast : PT.gainOk);
         state.emit('sale', { amount, crowd: cr.i, pos: { x: head.x, y: 1.2, z: head.z }, vip: head.vip });
         if (head.rare) collect(state, head.rare);
       }
@@ -200,7 +204,7 @@ export function update(dt, ctx) {
 
   // render instanciado
   const n = customers.length;
-  let nf = 0;
+  let nf = 0, nc = 0;
   for (let i = 0; i < n; i++) {
     const c = customers[i];
     const hop = c.moving ? Math.abs(Math.sin(c.walk)) * Q.hop : 0;
@@ -216,9 +220,14 @@ export function update(dt, ctx) {
       fp.set(c.x + Math.sin(c.ry) * Q.fishFwd * sc, Q.fishY * sc + hop, c.z + Math.cos(c.ry) * Q.fishFwd * sc);
       fq.setFromAxisAngle(UP, c.ry);
       carried.setMatrixAt(nf++, fm.compose(fp, fq, fs.setScalar(Q.fishScale * sc)));
+      if (cups && c.order >= 2) {   // o copo vai ao lado da comida
+        fp.x += Math.cos(c.ry) * 0.34 * sc; fp.z -= Math.sin(c.ry) * 0.34 * sc;
+        cups.setMatrixAt(nc++, fm.compose(fp, fq, fs.setScalar(sc)));
+      }
     }
   }
   carried.count = nf; carried.instanceMatrix.needsUpdate = true;
+  if (cups) { cups.count = nc; cups.instanceMatrix.needsUpdate = true; }
   colorsDirty = false;
   crowd.setCount(n);
 

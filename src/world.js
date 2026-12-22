@@ -23,7 +23,7 @@ function paintSky() {
       g.fillStyle = c; g.fillRect(x, yy - hgt, 2, hgt + 8);
     }
   }
-  for (let i = 0; i < 70; i++) { g.fillStyle = `rgba(255,255,255,${0.25 + (i % 5) * 0.12})`; g.fillRect((i * 97) % 256, (i * 53) % 110, 1.5, 1.5); }
+  for (let i = 0; i < (W.stars ? 70 : 0); i++) { g.fillStyle = `rgba(255,255,255,${0.25 + (i % 5) * 0.12})`; g.fillRect((i * 97) % 256, (i * 53) % 110, 1.5, 1.5); }
 }
 const skyTex = new THREE.CanvasTexture(skyCv); skyTex.colorSpace = THREE.SRGBColorSpace;
 scene.background = skyTex;
@@ -76,7 +76,7 @@ export function init(ctx) {
   resize();
   paintSky(); skyTex.needsUpdate = true;
   scene.fog.color.setHex(W.fogColor);
-  extra = makeVillageDecor(look().decor, config.villages.spots);
+  extra = makeVillageDecor(look().decor, config.villages.spots, look().moenda);
   if (extra) scene.add(extra.group);
   const fence = makeFence(W);
   scene.add(makeGround(W), makeLights(W), fence, makeScenery(W));

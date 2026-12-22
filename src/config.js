@@ -24,6 +24,9 @@ export const config = {
     skyColor: 0xcfe3f2,
     floorColor: 0x9fd2d6,   // gelo azul-esverdeado do restaurante
     fenceColor: 0x8d97ab,   // pedra da mureta
+    // cobertura (neve) da mureta, barracas e lenha; manchas/riscos do piso; água e borda do buraco de pesca
+    capColor: '#f4fbff', patch: 'rgba(240,252,255,.5)', crack: 'rgba(232,255,255,.45)', edge: '244,251,255',
+    water: ['#06203a', '#13577a'], rim: ['#8fdcea', '#f4fbff', '#d6ecfa'], stars: true, tint: true,   // tint = reflexo da aurora ao longe
     // céu (topo -> horizonte), névoa, força da aurora, manchas do chão e luzes (cada vila pode trocar)
     sky: ['#0d1638', '#1f2f66', '#4a6aa8', '#b9e6ea', '#d8f0f4'],
     fogColor: 0xc4e2ee,
@@ -154,7 +157,7 @@ export const config = {
     spoil: 'Peixe cozido parado estraga! Leve logo às barracas.',
     mission: 'Missão! Cumpra no tempo e ganhe um prêmio.',
     repeat: 'Melhorias sem limite liberadas: suas moedas sempre têm uso!',
-    vila: 'Restaurante completo! Toque em "Nova vila" quando quiser seguir viagem.',
+    vila: 'Restaurante completo! O botão de baixo leva ao próximo destino.',
     full: 'Barracas cheias! Os chefs descansam até esvaziar.',
   },
   tipTime: 4.5,
@@ -298,12 +301,58 @@ export const config = {
     { id: 'expand2', icon: 'x',      label: 'EXPANDIR 2', cost: 15000, after: 'expand', hint: 'Abre a 4ª fila de clientes.', effect: { crowd: 3 } },   // abre a 4ª multidão (oeste)
   ],
 
-  // ---- Vilas (village.js): com todos os ladrilhos comprados muda-se para a próxima; depois da 3ª repete mais cara ----
+  // ---- Viagem (village.js): com todos os ladrilhos comprados viaja-se ao próximo destino; depois do último repete mais caro ----
   // world/scarves substituem o visual; price = multiplicador de venda; cook x cookTime; wood x lenha por fornada; spoil = novos limites
+  // países: food = nomes e cores da comida; lenha 'nunca' | 'sempre' (padrão: com o pad 'oven'); combo = +% em pedido de 2 ou mais;
+  // fastBonus = +% servido depressa; orders = pesos [1,2,3]; station = nome do pad do fogo; gust = a nevasca local
   villages: {
     list: [
-      { id: 'geleira', name: 'Vila da Geleira', icon: '🏔️', rule: 'Gelo azul e céu claro. Onde tudo começou.' },
-      { id: 'aurora', name: 'Vila da Aurora', icon: '🌌', rule: 'Noite sem fim: o peixe vale +50%, mas o forno gasta o dobro de lenha.',
+      { id: 'geleira', name: 'Vila da Geleira', rule: 'Gelo azul e céu claro. Onde tudo começou.' },
+      { id: 'brasil', name: 'Brasil', country: true, ticket: 100000,
+        souvenir: { icon: '🪢', name: 'Rede de Balanço', text: 'renda com o jogo fechado +50%', away: 1.5 },
+        rule: 'Pastel com caldo: pedido de 2 ou mais leva um copo de caldo de cana e paga +35%.', combo: 0.35,
+        food: { one: 'pastel', many: 'pastéis', label: 'PASTEL', verb: 'Frite', take: 'Pegue o pastel!', busy: 'O chef está fritando…', spoiled: 'Pastel pronto murchando!',
+          station: 'FOGÃO', stationHint: 'O chef frita mais rápido (usa lenha).', raw: ['#4f7f2a', '#e3c23c', '#fff0b0', '#e8861f'] },
+        gust: { name: 'Chuva de Verão', icon: '🌧️', color: 0x4aa8ff }, decor: 'feira', moenda: { x: 4.5, z: -12.2 },
+        world: { snowColor: 0x9fd67e, floorColor: 0xe6c088, fenceColor: 0xc98a4e, capColor: '#3fae6a', fogColor: 0xc4e8f2, auroraBoost: 0, stars: false, tint: false,
+          sky: ['#1a63c4', '#3c93e4', '#7cc4f5', '#ffe2a0', '#fff2cf'], floorSpots: ['190,135,70', '255,236,190'],
+          patch: 'rgba(255,244,205,.4)', crack: 'rgba(150,100,50,.28)', edge: '120,180,90', water: ['#0b4a52', '#1f93a0'], rim: ['#d9b071', '#e6c38f', '#7fbf5a'],
+          light: { sky: 0xfff4e0, ground: 0xa8a878, hemi: 1.3, sun: 0xffedc0, sunPower: 2.1 } },
+        scarves: [['#1f9d55', '#188446', '#2bb566'], ['#f2b21f', '#e09e10', '#ffc437'], ['#1f6fd0', '#195cb0', '#2f85ea'], ['#e4555f', '#cc3f4b', '#f26a73']] },
+      { id: 'japao', name: 'Japão', country: true, ticket: 380000,
+        souvenir: { icon: '🪭', name: 'Leque de Papel', text: 'você anda 10% mais rápido', speed: 1.1 },
+        rule: 'Sushi fresquinho: sem fogo e sem lenha, e pedido servido depressa paga +40%.', fastBonus: 0.4, lenha: 'nunca',
+        food: { one: 'sushi', many: 'sushis', label: 'SUSHI', verb: 'Corte', take: 'Pegue o sushi!', busy: 'O chef está cortando…', spoiled: 'Sushi passando do ponto!',
+          station: 'FACA AFIADA', stationHint: 'O chef corta mais rápido.', raw: ['#a82c3a', '#ff7d63', '#ffd9c8', '#d94f42'] },
+        gust: { name: 'Chuva de Pétalas', icon: '🌸', color: 0xff7faf }, decor: 'bonbori',
+        world: { snowColor: 0xf0c4d2, floorColor: 0xc7b48c, fenceColor: 0x9a5248, capColor: '#e86a6a', fogColor: 0xf0d2dc, auroraBoost: 0, stars: false, tint: false,
+          sky: ['#2b2f6b', '#6b5aa0', '#e59ab5', '#ffd2c2', '#ffeee6'], floorSpots: ['130,105,60', '245,232,200'],
+          patch: 'rgba(255,185,208,.6)', crack: 'rgba(110,85,45,.3)', edge: '255,205,220', water: ['#123a52', '#2a7f92'], rim: ['#8a8f9c', '#b5bac6', '#6f8f58'],
+          light: { sky: 0xfff0f4, ground: 0xa89098, hemi: 1.3, sun: 0xffe2d0, sunPower: 1.9 } },
+        scarves: [['#2b3f8c', '#223478', '#3650a8'], ['#d93a4a', '#c02c3c', '#ea505f'], ['#2f9c8a', '#278676', '#3bb5a1'], ['#e88bb0', '#d6749b', '#f4a3c4']] },
+      { id: 'italia', name: 'Itália', country: true, ticket: 700000,
+        souvenir: { icon: '🥖', name: 'Rolo de Massa', text: 'cada venda vale +10%', sale: 1.1 },
+        rule: 'Forno a lenha desde o começo: busque toras, e cada pizza vale +40%.', price: 1.4, lenha: 'sempre',
+        food: { one: 'pizza', many: 'pizzas', label: 'PIZZA', verb: 'Asse', take: 'Pegue a pizza!', busy: 'O chef está assando…', spoiled: 'Pizza pronta esfriando!',
+          station: 'FORNO', stationHint: 'O forno assa mais rápido.', raw: ['#2a4f8f', '#9fc2e8', '#f4f8ff', '#3d6fb8'] },
+        gust: { name: 'Vento do Mar', icon: '🌬️', color: 0xffffff }, decor: 'piazza',
+        world: { snowColor: 0xd8cc80, floorColor: 0xc97c55, fenceColor: 0xd9ccaa, capColor: '#c65a3a', fogColor: 0xc8e4f0, auroraBoost: 0, stars: false, tint: false,
+          sky: ['#2a5fb0', '#4d8fd6', '#8fc4ee', '#ffd9a8', '#fff0d8'], floorSpots: ['150,70,40', '240,185,135'],
+          patch: 'rgba(255,228,196,.28)', crack: 'rgba(100,45,25,.4)', edge: '225,215,160', water: ['#0a3a62', '#1c7fb0'], rim: ['#cfc2a0', '#e8dcc0', '#8a9a55'],
+          light: { sky: 0xfff6e8, ground: 0xa89878, hemi: 1.25, sun: 0xffe8c0, sunPower: 2 } },
+        scarves: [['#2f8f4e', '#277a42', '#3aa85e'], ['#d93a2f', '#c02e24', '#ea4f43'], ['#f1ead8', '#e0d8c2', '#fff8e8'], ['#2a5fb0', '#22509a', '#3673cc']] },
+      { id: 'mexico', name: 'México', country: true, ticket: 1300000,
+        souvenir: { icon: '🧺', name: 'Cesto Trançado', text: 'carga nas costas +3', carry: 3 },
+        rule: 'Fome de taco: quase todo mundo pede 2 ou 3 de uma vez, e pedido grande paga mais.', orders: [[12, 33, 55]],
+        food: { one: 'taco', many: 'tacos', label: 'TACO', verb: 'Prepare', take: 'Pegue o taco!', busy: 'O chef está na chapa…', spoiled: 'Taco pronto amolecendo!',
+          station: 'CHAPA', stationHint: 'O chef prepara mais rápido (usa lenha).', raw: ['#b8284a', '#ff6f7c', '#ffd6cc', '#e0485a'] },
+        gust: { name: 'Vento do Deserto', icon: '🏜️', color: 0xc98a4e }, decor: 'fiesta',
+        world: { snowColor: 0xeeac6c, floorColor: 0xe2a852, fenceColor: 0xb5533c, capColor: '#2fa39a', fogColor: 0xf4c8a0, auroraBoost: 0, stars: false, tint: false,
+          sky: ['#3a1f6a', '#8a3c86', '#e0607a', '#ffab5e', '#ffe0a0'], floorSpots: ['170,75,45', '255,214,130'],
+          patch: 'rgba(255,205,125,.45)', crack: 'rgba(130,60,30,.35)', edge: '232,155,95', water: ['#10465a', '#1f9c94'], rim: ['#b5533c', '#d98a55', '#2fa39a'],
+          light: { sky: 0xfff0d8, ground: 0xb08868, hemi: 1.25, sun: 0xffd8a0, sunPower: 2.1 } },
+        scarves: [['#1fa89c', '#188f85', '#2bc2b4'], ['#e0407a', '#c8306a', '#f0558c'], ['#f28a1f', '#da7912', '#ff9c37'], ['#7a3fb0', '#68329a', '#8f52c8']] },
+      { id: 'aurora', name: 'Vila da Aurora', rule: 'Noite sem fim: o peixe vale +50%, mas o forno gasta o dobro de lenha.',
         price: 1.5, wood: 2, decor: 'lanternas',
         world: { snowColor: 0x8d9ad6, floorColor: 0x55639f, fenceColor: 0x6a5f94, fogColor: 0x263066, auroraBoost: 1.7,
           sky: ['#04071c', '#0a1238', '#152459', '#1d6a72', '#33407e'], floorSpots: ['40,40,110', '140,235,215'],
@@ -315,6 +364,15 @@ export const config = {
           sky: ['#2b2152', '#6b3f7a', '#c96a72', '#ffc59a', '#ffe7cf'], floorSpots: ['150,80,60', '255,226,200'],
           light: { sky: 0xfff0e2, ground: 0xb58f88, hemi: 1.3, sun: 0xffd2a0, sunPower: 2 } },
         scarves: [['#2f9c6b', '#288a5e', '#3fb07d'], ['#d9542f', '#c44726', '#ea6a44'], ['#2f7fb8', '#2870a4', '#4393cb'], ['#b8456f', '#a43a61', '#cc5a84']] },
+    ],
+    // saves de antes da viagem (sem `pais`): a vila n era o resto de n / 3 nesta ordem
+    legacy: ['geleira', 'aurora', 'termas'],
+    // países são comprados com moedas do jogo (`ticket`), aos poucos e uma vez só; `souvenir` vale para sempre.
+    // marcos do pagamento (uma vez cada): coins = fração do preço que volta, event = evento na hora, stars = Estrelas do Norte
+    marks: [
+      { at: 0.25, coins: 0.03, text: '🪙 3% de volta' },
+      { at: 0.5, event: 'ouro', text: '✨ Hora Dourada' },
+      { at: 0.75, stars: 1, text: '⭐ +1 Estrela' },
     ],
     // enfeites das vilas novas: [x, z, escala], em cantos livres (não atrapalham filas nem ladrilhos)
     spots: [[2.6, 2.4, 1], [5.6, 6.2, 1.2], [-1, 7.6, 0.8], [-12, 3.4, 1.1], [-15.4, 7.2, 0.9], [-9.4, 8.2, 0.7], [14.6, 1.6, 1], [15, -6.4, 0.8],
@@ -331,6 +389,12 @@ export const config = {
 
   // chefs descansam quando a plataforma COZIDO chega a spoil.limit e todas as barracas abertas estão em `tray`
   full: { tray: 30 },
+
+  // nomes da comida nas vilas de gelo (cada país troca em villages.list)
+  food: { one: 'peixe', many: 'peixes', label: 'COZIDO', verb: 'Cozinhe', take: 'Pegue o peixe cozido!', busy: 'O chef está cozinhando…', spoiled: 'Peixe cozido estragando!' },
+  combo: 0, fastBonus: 0,   // regras de país (Brasil: caldo; Japão: servido depressa)
+  // prévia (?pais=brasil|japao|italia|mexico): jogo de teste que não grava; começa com moedas para ver tudo
+  preview: { money: 150000 },
 
   // payoff final: chuva de notas ao comprar o último pad (e aos 5 min de jogo)
   rain: { count: 300, time: 3, fall: 1.3, height: 9, spreadX: 20, spreadZ: 14, atSeconds: 300 },
