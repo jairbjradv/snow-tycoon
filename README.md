@@ -56,6 +56,7 @@ filas (`crowds`), custo/efeito dos pads (`pads`), chuva final (`rain`), cores do
 - `src/money.js` moedas · `pads.js` compras · `fx.js` partículas e chuva de moedas · `hud.js` painel e título · `models.js` geometrias procedurais
 - `vendor/three/` three.js (licença MIT) usado pela página publicada · `serve.py` servidor local sem cache
 - Metas curtas, ganhos com o jogo fechado (exige ajudante) e prêmio diário: `src/retention.js` e `src/panels.js`
+- Eventos curtos (Nevasca, Hora Dourada, Cardume): `src/events.js` · clientes raros e álbum: `src/album.js`
 - Antes de cada commit: `python versionar.py` (versiona os módulos no `index.html` para o celular não misturar arquivos em cache)
 
 ## Pendências conhecidas (bot: 1ª compra ~46 s, pads fixos ~35 min; tudo comprado ~135 draws, ~305k tris)

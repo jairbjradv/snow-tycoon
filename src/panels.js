@@ -1,18 +1,26 @@
 import { config } from './config.js';
 import { fmt } from './state.js';
-import { coinIcon } from './models.js';
+import { coinIcon, rarePortrait } from './models.js';
+import { album, has, albumReward } from './album.js';
 import { setBlocked } from './input.js';
 import { tut } from './tutorial.js';
 import { save } from './save.js';
 import { volta, goalText, goalReady, claimGoal, claimAway, daily, dailyReward, claimDaily } from './retention.js';
 
-// Painéis em DOM (metas, volta e prêmio diário) e o botão do troféu no canto inferior esquerdo.
+// Painéis em DOM (metas, volta, prêmio diário e álbum) e os botões de troféu e álbum no canto inferior esquerdo.
 // Com painel aberto: joystick bloqueado e ctx.modal = true (a missão cronometrada espera).
 const R = config.retention;
 const CSS = `
 #volta-btn { position:absolute; left:10px; bottom:calc(env(safe-area-inset-bottom) + 10px); width:52px; height:52px; border-radius:50%; border:2px solid #ffcb3d; background:rgba(16,30,62,.85); font-size:25px; padding:0; pointer-events:auto; cursor:pointer; }
 #volta-btn i { display:none; position:absolute; top:-3px; right:-3px; width:16px; height:16px; border-radius:50%; background:#ff4d5e; border:2px solid #fff; }
 #volta-btn.aviso i { display:block; animation:pulsa .7s ease-in-out infinite alternate; }
+#album-btn { position:absolute; left:70px; bottom:calc(env(safe-area-inset-bottom) + 13px); width:46px; height:46px; border-radius:50%; border:2px solid #6fe0d6; background:rgba(16,30,62,.85); font-size:21px; padding:0; pointer-events:auto; cursor:pointer; }
+#album-btn i { display:none; position:absolute; top:-3px; right:-3px; width:14px; height:14px; border-radius:50%; background:#ff4d5e; border:2px solid #fff; }
+#album-btn.aviso i { display:block; animation:pulsa .7s ease-in-out infinite alternate; }
+#painel .album { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:8px 0; }
+#painel .album div { padding:4px 1px; border-radius:12px; background:#e2f1f8; font-size:11px; line-height:1.15; color:#5a6b86; }
+#painel .album .ok { background:#ffe27a; color:#14264a; }
+#painel .album img { display:block; width:100%; }
 #painel { position:absolute; inset:0; z-index:9; display:flex; align-items:center; justify-content:center; padding:12px; box-sizing:border-box; background:rgba(8,14,36,.66); pointer-events:auto; }
 #painel .card { width:100%; max-width:340px; max-height:100%; overflow:auto; touch-action:pan-y; box-sizing:border-box; padding:14px; border-radius:20px; background:#f4fdff; border:3px solid #6fe0d6; color:#14264a; text-align:center; font-weight:800; }
 #painel h3 { margin:2px 0 10px; font-size:21px; font-weight:900; }
@@ -33,10 +41,14 @@ const CSS = `
 #painel .grande { font-size:34px; font-weight:900; color:#8a5a00; margin:8px 0; }
 `;
 
-let ctx = null, btn, box = null, kind = '', key = '', wait = 0, checkDaily = true, tick = 0;
+let ctx = null, btn, albumBtn, box = null, kind = '', key = '', wait = 0, checkDaily = true, tick = 0;
 const coin = v => `<img alt="moedas" src="${coinIcon()}" style="width:1em;height:1em;vertical-align:-0.15em;margin-right:3px">${fmt(v)}`;
 
 const VIEWS = {
+  album: () => {
+    const list = config.rares.list, n = list.filter(d => has(d.id)).length, pct = Math.round(config.rares.completeBonus * 100);
+    return `<h3>Álbum ${n}/${list.length}</h3><p>Clientes raros aparecem de vez em quando na fila. Cada novidade atendida vale ${coin(albumReward(ctx.state))}.</p><div class="album">${list.map(d => `<div class="${has(d.id) ? 'ok' : ''}"><img alt="" src="${rarePortrait(d, has(d.id))}">${has(d.id) ? d.name : '???'}</div>`).join('')}</div><p>${n === list.length ? `✔ Completo: preço +${pct}% para sempre` : `Complete e ganhe preço +${pct}% para sempre`}</p><button class="larga" data-fechar>Fechar</button>`;
+  },
   metas: () => `<h3>Metas</h3>${volta.goals.map((g, i) => `<div class="meta"><div>${goalText(g)}<div class="barra"><b style="width:${Math.round(100 * g.have / g.need)}%"></b></div><span>${fmt(g.have)}/${fmt(g.need)} · ${coin(g.reward)}</span></div><button data-meta="${i}" ${goalReady(g) ? '' : 'disabled'}>Receber</button></div>`).join('')}<button class="larga" data-fechar>Fechar</button>`,
   volta: () => `<h3>Bem-vindo de volta!</h3><p>Os ajudantes continuaram trabalhando enquanto você estava fora.</p><div class="grande">${coin(volta.pending)}</div><button class="larga" data-volta>Receber</button>`,
   diario: () => {
@@ -92,12 +104,21 @@ export function init(c) {
   btn.addEventListener('pointerdown', e => e.stopPropagation());
   btn.addEventListener('click', () => open('metas'));
   root.appendChild(btn);
+  albumBtn = document.createElement('button');
+  albumBtn.id = 'album-btn';
+  albumBtn.setAttribute('aria-label', 'Álbum');
+  albumBtn.innerHTML = '📔<i></i>';
+  albumBtn.style.display = 'none';
+  albumBtn.addEventListener('pointerdown', e => e.stopPropagation());
+  albumBtn.addEventListener('click', () => { album.news = false; open('album'); });
+  root.appendChild(albumBtn);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDaily = true; });
 }
 
 export function update(dt) {
   if (ctx.paused || !tut.done) return;   // nada por cima do título nem do tutorial
-  btn.style.display = '';
+  btn.style.display = albumBtn.style.display = '';
+  albumBtn.classList.toggle('aviso', album.news);
   btn.classList.toggle('aviso', volta.goals.some(goalReady));
   if (box) { tick += dt; if (tick >= 0.3) { tick = 0; render(); } return; }
   const due = checkDaily && daily().due;

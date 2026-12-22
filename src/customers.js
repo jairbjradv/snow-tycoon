@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { config } from './config.js';
 import { kitchen } from './stations.js';
-import { makeCustomerInstanced, makeBubble, bubbleMaterial, makeEmoji, makeFishInstances, makePatienceBar } from './models.js';
+import { makeCustomerInstanced, makeBubble, bubbleMaterial, makeEmoji, makeFishInstances, makePatienceBar, makeRareCustomer } from './models.js';
+import { saleMul } from './events.js';
+import { album, albumMul, nextRare, collect } from './album.js';
 
 // ---- paciência e reputação ----
 const PT = config.patience;
@@ -18,7 +20,7 @@ export function promoteVip(n) {
   for (let k = 1; k < 12 && done < n; k++) {
     for (const cr of crowds) {
       const c = cr.queue[k];
-      if (done >= n || !c || c.vip) continue;
+      if (done >= n || !c || c.vip || c.rare) continue;
       c.vip = true; c.order = c.left = 3; done++; colorsDirty = true;
     }
   }
@@ -39,7 +41,7 @@ function rollOrder() {
 
 export const customers = [];   // todos ativos (fila + saindo), de todas as multidões
 export const crowds = [];      // { cfg, i, queue[], spawnT, serveT, waitT, started, bubbles[], emojis[] }
-let crowd, carried, time = 0, colorsDirty = true, buzzCd = 0;   // buzzCd: cooldown global do evento 'trayEmpty'
+let crowd, carried, scene, time = 0, colorsDirty = true, buzzCd = 0;   // buzzCd: cooldown global do evento 'trayEmpty'
 const tmp = new THREE.Vector3();
 const fm = new THREE.Matrix4(), fq = new THREE.Quaternion(), fp = new THREE.Vector3(), fs = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
@@ -61,18 +63,26 @@ function target(c, out) {
 const spawnDelay = () => config.customerSpawnInterval * config.crowds.filter(c => c.active).length * (1 + (Math.random() * 2 - 1) * config.spawnJitter);
 
 function spawn(cr, atSlot) {
-  const { order, vip } = rollOrder();
+  // raro: toma o lugar de uma chegada comum (um por vez no mapa)
+  const rare = !atSlot && album.wait <= 0 && !customers.some(o => o.rare) ? nextRare() : null;
+  const { order, vip } = rare ? { order: 2, vip: false } : rollOrder();
   const c = { cr, x: 0, z: 0, state: 'queue', qi: cr.queue.length, variant: Math.floor(Math.random() * 12), phase: Math.random() * 6, moving: false, ry: Math.PI, order, left: order, vip,
     jx: (Math.random() - 0.5) * 2 * config.queue.jitter, jz: (Math.random() - 0.5) * 2 * config.queue.jitter,
     gi: cr.queue.length, wait: 0, arriving: !atSlot, leg: 0, walk: Math.random() * 6 };
   if (atSlot) { target(c, tmp); c.x = tmp.x; c.z = tmp.z; }
   else { const s = cr.cfg.spawn; c.x = s.x + (Math.random() - 0.5) * 2; c.z = s.z + (Math.random() - 0.5); c.moving = true; }   // entra andando do portão
+  if (rare) {
+    c.rare = rare; c.mesh = makeRareCustomer(rare); c.star = makeEmoji('⭐'); c.star.scale.set(0.5, 0.5, 1);
+    scene.add(c.mesh, c.star);
+    st.emit('rareArrived', { id: rare.id });
+    st.emit('tip', { text: `⭐ Cliente raro na fila: ${rare.name}!` });
+  }
   customers.push(c); cr.queue.push(c);
   colorsDirty = true;
 }
 
 export function init(ctx) {
-  st = ctx.state;
+  st = ctx.state; scene = ctx.scene;
   crowd = makeCustomerInstanced(CAP);
   ctx.scene.add(crowd.group);
   carried = makeFishInstances('cooked', CAP);   // peixe nas mãos de quem sai
@@ -128,7 +138,7 @@ function updateCrowd(cr, dt, state) {
   // paciência: só o 1º da fila, já no balcão; a barra vale para o pedido inteiro
   const timed = ready && patienceOn(state);
   if (timed) {
-    if (head.pmax === undefined) { head.pmax = patienceMax(state); head.pt = 0; state.tip('patience'); }
+    if (head.pmax === undefined) { head.pmax = patienceMax(state) * (head.rare ? config.rares.patienceMul : 1); head.pt = 0; state.tip('patience'); }
     head.pt += dt;
     if (head.pt >= head.pmax) {
       q.shift();
@@ -149,9 +159,10 @@ function updateCrowd(cr, dt, state) {
         q.shift();
         head.state = 'leaving';
         // pedido de N peixes paga preço*N*bônus; VIP (pede 3) paga preço*mult (x5) no lugar
-        const amount = Math.round(config.salePrice * state.levelMul * priceMul(state) * (head.vip ? config.vip.mult : head.order * config.orders.bonus[head.order - 1]));
+        const amount = Math.round(config.salePrice * state.levelMul * priceMul(state) * albumMul() * saleMul() * (head.vip ? config.vip.mult : head.order * config.orders.bonus[head.order - 1]));
         if (head.pmax !== undefined) addRep(state, head.pt <= head.pmax * PT.fastFrac ? PT.gainFast : PT.gainOk);
         state.emit('sale', { amount, crowd: cr.i, pos: { x: head.x, y: 1.2, z: head.z }, vip: head.vip });
+        if (head.rare) collect(state, head.rare);
       }
     }
   } else if (ready) cr.waitT += dt;
@@ -165,6 +176,7 @@ export function update(dt, ctx) {
   const { state } = ctx;
   time += dt;
   buzzCd = Math.max(0, buzzCd - dt);
+  if (!ctx.modal) album.wait -= dt;
   for (const cr of crowds) updateCrowd(cr, dt, state);
 
   // movimento: a fila anda em onda; quem foi atendido sai andando pelo caminho `exit` até o portão
@@ -179,7 +191,7 @@ export function update(dt, ctx) {
       }
     } else {
       const E = c.cr.cfg.exit, w = E[c.leg];
-      if (step(c, w.x + c.jx, w.z + c.jz, Q.exitSpeed, dt) && ++c.leg >= E.length) { customers.splice(i, 1); colorsDirty = true; }
+      if (step(c, w.x + c.jx, w.z + c.jz, Q.exitSpeed, dt) && ++c.leg >= E.length) { if (c.rare) scene.remove(c.mesh, c.star); customers.splice(i, 1); colorsDirty = true; }
       else c.moving = true;
     }
     if (c.moving) c.walk += dt * Q.stepFreq;
@@ -193,7 +205,11 @@ export function update(dt, ctx) {
     const hop = c.moving ? Math.abs(Math.sin(c.walk)) * Q.hop : 0;
     const roll = c.moving ? Math.sin(c.walk) * Q.roll : Math.sin(time * Q.swayFreq + c.phase) * Q.sway;
     const sc = (c.vip ? config.vip.scale : 1) * config.scale.customer;
-    crowd.set(i, c.x, c.z, hop, c.ry, sc, roll);
+    crowd.set(i, c.x, c.z, hop, c.ry, c.rare ? config.rares.scale * config.scale.customer : sc, roll, !!c.rare);
+    if (c.rare) {
+      c.mesh.position.set(c.x, hop, c.z); c.mesh.rotation.set(0, c.ry, roll, 'YXZ'); c.mesh.scale.setScalar(config.rares.scale * config.scale.customer);
+      c.star.position.set(c.x + 0.55, 1.75 + Math.sin(time * 4) * 0.08, c.z);
+    }
     if (colorsDirty) crowd.setVariant(i, c.variant, c.cr.cfg.palette, c.vip ? config.vip : null);
     if (c.state === 'leaving' && !c.angry) {
       fp.set(c.x + Math.sin(c.ry) * Q.fishFwd * sc, Q.fishY * sc + hop, c.z + Math.cos(c.ry) * Q.fishFwd * sc);
@@ -212,12 +228,12 @@ export function update(dt, ctx) {
       b.visible = !!c;
       if (c) {
         b.material = bubbleMaterial(c.vip ? 'vip' + c.left : c.left > 1 ? 'fish' + c.left : 'fish');   // peixe + "xN" restante
-        b.position.set(c.x, (c.vip ? 2.1 : 1.95) + Math.sin(time * 3 + k) * 0.05, c.z);
+        b.position.set(c.x, (c.rare ? 2.35 : c.vip ? 2.1 : 1.95) + Math.sin(time * 3 + k) * 0.05, c.z);
       }
     });
     const h = cr.queue[0], showBar = !!h && h.pmax !== undefined;
     cr.bar.sprite.visible = showBar;
-    if (showBar) { cr.bar.set(1 - h.pt / h.pmax); cr.bar.sprite.position.set(h.x, (h.vip ? 2.75 : 2.6), h.z); }
+    if (showBar) { cr.bar.set(1 - h.pt / h.pmax); cr.bar.sprite.position.set(h.x, (h.rare ? 3 : h.vip ? 2.75 : 2.6), h.z); }
     const g = cr.gone && customers.includes(cr.gone) ? cr.gone : null;
     cr.angry.visible = !!g;
     if (g) cr.angry.position.set(g.x, 2.2 + Math.sin(time * 9) * 0.08, g.z); else cr.gone = null;

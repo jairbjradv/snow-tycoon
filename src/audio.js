@@ -74,6 +74,9 @@ const SND = {
     noise(1.1, { type: 'lowpass', freq: 220, to: 50, vol: 0.7 }); tone(70, 0.9, { type: 'sawtooth', vol: 0.3, to: 32 });
     for (let i = 0; i < 7; i++) noise(0.09, { type: 'highpass', freq: 3500 + Math.random() * 3000, vol: 0.14, at: 0.1 + i * 0.09 + Math.random() * 0.05 });
   },
+  gust: () => { noise(1.6, { type: 'bandpass', freq: 500, to: 1400, q: 0.8, vol: 0.22 }); [7, 4, 0].forEach((s, i) => tone(C5 * N(s), 0.3, { vol: 0.12, at: 0.2 + i * 0.14 })); },
+  event: () => [0, 7, 12, 19].forEach((s, i) => tone(C5 * N(s), 0.35, { type: 'triangle', vol: 0.18, at: i * 0.09 })),
+  rare: () => [12, 16, 14, 19, 24].forEach((s, i) => tone(C5 * N(s), 0.2, { vol: 0.14, at: i * 0.08 })),
   buzz: () => { tone(110, 0.22, { type: 'square', vol: 0.09 }); tone(117, 0.22, { type: 'sawtooth', vol: 0.06 }); },
 };
 function play(name, arg) {
@@ -171,6 +174,9 @@ export function init(ctx) {
   st.on('missionStart', () => play('ding'));
   st.on('missionEnd', e => play(e.ok ? 'level' : 'buzz'));
   st.on('trayEmpty', () => play('buzz'));
+  st.on('eventStart', e => { play(e.type === 'nevasca' ? 'gust' : 'event'); vibrate(F.vibMs.level); });
+  st.on('rareArrived', () => play('rare'));
+  st.on('albumNew', () => play('level'));
 }
 
 export function update(dt) {

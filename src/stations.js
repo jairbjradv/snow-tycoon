@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { config } from './config.js';
 import { makeTank, makeTankLabel, makePad, makeCrate, makeConveyor, makeTable, makeRawFish, makeCookedFish, makeFishInstances, makeZoneRing } from './models.js';
+import { helperMul, regenAdd } from './events.js';
 
 // Estado compartilhado da cozinha (lido por chef.js, customers.js, hud.js)
 export const kitchen = {
@@ -114,7 +115,7 @@ export function dropTop(player, kind, to, onDone) {
 
 /** recarga do tanque em peixes/s: base * pads 'pesca' + pescador */
 export function tankRegen(state) {
-  return config.tank.regen * state.regenMul + (state.unlocked.pescador ? config.helpers.fisher.regen : 0);
+  return config.tank.regen * state.regenMul + (state.unlocked.pescador ? config.helpers.fisher.regen * helperMul() : 0) + regenAdd();
 }
 /** retira até n peixes inteiros do estoque do tanque; devolve quantos saíram (0 = vazio) */
 export function takeTankFish(n = 1) {

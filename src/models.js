@@ -437,12 +437,13 @@ function tagged(geo, tint = 0, crown = 0) {
   return geo;
 }
 const cEyes = (y, z, dx) => [-1, 1].map(s => bake(new THREE.OctahedronGeometry(0.038), INK, { x: s * dx, y, z }));
-const scarf = () => [
-  tagged(torus(0.215, 0.066, '#ffffff', { rx: Math.PI / 2, y: 0.77 }, 4, 10), 1),
-  tagged(bake(new THREE.BoxGeometry(0.11, 0.24, 0.05), '#ffffff', { rz: 0.2, x: 0.13, y: 0.63, z: 0.27 }), 1),
+const scarf = (color = '#ffffff') => [
+  tagged(torus(0.215, 0.066, color, { rx: Math.PI / 2, y: 0.77 }, 4, 10), 1),
+  tagged(bake(new THREE.BoxGeometry(0.11, 0.24, 0.05), color, { rz: 0.2, x: 0.13, y: 0.63, z: 0.27 }), 1),
 ];
-function penguinGeo() {
-  const C = T.customer, P = T.penguin;
+// C = cores do corpo e sc = cor do cachecol (os raros passam as próprias; a fila comum tinge por instância)
+function penguinGeo(C = T.customer, sc) {
+  const P = T.penguin;
   return merge([
     ...[
       ball(0.28, C.penguin, { sy: 1.35, sz: 0.9, y: 0.45 }, 9, 7),
@@ -454,11 +455,10 @@ function penguinGeo() {
       ...[-1, 1].map(s => ball(0.09, C.penguin, { sx: 0.45, sy: 2.1, rz: s * 0.4, x: s * 0.29, y: 0.5 }, 5, 4)),
       ...[-1, 1].map(s => ball(0.09, P.foot, { sy: 0.45, sz: 1.5, x: s * 0.12, y: 0.04, z: 0.09 }, 5, 4)),
     ].map(g => tagged(g)),
-    ...scarf(),
+    ...scarf(sc),
   ]);
 }
-function sealGeo() {
-  const C = T.customer;
+function sealGeo(C = T.customer, sc) {
   return merge([
     ...[
       ball(0.31, C.seal, { sy: 1.25, sz: 0.95, y: 0.38 }, 9, 7),
@@ -471,11 +471,10 @@ function sealGeo() {
       ...[-1, 1].map(s => ball(0.11, C.seal, { sx: 0.5, sy: 1.6, rz: s * 0.95, x: s * 0.32, y: 0.34, z: 0.1 }, 5, 4)),
       ...[-1, 1].map(s => ball(0.12, '#8598ae', { sy: 0.35, sz: 1.5, ry: s * 0.6, x: s * 0.15, y: 0.05, z: -0.3 }, 6, 4)),
     ].map(g => tagged(g)),
-    ...scarf(),
+    ...scarf(sc),
   ]);
 }
-function bearGeo() {
-  const C = T.customer;
+function bearGeo(C = T.customer, sc, crown = true) {
   return merge([
     ...[
       capsule(0.27, 0.2, C.bear, { y: 0.47 }, 2, 9),
@@ -488,11 +487,12 @@ function bearGeo() {
       ...[-1, 1].map(s => ball(0.11, C.bear, { sx: 0.7, sy: 1.8, rz: s * 0.3, x: s * 0.3, y: 0.52, z: 0.04 }, 5, 4)),
       ...[-1, 1].map(s => ball(0.12, C.bear, { sy: 0.6, sz: 1.35, x: s * 0.14, y: 0.07, z: 0.06 }, 6, 4)),
     ].map(g => tagged(g)),
-    ...scarf(),
+    ...scarf(sc),
     // coroa (só no VIP)
+    ...(!crown ? [] : [
     tagged(bake(new THREE.CylinderGeometry(0.15, 0.135, 0.09, 10, 1, true), C.crown, { y: 1.25 }), 0, 1),
     tagged(torus(0.14, 0.022, C.crown, { rx: Math.PI / 2, y: 1.21 }, 3, 10), 0, 1),
-    ...[0, 1, 2, 3, 4].map(i => { const a = i * Math.PI * 2 / 5; return tagged(cone(0.05, 0.14, C.crown, { x: Math.sin(a) * 0.14, y: 1.36, z: Math.cos(a) * 0.14 }, 4), 0, 1); }),
+    ...[0, 1, 2, 3, 4].map(i => { const a = i * Math.PI * 2 / 5; return tagged(cone(0.05, 0.14, C.crown, { x: Math.sin(a) * 0.14, y: 1.36, z: Math.cos(a) * 0.14 }, 4), 0, 1); })]),
   ]);
 }
 function animalMaterial() {
@@ -554,10 +554,12 @@ export function makeCustomerInstanced(count) {
       });
       shadow.count = n; shadow.instanceMatrix.needsUpdate = true;
     },
-    set(i, x, z, hop = 0, rotY = 0, scale = 1, roll = 0) {
+    set(i, x, z, hop = 0, rotY = 0, scale = 1, roll = 0, hidden = false) {
       q.setFromAxisAngle(Y, rotY); sc.setScalar(scale);
       qr.copy(q).multiply(qz.setFromAxisAngle(Z, roll));   // balanço do passo (a sombra não inclina)
       m.compose(pos.set(x, hop, z), qr, sc).toArray(mats, i * 16);
+      if (hidden) mats.fill(0, i * 16, i * 16 + 15);   // matriz de escala zero
+      sc.setScalar(scale);
       shadow.setMatrixAt(i, m.compose(pos.set(x, 0.025, z), q, sc));
     },
     /** cor do cachecol = fila (palette); VIP = urso de coroa com cachecol dourado (config.vip.color) */
@@ -568,6 +570,84 @@ export function makeCustomerInstanced(count) {
       col.set(vip ? vip.color : pal[(v >> 2) % pal.length]).toArray(cols, i * 3);
     },
   };
+}
+
+// ---------- clientes raros (1 malha por vez = 1 draw call) e álbum ----------
+// acessórios: a cabeça dos três bichos fica em y ~0.98, topo em ~1.2
+function accessory(kind, c) {
+  const ring = (y, r, col) => torus(r, 0.03, col, { rx: Math.PI / 2, y }, 4, 12);
+  switch (kind) {
+    case 'pompom': return [dome(0.2, c, { y: 1.1 }), ring(1.11, 0.195, '#fff6e6'), ball(0.085, '#fff6e6', { y: 1.34 })];
+    case 'bow': return [...[-1, 1].map(s => cone(0.1, 0.2, c, { rz: s * Math.PI / 2, x: s * 0.11, y: 1.25 }, 6)), ball(0.055, '#ffffff', { y: 1.25 })];
+    case 'goggles': return [ring(1.06, 0.225, '#14264a'), ...[-1, 1].map(s => torus(0.065, 0.026, c, { x: s * 0.09, y: 1.12, z: 0.21 }, 4, 10))];
+    case 'straw': return [cyl(0.34, 0.34, 0.035, c, { y: 1.19 }, 14), cyl(0.15, 0.19, 0.14, c, { y: 1.27 }, 12), ring(1.22, 0.182, '#c2561a')];
+    case 'flower': return [...[0, 1, 2, 3, 4].map(i => { const a = i * Math.PI * 2 / 5; return ball(0.07, '#ffffff', { sy: 0.6, x: 0.14 + Math.cos(a) * 0.085, y: 1.2 + Math.sin(a) * 0.085, z: 0.1 }, 6, 4); }), ball(0.055, c, { x: 0.14, y: 1.2, z: 0.14 }, 6, 4)];
+    case 'captain': return [cyl(0.2, 0.17, 0.11, '#f4f7fb', { y: 1.23 }, 12), cyl(0.178, 0.178, 0.05, c, { y: 1.17 }, 12), rbox(0.22, 0.03, 0.14, c, { y: 1.16, z: 0.18 }, 0.01), ball(0.035, '#ffc52e', { y: 1.2, z: 0.18 })];
+    case 'earmuffs': return [torus(0.25, 0.025, '#14264a', { y: 1.02 }, 4, 14), ...[-1, 1].map(s => ball(0.105, c, { sx: 0.65, x: s * 0.25, y: 1.0 }))];
+    default: return [cyl(0.24, 0.24, 0.03, c, { y: 1.21 }, 14), cyl(0.14, 0.15, 0.27, c, { y: 1.35 }, 12), ring(1.26, 0.148, '#e4546f'),
+      ...[-1, 1].map(s => torus(0.06, 0.012, '#ffc52e', { x: s * 0.09, y: 1.04, z: 0.245 }, 3, 10))];   // cartola e óculos
+  }
+}
+const rareGeos = new Map();
+/** Malha de um cliente raro (def = item de config.rares.list): corpo do bicho com cores próprias + acessório. */
+export function makeRareCustomer(def) {
+  if (!rareGeos.has(def.id)) {
+    const C = { penguin: def.coat, penguinBelly: def.belly, seal: def.coat, sealLight: def.belly, bear: def.coat, bearLight: def.belly };
+    const body = def.species === 'penguin' ? penguinGeo(C, def.scarf) : def.species === 'seal' ? sealGeo(C, def.scarf) : bearGeo(C, def.scarf, false);
+    rareGeos.set(def.id, merge([body, ...accessory(def.acc, def.accColor).map(g => tagged(g))]));
+  }
+  const m = new THREE.Mesh(rareGeos.get(def.id), vstd(0.8, { side: THREE.DoubleSide }));
+  m.frustumCulled = false;
+  return m;
+}
+
+const portraits = new Map();
+/** Retrato 2D do raro para o álbum (dataURL); found=false devolve só a silhueta. */
+export function rarePortrait(def, found = true) {
+  const key = def.id + found;
+  if (portraits.has(key)) return portraits.get(key);
+  const cv = canvas(128), g = cv.getContext('2d'), ink = '#8aa3b8';
+  const col = c => (found ? c : ink);
+  const oval = (x, y, rx, ry, c, rot = 0) => { g.fillStyle = col(c); g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); g.fill(); };
+  const box = (x, y, w, h, c, r = 4) => { g.fillStyle = col(c); g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
+  if (def.species === 'bear') [-1, 1].forEach(s => oval(64 + s * 29, 37, 13, 13, def.coat));
+  oval(64, 112, 36, 30, def.coat); oval(64, 116, 22, 22, def.belly);
+  oval(64, 62, 36, 34, def.coat);
+  if (def.species === 'penguin') [-1, 1].forEach(s => oval(64 + s * 13, 64, 17, 20, def.belly));
+  else oval(64, 75, 21, 15, def.belly);
+  if (found) {
+    [-1, 1].forEach(s => oval(64 + s * 15, 60, 4.5, 5.5, INK));
+    if (def.species === 'penguin') { g.fillStyle = T.penguin.beak; g.beginPath(); g.moveTo(55, 70); g.lineTo(73, 70); g.lineTo(64, 82); g.fill(); }
+    else oval(64, 70, 7, 5, INK);
+  }
+  box(36, 89, 56, 12, def.scarf, 6);
+  const a = def.accColor;
+  if (def.acc === 'pompom') { oval(64, 36, 30, 17, a); box(33, 37, 62, 9, '#fff6e6'); oval(64, 16, 10, 10, '#fff6e6'); }
+  if (def.acc === 'bow') { [-1, 1].forEach(s => oval(64 + s * 16, 28, 15, 10, a, s * 0.35)); oval(64, 28, 6, 6, '#ffffff'); }
+  if (def.acc === 'goggles') { box(29, 39, 70, 6, '#14264a', 3); [-1, 1].forEach(s => { oval(64 + s * 15, 42, 13, 11, a); oval(64 + s * 15, 42, 7, 6, '#eaffff'); }); }
+  if (def.acc === 'straw') { oval(64, 37, 48, 10, a); box(44, 14, 40, 24, a, 12); box(44, 29, 40, 6, '#c2561a', 2); }
+  if (def.acc === 'flower') { for (let i = 0; i < 5; i++) { const t = i * Math.PI * 2 / 5; oval(86 + Math.cos(t) * 11, 34 + Math.sin(t) * 11, 8, 8, '#ffffff'); } oval(86, 34, 7, 7, a); }
+  if (def.acc === 'captain') { box(40, 13, 48, 22, '#f4f7fb', 10); box(42, 30, 44, 9, a, 2); box(44, 37, 40, 7, a, 4); oval(64, 27, 5, 5, '#ffc52e'); }
+  if (def.acc === 'earmuffs') { g.strokeStyle = col('#14264a'); g.lineWidth = 6; g.beginPath(); g.arc(64, 60, 40, Math.PI, 0); g.stroke(); [-1, 1].forEach(s => oval(64 + s * 39, 62, 11, 15, a)); }
+  if (def.acc === 'tophat') {
+    box(46, 4, 36, 32, a, 4); box(34, 32, 60, 7, a, 3); box(46, 24, 36, 7, '#e4546f', 1);
+    if (found) { g.strokeStyle = '#c8860f'; g.lineWidth = 3; [-1, 1].forEach(s => { g.beginPath(); g.arc(64 + s * 15, 60, 10, 0, Math.PI * 2); g.stroke(); }); }
+  }
+  const url = cv.toDataURL();
+  portraits.set(key, url);
+  return url;
+}
+
+/** Partículas de evento (neve / brilho / bolhas): 1 draw call, sem triângulos. Posições escritas por events.js. */
+export function makeSnowfall(max) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(max * 3), 3));
+  const cv = canvas(32), g = cv.getContext('2d'), gr = g.createRadialGradient(16, 16, 2, 16, 16, 15);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.65, 'rgba(255,255,255,.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ map: canvasTex(cv), size: 7, sizeAttenuation: false, transparent: true, depthWrite: false, toneMapped: false }));
+  pts.frustumCulled = false; pts.visible = false;
+  return pts;
 }
 
 // ---------- estações ----------

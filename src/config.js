@@ -328,6 +328,43 @@ export const config = {
       grow: 0.4,            // prêmio x (1 + grow*(nível-1))
     },
   },
+  // ---- Eventos curtos (events.js): um por vez, depois de `unlockPads` compras. Nenhum muda a chegada de clientes. ----
+  events: {
+    unlockPads: 3, gap: [240, 420],     // s entre eventos (4 a 7 min)
+    types: {
+      nevasca: { time: 45, icon: '❄️', name: 'Nevasca', hint: 'Ajudantes lentos, venda vale mais', priceMul: 1.4, helperMul: 0.6 },
+      ouro:    { time: 35, icon: '✨', name: 'Hora Dourada', hint: 'Moedas em dobro!', priceMul: 2 },
+      cardume: { time: 40, icon: '🐟', name: 'Cardume', hint: 'O buraco enche num instante', regenAdd: 8 },
+    },
+    // flocos por evento: cor, tamanho (px), velocidade vertical (negativa = sobe), vento, quantidade
+    flakes: {
+      max: 420, spread: 22, height: 9,
+      nevasca: { color: 0xffffff, size: 5, fall: 4.5, wind: 3.2, n: 300 },
+      ouro:    { color: 0xffc21f, size: 8, fall: 1.1, wind: 0.3, n: 140 },
+      cardume: { color: 0x2fc4ff, size: 8, fall: -1.6, wind: 0.2, n: 80 },   // bolhas sobre o buraco
+    },
+  },
+
+  // ---- Clientes raros (entram no lugar de um cliente comum) e álbum ----
+  rares: {
+    first: 100, gap: [150, 260],        // s até o 1º e entre um e outro
+    newChance: 0.8,                     // chance de vir um que ainda falta no álbum
+    patienceMul: 1.8, scale: 1.1,
+    reward: { base: 200, perLevel: 150 },   // prêmio na 1ª vez de cada um
+    completeBonus: 0.05,                // álbum completo: +5% no preço, para sempre
+    // species: penguin | seal | bear; coat/belly = corpo; scarf = cachecol; acc = acessório
+    list: [
+      { id: 'pipoca',   name: 'Pipoca',          species: 'penguin', coat: '#d99a1c', belly: '#fff6c9', scarf: '#e4475f', acc: 'pompom',   accColor: '#e4475f' },
+      { id: 'amora',    name: 'Dona Amora',      species: 'penguin', coat: '#6b2f8f', belly: '#f6d9f2', scarf: '#ffcf3d', acc: 'bow',      accColor: '#ff6fa5' },
+      { id: 'faisca',   name: 'Faísca',          species: 'penguin', coat: '#c8402c', belly: '#ffe3c4', scarf: '#2b3350', acc: 'goggles',  accColor: '#40d8e8' },
+      { id: 'bolacha',  name: 'Bolacha',         species: 'seal',    coat: '#a8713f', belly: '#efd3a2', scarf: '#2f9c5c', acc: 'straw',    accColor: '#f2cf63' },
+      { id: 'jujuba',   name: 'Jujuba',          species: 'seal',    coat: '#f08cb4', belly: '#ffe1ee', scarf: '#4fc3c8', acc: 'flower',   accColor: '#fff27a' },
+      { id: 'maresia',  name: 'Capitão Maresia', species: 'seal',    coat: '#3f6f8f', belly: '#cfe3ee', scarf: '#f4f7fb', acc: 'captain',  accColor: '#1d2a55' },
+      { id: 'caramelo', name: 'Caramelo',        species: 'bear',    coat: '#c47f35', belly: '#f3d29a', scarf: '#3d6fd6', acc: 'earmuffs', accColor: '#2fb56f' },
+      { id: 'brisa',    name: 'Professor Brisa', species: 'bear',    coat: '#9fd4ee', belly: '#eefaff', scarf: '#8a3f5c', acc: 'tophat',   accColor: '#2b2f4a' },
+    ],
+  },
+
   save: { key: 'snowTycoon.save.v1', version: 1, interval: 5,
     // custos da versão anterior: só para converter o pagamento parcial de um save antigo (save sem `cost`)
     oldCosts: { carry: 65, speed: 90, chef2: 140, pesca: 90, oven: 200, belt: 260, lenhador: 190, queue1: 220, expand: 280, pescador: 150, hazard: 300, serve: 360, price: 340, carregador: 200, queue2: 300, pesca2: 180, serve2: 420, carregador2: 280, expand2: 300 },

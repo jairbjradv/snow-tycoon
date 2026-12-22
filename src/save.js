@@ -5,6 +5,8 @@ import * as audio from './audio.js';
 import { tut } from './tutorial.js';
 import { wood } from './firewood.js';
 import * as retention from './retention.js';
+import { ev } from './events.js';
+import * as albumMod from './album.js';
 
 // Progresso em localStorage (chave versionada). Salva a cada config.save.interval s e em visibilitychange/pagehide.
 // Restaura: dinheiro, renda total, pads (via pads.restore, silencioso), nível, estoques da cozinha, posição e som.
@@ -24,6 +26,7 @@ export function snapshot() {
     // campos dos desafios: opcionais (saves antigos usam os padrões), por isso a versão continua 1
     reputation: state.reputation, wood: wood.fuel, repeat: pads.repeatState(), tips: Object.keys(state.tips),
     volta: retention.snapshot(),
+    album: albumMod.album.found, eventWait: ev.wait,
   };
 }
 
@@ -64,6 +67,8 @@ export function restore(d) {
   if (typeof d.muted === 'boolean') audio.setMuted(d.muted);
   if (d.tutorialDone) tut.done = true;
   retention.restore(d.volta, d.t);
+  albumMod.restore(d.album);
+  if (Number.isFinite(d.eventWait)) ev.wait = Math.max(20, d.eventWait);
   state.emit('moneyChanged', state.money);
 }
 
