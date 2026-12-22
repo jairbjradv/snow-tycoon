@@ -494,6 +494,18 @@ export const config = {
 
   updateCheckEvery: 180,    // s entre buscas por versão nova publicada (update.js)
 
+  // ---- ranking (ranking.js): pontos = moedas sobrando (caixa + cofre das viagens) ----
+  // rivais inventados: [nome, pontos no começo, pontos ganhos por hora JOGADA] (o relógio do aparelho não conta)
+  ranking: {
+    nameMax: 14,
+    rivals: [['Arminho Tico', 60, 90], ['Lebre Ligeira', 250, 160], ['Foca Fofoca', 700, 300], ['Esquilo Noz', 1600, 500],
+      ['Lontra Lili', 3500, 800], ['Coruja Nevada', 7000, 1300], ['Rena Rosca', 14000, 2000], ['Urso Pipoca', 27000, 3200],
+      ['Raposa Geada', 52000, 5000], ['Pato Trovão', 100000, 8000], ['Alce Teimoso', 190000, 13000], ['Lobo Soneca', 360000, 20000],
+      ['Morsa Bigode', 700000, 32000], ['Baleia Bolha', 1400000, 50000], ['Mamute Cofrão', 3000000, 80000]],
+    // ranking online: desligado. Para ligar, siga docs/ranking-online.md (só a chave pública "anon", nunca a service_role)
+    remote: { enabled: false, url: '', key: '', table: 'ranking', top: 20, every: 10, authKey: 'bichosRanking.auth' },
+  },
+
   maxDt: 0.05,
   maxPixelRatio: 2,
   // ---- qualidade adaptativa (perf.js): degraus de pixel ratio; janela de medição em s; limites em ms por quadro ----

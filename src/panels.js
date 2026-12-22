@@ -9,8 +9,9 @@ import { save, moveVillage, hasSave, resetGame } from './save.js';
 import { village, look, villageName, nextStop, preview, starsFor, priceBonus, speedBonus, canMove, isOpen, pay } from './village.js';
 import { start as startEvent } from './events.js';
 import { volta, goalText, goalReady, claimGoal, claimAway, daily, dailyReward, claimDaily } from './retention.js';
+import { ranking, cleanName } from './ranking.js';
 
-// Painéis em DOM (metas, volta, prêmio diário e álbum) e os botões de troféu e álbum no canto inferior esquerdo.
+// Painéis em DOM (metas, volta, prêmio diário, álbum e ranking) e os botões de troféu, álbum e ranking no canto inferior esquerdo.
 // Com painel aberto: joystick bloqueado e ctx.modal = true (a missão cronometrada espera).
 const R = config.retention;
 const CSS = `
@@ -20,6 +21,12 @@ const CSS = `
 #album-btn { position:absolute; left:70px; bottom:calc(env(safe-area-inset-bottom) + 13px); width:46px; height:46px; border-radius:50%; border:2px solid #6fe0d6; background:rgba(16,30,62,.85); font-size:21px; padding:0; pointer-events:auto; cursor:pointer; }
 #album-btn i { display:none; position:absolute; top:-3px; right:-3px; width:14px; height:14px; border-radius:50%; background:#ff4d5e; border:2px solid #fff; }
 #album-btn.aviso i { display:block; animation:pulsa .7s ease-in-out infinite alternate; }
+#rank-btn { position:absolute; left:14px; bottom:calc(env(safe-area-inset-bottom) + 70px); width:44px; height:44px; border-radius:50%; border:2px solid #fff6e6; background:rgba(16,30,62,.85); font-size:20px; padding:0; pointer-events:auto; cursor:pointer; }
+#painel input { width:100%; box-sizing:border-box; min-height:44px; margin:4px 0 8px; padding:6px 10px; border-radius:14px; border:2px solid #6fe0d6; font:800 16px system-ui,sans-serif; color:#14264a; text-align:center; user-select:text; -webkit-user-select:text; touch-action:manipulation; }
+#painel ol { list-style:none; margin:8px 0 0; padding:0; font-size:14px; }
+#painel li { display:flex; gap:6px; margin-bottom:3px; padding:5px 8px; border-radius:10px; background:#e2f1f8; text-align:left; }
+#painel li span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#painel li.eu { background:#ffe27a; outline:2px solid #ff8a5b; }
 #painel .album { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin:8px 0; }
 #painel .album div { padding:4px 1px; border-radius:12px; background:#e2f1f8; font-size:11px; line-height:1.15; color:#5a6b86; }
 #painel .album .ok { background:#ffe27a; color:#14264a; }
@@ -68,10 +75,29 @@ const CSS = `
 #vila-btn { position:absolute; left:124px; right:10px; bottom:calc(env(safe-area-inset-bottom) + 13px); min-height:46px; padding:2px 8px; border-radius:23px; border:2px solid #fff3b0; background:linear-gradient(#ffe27a,#ff9a4a); color:#4a1f00; font:900 15px/1.2 system-ui,sans-serif; white-space:nowrap; overflow:hidden; pointer-events:auto; cursor:pointer; box-shadow:0 3px 0 #14264a; }
 `;
 
-let ctx = null, btn, albumBtn, vilaBtn, box = null, kind = '', key = '', wait = 0, checkDaily = true, tick = 0;
-const coin = v => `<img alt="moedas" src="${coinIcon()}" style="width:1em;height:1em;vertical-align:-0.15em;margin-right:3px">${fmt(v)}`;
+let ctx = null, btn, albumBtn, rankBtn, vilaBtn, board = null, box = null, kind = '', key = '', wait = 0, checkDaily = true, tick = 0;
+const coin = (v, round) => `<img alt="moedas" src="${coinIcon()}" style="width:1em;height:1em;vertical-align:-0.15em;margin-right:3px">${fmt(v, round)}`;
 
 const pct = v => Math.round((v - 1) * 100);
+const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+// ranking: a fonte é assíncrona; a tela desenha o último resultado (board) e pede outro a cada ciclo
+let asking = false;
+async function refreshBoard() {
+  if (asking) return;
+  asking = true;
+  const pontos = Math.floor(ctx.state.money) + village.vault;
+  board = await ranking({ nome: ctx.state.nick.trim(), pontos, jogado: ctx.state.played });
+  asking = false;
+  if (kind === 'ranking') render();
+}
+function boardHtml() {
+  if (!board) return '<p>Carregando…</p>';
+  const { rows, offline } = board, i = rows.findIndex(r => r.eu), me = rows[i], next = rows[i - 1];
+  const goal = next ? `Faltam ${coin(next.pontos - me.pontos + 1, Math.ceil)} para passar ${esc(next.nome)}` : 'Ninguém tem mais que você!';
+  return `${offline ? '<p>Ranking online indisponível: mostrando o local.</p>' : ''}<div class="nota">Você está em <b>${me.pos}º</b> com ${coin(me.pontos)}<br>${goal}<br><small>Caixa ${coin(ctx.state.money)} + cofre ${coin(village.vault)}</small></div>
+<ol>${rows.map(r => `<li class="${r.eu ? 'eu' : ''}"><b>${r.pos}º</b><span>${esc(r.nome)}</span>${coin(r.pontos)}</li>`).join('')}</ol>`;
+}
 const VIEWS = {
   // passaporte com a rota: o próximo destino em destaque, o resto em silhueta até ser comprado ou visitado.
   // País se compra (aos poucos); depois a viagem é confirmada: o que zera, o que fica e o bônus que se ganha
@@ -88,7 +114,7 @@ const VIEWS = {
 <div class="marcos">${config.villages.marks.map((m, k) => `<div class="${k < (village.marks[to.id] ?? 0) ? 'ok' : ''}">${m.at * 100}%<br>${m.text}</div>`).join('')}</div>
 <button class="larga" data-pagar ${ctx.state.money >= 1 ? '' : 'disabled'}>Pagar ${coin(Math.min(Math.floor(ctx.state.money), L.ticket - paid))}</button><p>Dá para pagar aos poucos: o que já foi pago fica guardado.</p><button class="larga" data-fechar style="background:#cfe0ea">Fechar</button>`;
     const go = `<div class="nota">❌ <b>Recomeça:</b> moedas, melhorias, nível e estoques. Os preços do próximo destino são maiores.</div>
-<div class="nota">✔ <b>Fica:</b> álbum, metas e sequência diária.</div>
+<div class="nota">✔ <b>Fica:</b> álbum, metas e sequência diária. As moedas em caixa vão para o cofre do ranking.</div>
 <div class="grande">+${gain} ⭐</div><p>Estrelas do Norte (total ${total}): preço +${pct(priceBonus(total))}% e velocidade +${pct(speedBonus(total))}%, para sempre.</p>
 <button class="larga" data-mudar>✈️ Viajar para ${villageName(to.id, to.lap)}</button><button class="larga" data-fechar style="background:#cfe0ea">Agora não</button>`;
     const locked = `<div class="nota">🔒 Compre todos os ladrilhos daqui para ${open ? 'liberar o próximo destino' : `começar a pagar (${coin(L.ticket)})`}.</div><button class="larga" data-fechar>Fechar</button>`;
@@ -98,6 +124,8 @@ const VIEWS = {
     const list = config.rares.list, n = list.filter(d => has(d.id)).length, pct = Math.round(config.rares.completeBonus * 100);
     return `<h3>Álbum ${n}/${list.length}</h3><p>Clientes raros aparecem de vez em quando na fila. Cada novidade atendida vale ${coin(albumReward(ctx.state))}.</p><div class="album">${list.map(d => `<div class="${has(d.id) ? 'ok' : ''}"><img alt="" src="${rarePortrait(d, has(d.id))}">${has(d.id) ? d.name : '???'}</div>`).join('')}</div><p>${n === list.length ? `✔ Completo: preço +${pct}% para sempre` : `Complete e ganhe preço +${pct}% para sempre`}</p><button class="larga" data-fechar>Fechar</button>`;
   },
+  // moldura fixa (não redesenha o campo enquanto se digita); só o miolo muda
+  ranking: () => '<h3>Ranking</h3><p>Vale o dinheiro que sobra: caixa + cofre.</p><input aria-label="Seu apelido" placeholder="Seu apelido" autocomplete="off" enterkeyhint="done"><div></div><button class="larga" data-fechar>Fechar</button>',
   metas: () => `<h3>Metas</h3>${volta.goals.map((g, i) => `<div class="meta"><div>${goalText(g)}<div class="barra"><b style="width:${Math.round(100 * g.have / g.need)}%"></b></div><span>${fmt(g.have)}/${fmt(g.need)} · ${coin(g.reward)}</span></div><button data-meta="${i}" ${goalReady(g) ? '' : 'disabled'}>Receber</button></div>`).join('')}${preview ? '' : '<button class="larga" data-passaporte style="background:#cfe0ea">🗺️ Passaporte</button>'}<button class="larga" data-calmo style="background:#cfe0ea">Tremida e pulos: ${motion.reduce ? 'reduzidos' : 'ligados'}</button><button class="larga" data-fechar>Fechar</button>${hasSave() ? '<button class="larga" data-reiniciar style="background:#cfe0ea">↺ Reiniciar jogo</button>' : ''}`,
   reset: () => `<h3>Reiniciar o jogo?</h3><p>Você volta para o começo. Será apagado:</p>
 <div class="nota">❌ Moedas<br>❌ Melhorias<br>❌ Viagens e estrelas<br>❌ Álbum<br>❌ Metas<br>❌ Sequência diária</div>
@@ -112,6 +140,9 @@ const VIEWS = {
 function render() {
   const html = VIEWS[kind]();
   if (html !== key) { key = html; box.firstChild.innerHTML = html; }
+  if (kind !== 'ranking') return;
+  const list = box.querySelector('input + div'), body = boardHtml();
+  if (list.dataset.html !== body) { list.dataset.html = body; list.innerHTML = body; }
 }
 
 export function open(k) {
@@ -126,6 +157,13 @@ export function open(k) {
   document.getElementById('hud').appendChild(box);
   ctx.modal = true; setBlocked(true);
   render();
+  if (k !== 'ranking') return;
+  const input = box.querySelector('input');
+  input.maxLength = config.ranking.nameMax;
+  input.value = ctx.state.nick;
+  input.addEventListener('input', () => { ctx.state.nick = cleanName(input.value); save(); refreshBoard(); });
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') input.blur(); });
+  refreshBoard();
 }
 
 function close() {
@@ -174,6 +212,14 @@ export function init(c) {
   albumBtn.addEventListener('pointerdown', e => e.stopPropagation());
   albumBtn.addEventListener('click', () => { album.news = false; open('album'); });
   root.appendChild(albumBtn);
+  rankBtn = document.createElement('button');
+  rankBtn.id = 'rank-btn';
+  rankBtn.setAttribute('aria-label', 'Ranking');
+  rankBtn.textContent = '🥇';
+  rankBtn.style.display = 'none';
+  rankBtn.addEventListener('pointerdown', e => e.stopPropagation());
+  rankBtn.addEventListener('click', () => { board = null; open('ranking'); });
+  root.appendChild(rankBtn);
   vilaBtn = document.createElement('button');
   vilaBtn.id = 'vila-btn';
   vilaBtn.style.display = 'none';
@@ -207,10 +253,15 @@ function drawTravel() {
 export function update(dt) {
   if (ctx.paused || !tut.done) return;   // nada por cima do título nem do tutorial
   btn.style.display = albumBtn.style.display = '';
+  if (!preview) rankBtn.style.display = '';   // na prévia o dinheiro é de mentira
   albumBtn.classList.toggle('aviso', album.news);
   btn.classList.toggle('aviso', volta.goals.some(goalReady));
   if (!preview && canMove(ctx.state)) drawTravel();
-  if (box) { tick += dt; if (tick >= 0.3) { tick = 0; render(); } return; }
+  if (box) {
+    tick += dt;
+    if (tick >= (kind === 'ranking' ? 1 : 0.3)) { tick = 0; if (kind === 'ranking') refreshBoard(); else render(); }
+    return;
+  }
   const due = !preview && checkDaily && daily().due;
   if (!volta.pending && !due) { wait = 0; return; }
   wait += dt;

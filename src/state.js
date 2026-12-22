@@ -23,6 +23,8 @@ export const state = {
   totalEarned: 0,     // dinheiro ganho (só entradas; gastar em pads não reduz)
   reputation: config.patience.repStart,   // 1..5 estrelas (customers.js)
   tips: {},           // toasts de 1ª vez já mostrados
+  nick: '',           // apelido no ranking
+  played: 0,          // s jogados (os rivais do ranking crescem com isto, não com o relógio)
   tip(id) { if (this.tips[id]) return; this.tips[id] = true; this.emit('tip', { text: config.tips[id] }); },
   on(evt, fn) { (listeners[evt] ||= []).push(fn); },
   emit(evt, data) { (listeners[evt] || []).forEach(fn => fn(data)); },

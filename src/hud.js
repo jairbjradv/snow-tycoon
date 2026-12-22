@@ -32,7 +32,7 @@ const CSS = `
 // ---- avisos empilhados no rodapé (também usado pelo tutorial.js), sem sobrepor uns aos outros ----
 let stackEl = null;
 export function bottomStack() {
-  if (!stackEl) stackEl = el('position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 64px);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;', document.getElementById('hud'));
+  if (!stackEl) stackEl = el('position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 120px);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;', document.getElementById('hud'));
   return stackEl;
 }
 

@@ -13,15 +13,16 @@ export const preview = V.list.some(v => v.country && v.id === asked) ? asked : n
 
 // n = nº de viagens feitas (manda nos preços), id = destino atual, lap = volta da rota, stamps = já visitados,
 // owned = países comprados, paid = quanto já foi pago de cada um, marks = marcos de pagamento já premiados,
-// spent = quanto desta vila foi para o bilhete (não conta para estrelas: guardar para viajar não infla o prestígio)
-export const village = { n: 0, stars: 0, id: preview ?? V.list[0].id, lap: 0, stamps: [preview ?? V.list[0].id], owned: [], paid: {}, marks: {}, spent: 0 };
+// spent = quanto desta vila foi para o bilhete (não conta para estrelas: guardar para viajar não infla o prestígio),
+// vault = cofre do ranking (o que sobrou em caixa em cada viagem; não dá para gastar)
+export const village = { n: 0, stars: 0, vault: 0,id: preview ?? V.list[0].id, lap: 0, stamps: [preview ?? V.list[0].id], owned: [], paid: {}, marks: {}, spent: 0 };
 
 function load() {
   if (preview || new URLSearchParams(location.search).has('reset')) return;
   let d = null;
   try { d = JSON.parse(localStorage.getItem(config.save.key) || 'null'); } catch (e) { /* sem storage */ }
   if (!d || d.v !== config.save.version) return;
-  village.n = int(d.village); village.stars = int(d.stars); village.spent = int(d.gasto);
+  village.n = int(d.village); village.stars = int(d.stars); village.spent = int(d.gasto); village.vault = int(d.cofre);
   const old = V.legacy, known = V.list.some(v => v.id === d.pais);   // save sem `pais`: continua na mesma vila
   village.id = known ? d.pais : old[village.n % old.length];
   village.lap = known ? int(d.giro) : Math.floor(village.n / old.length);

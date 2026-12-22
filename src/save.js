@@ -9,6 +9,7 @@ import * as retention from './retention.js';
 import { ev } from './events.js';
 import * as albumMod from './album.js';
 import { watchVersion } from './update.js';
+import { cleanName } from './ranking.js';
 import { village, preview, nextStop, starsFor, canMove, isOpen } from './village.js';
 
 // Progresso em localStorage (chave versionada). Salva a cada config.save.interval s e em visibilitychange/pagehide.
@@ -33,6 +34,7 @@ export function snapshot() {
     volta: retention.snapshot(),
     album: albumMod.album.found, eventWait: ev.wait,
     village: village.n, stars: village.stars,   // saves antigos não têm: vila 0, sem estrelas
+    cofre: village.vault, apelido: state.nick, tempo: Math.floor(state.played),   // ranking (opcionais)
     pais: village.id, giro: village.lap, selos: village.stamps,   // destino, volta da rota e carimbos do passaporte
     compras: village.owned, pago: village.paid, marcos: village.marks, gasto: village.spent,   // países comprados, pagamento parcial e marcos
   };
@@ -46,6 +48,7 @@ export function moveVillage() {
     v: S.version, t: Date.now(), village: village.n + 1, stars: village.stars + starsFor(ctx.state.totalEarned),
     pais: to.id, giro: to.lap, selos: [...new Set([...village.stamps, to.id])],
     compras: d.compras, pago: d.pago, marcos: d.marcos,
+    cofre: village.vault + Math.floor(d.money), apelido: d.apelido, tempo: d.tempo,   // a sobra do caixa vai para o cofre
     muted: d.muted, tutorialDone: true, tips: d.tips, album: d.album,
     volta: { goals: d.volta.goals, day: d.volta.day, streak: d.volta.streak, rate: 0, pending: 0 },
   };
@@ -83,6 +86,7 @@ export function restore(d) {
   state.reputation = Math.min(5, Math.max(1, num(d.reputation, config.patience.repStart)));
   if (Array.isArray(d.wood)) d.wood.forEach((v, i) => { if (i < wood.fuel.length && Number.isFinite(v)) wood.fuel[i] = Math.min(config.wood.max, Math.max(0, v)); });
   if (Array.isArray(d.tips)) d.tips.forEach(id => { state.tips[id] = true; });
+  state.nick = cleanName(d.apelido); state.played = Math.max(0, num(d.tempo));
   state.money = Math.max(0, num(d.money)); state.totalEarned = Math.max(0, num(d.totalEarned));
   const L = config.levels; let lv = 1;
   while (lv < L.length && state.totalEarned >= L[lv]) lv++;
@@ -133,6 +137,6 @@ export function init(c) {
 }
 
 export function update(dt) {
-  timer += dt;
+  timer += dt; ctx.state.played += dt;
   if (timer >= S.interval) { timer = 0; save(); }
 }
