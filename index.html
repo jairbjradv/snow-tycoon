@@ -59,6 +59,16 @@
 <body>
 <canvas id="game"></canvas>
 <div id="hud"></div>
-<script type="module" src="src/main.js?v=305a54b5"></script>
+<script>
+  // um módulo que não baixa (ex.: erro 503 do servidor) deixaria a tela em branco
+  function falhouCarregar() {
+    const b = document.createElement('button');
+    b.textContent = 'Não carregou. Toque para tentar de novo';
+    b.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:80%;max-width:320px;padding:18px;border:0;border-radius:16px;background:#ff8a5c;color:#14264a;font:700 18px system-ui,sans-serif';
+    b.onclick = () => location.reload();
+    document.body.appendChild(b);
+  }
+</script>
+<script type="module" src="src/main.js?v=305a54b5" onerror="falhouCarregar()"></script>
 </body>
 </html>
