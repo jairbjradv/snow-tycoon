@@ -6,8 +6,8 @@ import * as THREE from 'three';
 
 const payRate = cost => Math.max(config.padPayRate, cost / config.padPayTime);
 const POP_TIME = 0.35;
-const pads = [];   // { def, pad, left, acc, pop, done }
-let cur = 0;       // índice da próxima plataforma (progressão: uma por vez)
+const pads = [];   // { def, pad, left, acc, pop, done, slot, pos, hold }  slot = vaga em config.padSlots (-1 = ainda não surgiu)
+let started = false;   // a 1ª leva de pads surge sem aviso
 let st = null;     // state (guardado no init)
 let payAcc = 0;    // $ pagos que ainda não completaram a nota do topo da torre
 
@@ -25,18 +25,34 @@ function applyEffect(e) {
   if (e.crowd != null) config.crowds[e.crowd].active = true;
 }
 
+// ---- vagas do campo ----
+const shown = () => pads.filter(p => p.slot >= 0 && !p.done);
+const busy = i => pads.some(p => p.slot === i && (!p.done || p.pop >= 0));   // pad pulando ainda segura a vaga
+const ready = p => !p.done && p.slot < 0 && (!p.def.after || st.unlocked[p.def.after]);
+function moveTo(p, i) {
+  p.slot = i; p.pos = config.padSlots[i]; p.hold = true;   // surgiu sob os pés: só cobra depois de sair e voltar
+  p.pad.group.position.set(p.pos.x, 0, p.pos.z);
+  p.pad.group.visible = true;
+}
+// completa até config.padsShown: primeiro os já pagos em parte (save antigo), depois a ordem da lista
+function fill(announce) {
+  const queue = pads.filter(ready).sort((a, b) => (b.left < b.def.cost) - (a.left < a.def.cost));
+  for (const p of queue) {
+    const i = config.padSlots.findIndex((_, k) => !busy(k));
+    if (shown().length >= config.padsShown || i < 0) return;
+    moveTo(p, i);
+    if (announce) st.emit('tip', { text: `Novo: ${p.def.label}! ${p.def.hint}` });
+  }
+}
+
 // silent = restauração do save: mesmo efeito, mas sem animação/som/toast (evento 'padRestored' em vez de 'padBought')
 function buy(p, silent = false) {
   p.done = true;
   p.left = 0;
   applyEffect(p.def.effect);
   st.unlocked[p.def.id] = true;
-  cur = pads.findIndex(o => !o.done);
-  if (cur < 0) cur = pads.length;
-  if (silent) { p.pad.group.visible = false; st.emit('padRestored', { id: p.def.id, pos: p.def.pos }); }
-  else p.pop = 0;
-  if (pads[cur]) pads[cur].pad.group.visible = true;   // só agora a próxima aparece
-  if (!silent) st.emit('padBought', { id: p.def.id, label: p.def.label, pos: p.def.pos });
+  if (silent) { p.slot = -1; p.pad.group.visible = false; st.emit('padRestored', { id: p.def.id }); }
+  else { p.pop = 0; st.emit('padBought', { id: p.def.id, label: p.def.label, pos: p.pos }); }
 }
 
 // ---- melhorias repetíveis (config.repeat): aparecem quando todos os pads fixos foram comprados ----
@@ -51,7 +67,7 @@ function buyRep(r, silent = false) {
   applyEffect(r.def.effect);
   r.lv++; r.acc = 0; r.left = repCost(r.def, r.lv);
   refreshRep(r);
-  if (!silent) { r.pop = 0; r.hold = true; st.emit('padBought', { id: r.def.id, label: r.def.label, pos: r.def.pos, repeat: true }); }
+  if (!silent) { r.pop = 0; r.hold = true; st.emit('padBought', { id: r.def.id, label: r.def.label, pos: r.pos, repeat: true }); }
 }
 // o que já foi pago continua pago, mesmo se o preço mudou: devolve quanto falta do preço atual
 function carry(cost, oldCost, left) {
@@ -74,37 +90,39 @@ export function restoreRepeat(data) {
 
 /** ids dos pads comprados (na ordem de config.pads) */
 export const boughtIds = () => pads.filter(p => p.done).map(p => p.def.id);
-/** pad atual (ainda não comprado): id, quanto falta pagar e o preço */
-export const progress = () => (pads[cur] ? { id: pads[cur].def.id, left: pads[cur].left, cost: pads[cur].def.cost } : null);
-/** reaplica pads comprados sem cobrar e sem animação; `left` = restante do pad atual */
-export function restore(ids, cur2) {
+/** pads à mostra, na ordem da lista: id, quanto falta, preço e vaga (save) */
+export const progress = () => shown().map(p => ({ id: p.def.id, left: p.left, cost: p.def.cost, slot: p.slot }));
+/** reaplica pads comprados sem cobrar e sem animação; `saved` = pads à mostra (save antigo: um só objeto, sem vaga) */
+export function restore(ids, saved) {
   for (const p of pads) if (ids.includes(p.def.id) && !p.done) buy(p, true);
-  // por id (não só o atual): um pad novo inserido no meio da sequência não apaga o que já foi pago
-  const c = cur2 && pads.find(p => p.def.id === cur2.id);
-  if (c && !c.done && cur2.left > 0) { c.left = carry(c.def.cost, cur2.cost ?? config.save.oldCosts[c.def.id], cur2.left); c.pad.setText(fmt(c.left, Math.ceil)); }
+  for (const s of [].concat(saved || [])) {
+    const p = pads.find(o => o.def.id === s.id);
+    if (!p || p.done) continue;
+    if (s.left > 0) { p.left = carry(p.def.cost, s.cost ?? config.save.oldCosts[p.def.id], s.left); p.pad.setText(fmt(p.left, Math.ceil)); }
+    if (config.padSlots[s.slot] && ready(p) && !busy(s.slot)) moveTo(p, s.slot);
+  }
 }
-/** próximo pad a comprar: { def } ou null (tutorial) */
-export const current = () => (pads[cur] && !pads[cur].done ? pads[cur] : null);
+/** primeiro pad à mostra: { def, pos } ou null (tutorial) */
+export const current = () => shown()[0] ?? null;
 
 export function init(ctx) {
   const { scene, state } = ctx;
   st = state;
   for (const def of config.pads) {
     const pad = makePad(def.icon || 'money', fmt(def.cost), 'gray', config.padSize, def.label);
-    pad.group.position.set(def.pos.x, 0, def.pos.z);
     pad.group.visible = false;
     scene.add(pad.group);
-    pads.push({ def, pad, left: def.cost, acc: 0, pop: -1, done: false });
+    pads.push({ def, pad, left: def.cost, acc: 0, pop: -1, done: false, slot: -1, pos: null, hold: false });
   }
-  if (pads[0]) pads[0].pad.group.visible = true;
-  for (const def of config.repeat) {
+  config.repeat.forEach((def, i) => {
     const pad = makePad(def.icon, fmt(def.base), 'gray', config.padSize, def.label);
-    pad.group.position.set(def.pos.x, 0, def.pos.z);
+    const pos = config.padSlots[i];
+    pad.group.position.set(pos.x, 0, pos.z);
     pad.group.visible = false;
     scene.add(pad.group);
-    const r = { def, pad, lv: 0, left: repCost(def, 0), acc: 0, pop: -1, hold: false };
+    const r = { def, pad, pos, lv: 0, left: repCost(def, 0), acc: 0, pop: -1, hold: true };
     refreshRep(r); reps.push(r);
-  }
+  });
 }
 
 // debita do jogador e gasta a torre de notas; devolve true se o valor do pad mudou
@@ -123,13 +141,13 @@ function pay(p, rate, dt, player, state) {
     const from = stack.top('money').getWorldPosition(new THREE.Vector3());
     const bill = stack.pop('money');
     bill.scale.setScalar(config.moneyScale);
-    fly(bill, from, new THREE.Vector3(p.def.pos.x, 0.3, p.def.pos.z), () => {}, config.payFlyTime, 1.0);
+    fly(bill, from, new THREE.Vector3(p.pos.x, 0.3, p.pos.z), () => {}, config.payFlyTime, 1.0);
   }
   return true;
 }
 
 function updateReps(dt, player, state) {
-  const open = pads.every(p => p.done), pp = player.group.position;
+  const open = pads.every(p => p.done && p.pop < 0), pp = player.group.position;   // espera o último pad liberar a vaga
   if (open) state.tip('repeat');
   for (const r of reps) {
     const g = r.pad.group;
@@ -140,7 +158,7 @@ function updateReps(dt, player, state) {
       g.scale.setScalar(r.pop >= 1 ? 1 : 1 + config.feel.pop.amp * Math.exp(-3.5 * r.pop) * Math.sin(r.pop * 22));
       if (r.pop >= 1) r.pop = -1;
     }
-    const on = Math.hypot(pp.x - r.def.pos.x, pp.z - r.def.pos.z) < config.padRadius;
+    const on = Math.hypot(pp.x - r.pos.x, pp.z - r.pos.z) < config.padRadius;
     if (!on) { r.hold = false; continue; }
     if (r.hold || maxed(r)) continue;   // depois de comprar, é preciso sair e voltar
     if (pay(r, payRate(repCost(r.def, r.lv)), dt, player, state)) r.pad.setText(fmt(r.left, Math.ceil));
@@ -165,9 +183,11 @@ export function update(dt, ctx) {
   }
 
   updateReps(dt, player, state);
-  const p = pads[cur];
-  if (!p || p.done || !p.pad.group.visible) return;
-  if (Math.hypot(pp.x - p.def.pos.x, pp.z - p.def.pos.z) >= config.padRadius) return;
-  if (pay(p, payRate(p.def.cost), dt, player, state)) p.pad.setText(fmt(p.left, Math.ceil));
-  if (p.left <= 0) buy(p);
+  fill(started); started = true;
+  for (const p of shown()) {
+    if (Math.hypot(pp.x - p.pos.x, pp.z - p.pos.z) >= config.padRadius) { p.hold = false; continue; }
+    if (p.hold) continue;
+    if (pay(p, payRate(p.def.cost), dt, player, state)) p.pad.setText(fmt(p.left, Math.ceil));
+    if (p.left <= 0) buy(p);
+  }
 }

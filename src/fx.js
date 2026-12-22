@@ -115,7 +115,7 @@ export function init(ctx) {
     hudRoot.appendChild(el); texts.push(el);
   }
   ctx.state.on('padBought', e => {
-    if (e.id === config.pads[config.pads.length - 1].id && !playedLast) { playedLast = true; startRain(); }
+    if (!e.repeat && config.pads.every(d => ctx.state.unlocked[d.id]) && !playedLast) { playedLast = true; startRain(); }
     // compra: explosão colorida, anel duplo de onda
     PAD_COLORS.forEach((c, i) => burst(e.pos.x, e.pos.z, c, 10, { ring: i === 0, y: 0.5, up: 1.15 }));
     ringAt(e.pos.x, e.pos.z, 0xffe27a, F.ring.size * 0.7, 0.12);

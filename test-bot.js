@@ -5,14 +5,14 @@ const Wd = (await import('/src/firewood.js')).wood;
 const Cm = await import('/src/customers.js'), Mo = await import('/src/money.js'), P = await import('/src/pads.js');
 const log = []; let simT = 0;
 state.on('padBought', e => log.push({ t: +simT.toFixed(1), id: e.id }));
-// Alvo de compra: o pad da sequência ou, com tudo comprado, o repetível em que falta menos.
+// Alvo de compra: o pad à mostra em que falta menos ou, com tudo comprado, o repetível em que falta menos.
 // Como uma pessoa: junta moedas e só vai pagar quando dá para quitar ou quando já tem um bom maço.
 let goal = null, pay = false, away = null;   // away: repetível recém-comprado (precisa sair de cima antes de voltar)
 function paying(bills) {
-  const cur = P.progress(), rep = P.repeatState();
-  const def = cur ? config.pads.find(d => d.id === cur.id)
-    : config.repeat.filter(d => d.max == null || rep[d.id].lv < d.max).sort((a, b) => rep[a.id].left - rep[b.id].left)[0];
-  const next = def && { key: def.id + (cur ? '' : rep[def.id].lv), pos: def.pos, left: cur ? cur.left : rep[def.id].left };
+  const cur = P.progress().sort((a, b) => a.left - b.left)[0], rep = P.repeatState();
+  const def = !cur && config.repeat.filter(d => d.max == null || rep[d.id].lv < d.max).sort((a, b) => rep[a.id].left - rep[b.id].left)[0];
+  const next = cur ? { key: cur.id, pos: config.padSlots[cur.slot], left: cur.left }
+    : def && { key: def.id + rep[def.id].lv, pos: config.padSlots[config.repeat.indexOf(def)], left: rep[def.id].left };
   if (goal && next && goal.key !== next.key) { pay = false; if (!cur) away = goal.pos; }
   goal = next;
   if (away && Math.hypot(player.group.position.x - away.x, player.group.position.z - away.z) > config.padRadius + 0.3) away = null;

@@ -7,6 +7,7 @@ import { wood } from './firewood.js';
 import * as retention from './retention.js';
 import { ev } from './events.js';
 import * as albumMod from './album.js';
+import { watchVersion } from './update.js';
 import { village, starsFor, canMove } from './village.js';
 
 // Progresso em localStorage (chave versionada). Salva a cada config.save.interval s e em visibilitychange/pagehide.
@@ -117,6 +118,7 @@ export function init(c) {
   const d = read();
   if (d) { restore(d); c.loaded = true; }
   resetButton();
+  watchVersion(save);
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
   window.addEventListener('pagehide', save);
   window.__save = { save, snapshot, restore, clearSave, read };

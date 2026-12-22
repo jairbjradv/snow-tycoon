@@ -136,13 +136,14 @@ export const config = {
 
   // ---- Melhorias repetíveis (aparecem depois de comprar todos os pads); custo = base * growth^nível ----
   repeat: [
-    { id: 'r_speed', icon: 'chevron', label: 'VELOCIDADE', pos: { x: -7.5, z: -17.5 }, base: 7000, growth: 1.6, max: 6,
+    // ocupam as vagas de padSlots, na ordem desta lista
+    { id: 'r_speed', icon: 'chevron', label: 'VELOCIDADE', base: 7000, growth: 1.6, max: 6,
       effect: { mul: { 'state.speedMul': 1.05 } } },
-    { id: 'r_carry', icon: 'stack', label: 'CARGA +2', pos: { x: -4.5, z: -17.5 }, base: 6000, growth: 1.5, max: 8,
+    { id: 'r_carry', icon: 'stack', label: 'CARGA +2', base: 6000, growth: 1.5, max: 8,
       effect: { add: { 'state.carryCap': 2 } } },
-    { id: 'r_oven', icon: 'oven', label: 'FORNO', pos: { x: -1.5, z: -17.5 }, base: 8000, growth: 1.6, max: 6,
+    { id: 'r_oven', icon: 'oven', label: 'FORNO', base: 8000, growth: 1.6, max: 6,
       effect: { mul: { 'config.cookTime': 0.9 }, add: { 'config.wood.max': 2 } } },
-    { id: 'r_price', icon: 'money', label: 'PREÇO +8%', pos: { x: 1.5, z: -17.5 }, base: 9000, growth: 1.35,
+    { id: 'r_price', icon: 'money', label: 'PREÇO +8%', base: 9000, growth: 1.35,
       effect: { mul: { 'config.salePrice': 1.08 } } },
   ],
 
@@ -252,35 +253,39 @@ export const config = {
   padPayRate: 25,           // $ debitados por segundo (mínimo)
   padPayTime: 4,            // s no máximo para quitar um pad caro (nunca abaixo de padPayRate)
   // effect: add / mul / round / clamp / chefs; chaves 'state.x' ou 'config.x'. Ids 'oven','belt','hazard','expand' têm lógica própria.
+  // Vagas fixas no campo ao norte do buraco de pesca: cada pad que surge ocupa uma vaga livre e fica nela.
+  padSlots: [{ x: -12, z: -15.4 }, { x: -8.6, z: -15.4 }, { x: -12, z: -18.6 }, { x: -8.6, z: -18.6 }],
+  padsShown: 3,             // pads fixos visíveis ao mesmo tempo (na ordem da lista)
+  // after: só surge depois de comprado aquele pad; hint: aviso quando surge
   pads: [
-    { id: 'carry',  icon: 'stack',   label: 'CARGA +6',   pos: { x: -9, z: -17.5 }, cost: 300,
+    { id: 'carry',  icon: 'stack',   label: 'CARGA +6',   cost: 300, hint: 'Carregue mais de uma vez.',
       effect: { add: { 'state.carryCap': 6 } } },
-    { id: 'speed',  icon: 'chevron', label: 'VELOCIDADE', pos: { x: -6, z: -17.5 }, cost: 400,
+    { id: 'speed',  icon: 'chevron', label: 'VELOCIDADE', cost: 400, hint: 'Você anda mais rápido.',
       effect: { mul: { 'state.speedMul': 1.2 } } },
-    { id: 'chef2',  icon: 'chef',    label: '2º CHEF',   pos: { x: -3, z: -17.5 }, cost: 500,
-      effect: { chefs: 1 } },
-    { id: 'pesca',  icon: 'rod',     label: 'PESCA x2',   pos: { x: -12, z: -17.5 }, cost: 650,
+    { id: 'pesca',  icon: 'rod',     label: 'PESCA x2',   cost: 500, hint: 'O buraco enche 2x mais rápido.',
       effect: { mul: { 'state.regenMul': 2 } } },
-    { id: 'oven',   icon: 'oven',    label: 'FORNO',      pos: { x: 0,  z: -17.5 }, cost: 800,
+    { id: 'oven',   icon: 'oven',    label: 'FORNO',      cost: 700, hint: 'O chef assa mais rápido (usa lenha).',
       effect: { mul: { 'config.cookTime': 0.55 } } },
-    { id: 'belt',   icon: 'belt',    label: 'ESTEIRA',    pos: { x: 3,  z: -17.5 }, cost: 1200, effect: {} },
-    { id: 'lenhador', icon: 'helper', label: 'LENHADOR',  pos: { x: -6, z: -15.4 }, cost: 1500, effect: {} },
-    { id: 'queue1', icon: 'crowd',   label: 'CLIENTES',   pos: { x: -9, z: -20.2 }, cost: 1900,
+    { id: 'belt',   icon: 'belt',    label: 'ESTEIRA',    cost: 1000, hint: 'O peixe cru vai sozinho ao chef.', effect: {} },
+    { id: 'lenhador', icon: 'helper', label: 'LENHADOR',  cost: 1400, after: 'oven', hint: 'Leva a lenha ao forno por você.', effect: {} },
+    { id: 'queue1', icon: 'crowd',   label: 'CLIENTES',   cost: 1800, hint: 'Chegam mais clientes.',
       effect: { add: { 'config.maxQueue': 4 }, mul: { 'config.customerSpawnInterval': 0.75 } } },
-    { id: 'expand', icon: 'x',       label: 'EXPANDIR',   pos: { x: -6, z: -20.2 }, cost: 2400, effect: { crowd: 2 } },
-    { id: 'pescador', icon: 'rod',   label: 'PESCADOR',   pos: { x: -12, z: -20.2 }, cost: 3000, effect: {} },
-    { id: 'hazard', icon: 'belt',    label: 'ESTEIRA+',   pos: { x: -3, z: -20.2 }, cost: 3600, effect: {} },
-    { id: 'serve',  icon: 'belt',    label: 'ESTEIRA SERVIR', pos: { x: -15, z: -17.5 }, cost: 4300, effect: {} },
-    { id: 'price',  icon: 'money',   label: 'PREÇO x1.5', pos: { x: 0,  z: -20.2 }, cost: 5200,
+    { id: 'expand', icon: 'x',       label: 'EXPANDIR',   cost: 2400, hint: 'Abre uma nova fila de clientes.', effect: { crowd: 2 } },
+    { id: 'chef2',  icon: 'chef',    label: '2º CHEF',    cost: 2700, after: 'expand', hint: 'Mais um cozinheiro para dar conta.',
+      effect: { chefs: 1 } },
+    { id: 'pescador', icon: 'rod',   label: 'PESCADOR',   cost: 3100, hint: 'Ajuda a encher o buraco.', effect: {} },
+    { id: 'hazard', icon: 'belt',    label: 'ESTEIRA+',   cost: 4100, after: 'belt', hint: 'A esteira fica mais rápida.', effect: {} },
+    { id: 'serve',  icon: 'belt',    label: 'ESTEIRA SERVIR', cost: 5000, hint: 'O cozido vai sozinho às barracas.', effect: {} },
+    { id: 'price',  icon: 'money',   label: 'PREÇO x1.5', cost: 6000, hint: 'Cada peixe vale mais.',
       effect: { mul: { 'config.salePrice': 1.5 }, round: ['config.salePrice'] } },
-    { id: 'carregador', icon: 'helper', label: 'CARREGADOR', pos: { x: -15, z: -20.2 }, cost: 6200, effect: {} },
-    { id: 'queue2', icon: 'crowd',   label: 'FILA MAIOR', pos: { x: 3,  z: -20.2 }, cost: 7300,
+    { id: 'carregador', icon: 'helper', label: 'CARREGADOR', cost: 7100, hint: 'Leva o peixe cru por você.', effect: {} },
+    { id: 'queue2', icon: 'crowd',   label: 'FILA MAIOR', cost: 8400, after: 'queue1', hint: 'Filas maiores e mais clientes.',
       effect: { add: { 'config.maxQueue': 4 }, mul: { 'config.customerSpawnInterval': 0.75 } } },
-    { id: 'pesca2', icon: 'rod',     label: 'PESCA x1.6', pos: { x: -12, z: -15 }, cost: 8500,
+    { id: 'pesca2', icon: 'rod',     label: 'PESCA x1.6', cost: 9800, after: 'pesca', hint: 'O buraco enche ainda mais rápido.',
       effect: { mul: { 'state.regenMul': 1.6 } } },
-    { id: 'serve2', icon: 'belt',    label: 'SERVIR+',    pos: { x: -15, z: -15 }, cost: 9800, effect: {} },
-    { id: 'carregador2', icon: 'helper', label: 'CARREGADOR 2', pos: { x: -9, z: -15 }, cost: 11500, effect: {} },
-    { id: 'expand2', icon: 'x',      label: 'EXPANDIR 2', pos: { x: 6,  z: -20.2 }, cost: 13000, effect: { crowd: 3 } },   // abre a 4ª multidão (oeste)
+    { id: 'serve2', icon: 'belt',    label: 'SERVIR+',    cost: 11300, after: 'serve', hint: 'Esteiras de servir mais rápidas.', effect: {} },
+    { id: 'carregador2', icon: 'helper', label: 'CARREGADOR 2', cost: 13200, after: 'carregador', hint: 'Mais um carregador.', effect: {} },
+    { id: 'expand2', icon: 'x',      label: 'EXPANDIR 2', cost: 15000, after: 'expand', hint: 'Abre a 4ª fila de clientes.', effect: { crowd: 3 } },   // abre a 4ª multidão (oeste)
   ],
 
   // ---- Vilas (village.js): com todos os ladrilhos comprados muda-se para a próxima; depois da 3ª repete mais cara ----
@@ -412,6 +417,8 @@ export const config = {
     oldCosts: { carry: 65, speed: 90, chef2: 140, pesca: 90, oven: 200, belt: 260, lenhador: 190, queue1: 220, expand: 280, pescador: 150, hazard: 300, serve: 360, price: 340, carregador: 200, queue2: 300, pesca2: 180, serve2: 420, carregador2: 280, expand2: 300 },
     oldRepeat: { r_speed: [250, 1.6], r_carry: [250, 1.55], r_oven: [300, 1.6], r_price: [400, 1.45] } },   // [base, growth]
   tutorial: { arrowColor: 0xff8a5b, arrowSize: 1.5, arrowHeight: 3.2 },
+
+  updateCheckEvery: 180,    // s entre buscas por versão nova publicada (update.js)
 
   maxDt: 0.05,
   maxPixelRatio: 2,
