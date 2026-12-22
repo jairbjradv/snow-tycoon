@@ -555,7 +555,7 @@ export const config = {
       ['Morsa Bigode', 700000, 32000], ['Baleia Bolha', 1400000, 50000], ['Mamute Cofrão', 3000000, 80000]],
     // ranking online: desligado. Para ligar, siga docs/ranking-online.md. key = só a chave pública (sb_publishable_...), nunca a
     // secreta/service_role; privacy = página do aviso de privacidade; every, timeout e retry em s
-    remote: { enabled: false, url: '', key: '', privacy: '', every: 30, timeout: 8, retry: 60, authKey: 'bichosRanking.auth', joinKey: 'bichosRanking.aceite' },
+    remote: { enabled: false, url: 'https://mfdowxqvcfvmmtjjzxux.supabase.co', key: 'sb_publishable_3E23YsdxuFv-gwD6_r2ZTQ_3nrkHyNO', privacy: '', every: 30, timeout: 8, retry: 60, authKey: 'bichosRanking.auth', joinKey: 'bichosRanking.aceite' },
   },
 
   maxDt: 0.05,
