@@ -22,8 +22,9 @@ async function abrir(query = '') {
 }
 async function jogo(f) {
   const w = f.contentWindow;
+  await new Promise(ok => { const s = w.document.createElement('script'); s.type = 'module'; s.src = '/test-ponte.js'; s.onload = s.onerror = ok; w.document.head.append(s); });
   if (!w.__game || !w.__save) return { f, w, morto: true };
-  const mod = n => w.eval(`import(new URL('src/${n}.js', location.href).href)`);
+  const mod = n => w.__importar(new URL(`src/${n}.js`, w.location.href).href);
   w.__game.paused = true;
   return { f, w, g: w.__game, s: w.__save, mod };
 }
@@ -113,7 +114,7 @@ async function rodar() {
   let n = 0;
   for (const c of ['village', 'stars', 'gasto', 'cofre', 'livre', 'pais', 'giro', 'selos', 'destinos', 'compras', 'pago', 'marcos', 'nv']) for (const v of ruins) {
     localStorage.setItem(KEY, JSON.stringify(base({ [c]: v })));
-    try { const V = await j.w.eval(`import('/src/village.js?teste=${n++}')`); V.nextStop(); V.ahead(); V.cashAway(); V.canMove(j.g.state); Object.values(V.village.dest).forEach(r => V.waiting(r)); if (!Number.isFinite(V.saleBonus())) quebrou2.push(c + ' bônus'); } catch (er) { quebrou2.push(`${c}=${JSON.stringify(v)}: ${er.message}`); }
+    try { const V = await j.w.__importar(`/src/village.js?teste=${n++}`); V.nextStop(); V.ahead(); V.cashAway(); V.canMove(j.g.state); Object.values(V.village.dest).forEach(r => V.waiting(r)); if (!Number.isFinite(V.saleBonus())) quebrou2.push(c + ' bônus'); } catch (er) { quebrou2.push(`${c}=${JSON.stringify(v)}: ${er.message}`); }
   }
   check('campo inválido não quebra a escolha do destino', !quebrou2.length, quebrou2.slice(0, 12).join(' | '));
   await fechar(j);

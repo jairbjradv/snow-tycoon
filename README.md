@@ -10,7 +10,7 @@ A música ("Passo de gelo") é uma melodia própria tocada por WebAudio.
 
 ## Como rodar
 No PC (módulos ES não funcionam por `file://`), dentro desta pasta:
-    python -m http.server 8080      # ou: npx serve .
+    python serve.py 8080
 
 Abra `http://localhost:8080`. Se faltar o three.js: `npm install`.
 No celular: PC e celular na mesma rede Wi-Fi; descubra o IP do PC (`ipconfig`, ex. 192.168.0.10) e abra `http://192.168.0.10:8080`.
@@ -66,14 +66,15 @@ Tudo em `src/config.js`: carga (`carryCap`), preços (`salePrice`), ritmo de cli
 filas (`crowds`), custo/efeito das melhorias (`upgrades`), chuva final (`rain`), cores dos bichos, cachecóis, moeda e câmera do título (`theme`).
 
 ## Estrutura
-- `index.html` canvas + painel + importmap · `test-bot.js` bot de teste (`import('/test-bot.js')` no console, depois `__run(60)`; `estrategia`: 'barato', 'gargalo' ou 'so:carga') · `test-save.js` teste de save e economia (`import('/test-save.js')`, só em localhost, ~26 s; resultado em `__saveTest`)
+- `index.html` canvas + painel + importmap · `test-bot.js` bot de teste (`import('/test-bot.js')` no console, depois `__run(60)`; `estrategia`: 'barato', 'gargalo' ou 'so:carga') · `test-save.js` teste de save e economia (`import('/test-save.js')`, só em localhost, ~26 s; resultado em `__saveTest`; usa `test-ponte.js`)
 - `src/main.js` loop · `config.js` · `state.js` · `input.js` joystick/WASD · `world.js` cena/câmera/céu
 - `src/player.js` · `stations.js` buraco/ladrilhos/esteira · `chef.js` · `customers.js` filas
 - `src/money.js` moedas · `pads.js` compras · `fx.js` partículas e chuva de moedas · `hud.js` painel e título · `models.js` geometrias procedurais
 - `vendor/three/` three.js (licença MIT) usado pela página publicada · `serve.py` servidor local sem cache
 - Metas curtas, ganhos com o jogo fechado (exige ajudante) e prêmio diário: `src/retention.js` e `src/panels.js`
 - Eventos curtos (Nevasca, Hora Dourada, Cardume): `src/events.js` · clientes raros e álbum: `src/album.js`
-- Antes de cada commit: `python versionar.py` (versiona os módulos no `index.html` para o celular não misturar arquivos em cache)
+- Antes de cada commit: `python versionar.py` (versiona os módulos no `index.html` para o celular não misturar arquivos em cache e refaz a CSP: mudar um `<script>` do `index.html` sem rodar isto bloqueia o jogo)
+- Ranking online: pronto e desligado (`src/ranking.js`, `config.ranking.remote`, `docs/ranking-online.md`)
 
 ## Pendências conhecidas (bot: 1ª compra ~45 s, 60 níveis ~50 min; jogador estimado ~65–70 min; até ~115 draws)
 - Sem tela de fim além da chuva de moedas. Save não guarda a pilha carregada nas costas nem moedas no chão.

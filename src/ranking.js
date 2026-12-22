@@ -2,7 +2,8 @@ import { config } from './config.js';
 
 // Fonte do ranking, com interface assíncrona: enviar({ nome, pontos, jogado }) e listar() -> linhas
 // { nome, pontos, pos, eu }, da maior pontuação para a menor. Local (rivais inventados, sem rede) por padrão;
-// a remota (Supabase) só liga com config.ranking.remote preenchido (docs/ranking-online.md).
+// a remota (Supabase) só liga com config.ranking.remote preenchido (docs/ranking-online.md) e depois que o jogador
+// aceita no painel: antes disso nada sai do aparelho.
 const R = config.ranking;
 
 export const cleanName = v => [...String(v ?? '').replace(/\s+/g, ' ').trimStart()].slice(0, R.nameMax).join('');
@@ -20,71 +21,85 @@ function local() {
   };
 }
 
-function remote({ url, key, table, top, authKey, every }) {
-  let auth = null, mine = { nome: '', pontos: 0 }, sent = 0, read = 0, cache = [];
+function remote({ url, key, authKey, every, timeout }) {
+  let sent = 0, read = 0, cache = [], refused = false;
 
-  async function call(path, { method = 'GET', body, token, headers = {} } = {}) {
+  async function call(path, body, token) {
     const res = await fetch(url + path, {
-      method, body: body && JSON.stringify(body),
-      headers: { apikey: key, Authorization: `Bearer ${token ?? key}`, 'Content-Type': 'application/json', ...headers },
+      method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(timeout * 1000), referrerPolicy: 'no-referrer',
+      headers: { apikey: key, 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },   // a chave pública não vai em Authorization
     });
-    if (!res.ok) throw new Error(`ranking ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(`ranking ${res.status}`), { status: res.status });
     const text = await res.text();
-    return { data: text ? JSON.parse(text) : null, total: Number(res.headers.get('content-range')?.split('/')[1]) || 0 };
+    return text ? JSON.parse(text) : null;
   }
 
-  // login anônimo: cada aparelho ganha um id próprio, e o RLS só deixa ele mexer na linha dele
-  async function session() {
-    try { auth ??= JSON.parse(localStorage.getItem(authKey) || 'null'); } catch (e) { /* sem storage */ }
-    if (auth && auth.expires_at * 1000 > Date.now() + 60000) return auth;
-    const { data } = auth
-      ? await call('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: auth.refresh_token } })
-      : await call('/auth/v1/signup', { method: 'POST', body: {} });
-    auth = { access_token: data.access_token, refresh_token: data.refresh_token, expires_at: data.expires_at, id: data.user.id };
-    try { localStorage.setItem(authKey, JSON.stringify(auth)); } catch (e) { /* sem storage */ }
-    return auth;
+  const stored = () => { try { return JSON.parse(localStorage.getItem(authKey) || 'null'); } catch (e) { return null; } };
+  const keep = a => { if (a) localStorage.setItem(authKey, JSON.stringify(a)); else localStorage.removeItem(authKey); return a; };
+  // login anônimo: cada aparelho ganha um id próprio. Lê sempre do storage: outra aba pode ter renovado o token
+  async function session(create = true) {
+    let a = stored(), d = null;
+    if (a && a.expires_at * 1000 > Date.now() + 60000) return a;
+    if (a) try { d = await call('/auth/v1/token?grant_type=refresh_token', { refresh_token: a.refresh_token }); } catch (e) {
+      if (![400, 401, 403].includes(e.status)) throw e;   // sem rede: tenta depois; recusado: a conta não existe mais
+      keep(null);
+    }
+    if (!d && create) d = await call('/auth/v1/signup', {});
+    return d && keep({ access_token: d.access_token, refresh_token: d.refresh_token, expires_at: d.expires_at });
+  }
+  async function rpc(name, body) {
+    const a = await session();
+    try { return await call(`/rest/v1/rpc/${name}`, body, a.access_token); } catch (e) {
+      if ([401, 409].includes(e.status)) keep({ ...a, expires_at: 0 });   // conta apagada no servidor: renova ou recomeça
+      throw e;
+    }
   }
 
-  const fields = 'select=user_id,apelido,pontos';
   return {
-    async enviar(entry) {
-      mine = { ...entry, nome: entry.nome || 'Anônimo' };
+    async enviar({ nome, pontos, jogado }) {
       if (Date.now() - sent < every * 1000) return;   // o painel pede a cada segundo; o servidor não precisa disso
-      const s = await session();
-      await call(`/rest/v1/${table}?on_conflict=user_id`, {
-        method: 'POST', token: s.access_token, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-        body: { user_id: s.id, apelido: mine.nome, pontos: mine.pontos },
-      });
-      sent = Date.now();
+      const r = await rpc('ranking_enviar', { p_apelido: nome, p_pontos: Math.floor(pontos), p_jogado: Math.floor(jogado) });
+      sent = Date.now(); refused = r?.situacao === 'recusado';
     },
     async listar() {
-      if (Date.now() - read < every * 1000) return cache;
-      const s = await session(), token = s.access_token;
-      const row = (d, pos) => ({ nome: d.apelido, pontos: Number(d.pontos), pos, eu: d.user_id === s.id });
-      const rows = (await call(`/rest/v1/${table}?${fields}&order=pontos.desc&limit=${top}`, { token })).data.map((d, i) => row(d, i + 1));
-      const done = () => { read = Date.now(); return (cache = rows); };
-      if (rows.some(r => r.eu)) return done();
-      // fora do topo: a linha logo acima e a contagem de quem está na frente dão a posição
-      const above = await call(`/rest/v1/${table}?${fields}&pontos=gt.${mine.pontos}&order=pontos.asc&limit=1`, { token, headers: { Prefer: 'count=exact' } });
-      const n = above.total;
-      if (n > top && above.data[0]) rows.push(row(above.data[0], n));
-      rows.push({ nome: mine.nome, pontos: mine.pontos, pos: n + 1, eu: true });
-      return done();
+      if (Date.now() - read < every * 1000) return { rows: cache, refused };
+      const rows = (await rpc('ranking_listar', {})).map(d => ({ nome: String(d.apelido), pontos: Number(d.pontos) || 0, pos: Number(d.pos) || 0, eu: d.eu === true }));
+      if (!rows.some(r => r.eu)) throw new Error('ranking: sem a própria linha');   // servidor lotado
+      cache = rows; read = Date.now();
+      return { rows, refused };
+    },
+    /** apaga no servidor a conta anônima e a pontuação */
+    async apagar() {
+      const a = await session(false);
+      if (a) await call('/rest/v1/rpc/ranking_apagar', {}, a.access_token);
+      keep(null); sent = read = 0; cache = [];
     },
   };
 }
 
 const L = local(), M = R.remote;
-const source = M.enabled && M.url && M.key ? remote(M) : L;
+const source = M.enabled && M.url && M.key && M.privacy ? remote(M) : null;   // sem aviso de privacidade não liga
+let retryAt = 0;
 
-/** envia a pontuação e devolve { rows, offline }: se a fonte remota falhar, cai na local */
+/** participação no ranking online: `available` = configurado; só há contato com o servidor depois de join() */
+export const online = {
+  available: !!source,
+  joined() { try { return !!source && localStorage.getItem(M.joinKey) === '1'; } catch (e) { return false; } },
+  join() { retryAt = 0; try { localStorage.setItem(M.joinKey, '1'); } catch (e) { /* sem storage */ } },
+  /** apaga os dados do servidor e volta ao local; lança erro se não deu (continua participando) */
+  async leave() { await source.apagar(); localStorage.removeItem(M.joinKey); },
+};
+
+/** envia a pontuação e devolve { rows, offline, refused }: se a fonte remota falhar, cai na local e espera para tentar de novo */
 export async function ranking(entry) {
-  try {
+  const on = online.joined();
+  if (on && Date.now() >= retryAt) try {
     await source.enviar(entry);
-    return { rows: await source.listar(), offline: false };
+    return { offline: false, ...await source.listar() };
   } catch (e) {
     console.warn(e);
-    await L.enviar(entry);
-    return { rows: await L.listar(), offline: true };
+    retryAt = Date.now() + M.retry * 1000;
   }
+  await L.enviar(entry);
+  return { rows: await L.listar(), offline: on, refused: false };
 }

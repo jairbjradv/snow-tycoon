@@ -9,7 +9,7 @@ import { save, moveVillage, goTo, hasSave, resetGame } from './save.js';
 import { village, look, villageName, nextStop, preview, nextStars, priceBonus, speedBonus, canMove, moveBuys, ahead, waiting, cashAway, isOpen, pay } from './village.js';
 import { start as startEvent } from './events.js';
 import { volta, goalText, goalReady, goalReward, claimGoal, claimAway, daily, dailyReward, claimDaily } from './retention.js';
-import { ranking, cleanName } from './ranking.js';
+import { ranking, online, cleanName } from './ranking.js';
 import * as log from './log.js';
 
 // Painéis em DOM (metas, volta, prêmio diário, álbum, ranking e admin) e os botões de troféu, álbum e ranking no canto inferior esquerdo.
@@ -100,17 +100,31 @@ let asking = false;
 async function refreshBoard() {
   if (asking) return;
   asking = true;
-  const pontos = Math.floor(ctx.state.money) + cashAway() + village.vault;
-  board = await ranking({ nome: ctx.state.nick.trim(), pontos, jogado: ctx.state.played });
-  asking = false;
+  try {
+    const pontos = Math.floor(ctx.state.money) + cashAway() + village.vault;
+    board = await ranking({ nome: ctx.state.nick.trim(), pontos, jogado: ctx.state.played });
+  } catch (e) { console.warn(e); } finally { asking = false; }   // um erro não pode travar as próximas atualizações
   if (kind === 'ranking') render();
 }
 function boardHtml() {
   if (!board) return '<p>Carregando…</p>';
-  const { rows, offline } = board, i = rows.findIndex(r => r.eu), me = rows[i], next = rows[i - 1];
+  const { rows, offline, refused } = board, i = rows.findIndex(r => r.eu), me = rows[i], next = rows[i - 1];
   const goal = next ? `Faltam ${coin(next.pontos - me.pontos + 1, Math.ceil)} para passar ${esc(next.nome)}` : 'Ninguém tem mais que você!';
-  return `${offline ? '<p>Ranking online indisponível: mostrando o local.</p>' : ''}<div class="nota">Você está em <b>${me.pos}º</b> com ${coin(me.pontos)}<br>${goal}<br><small>Caixas ${coin(Math.floor(ctx.state.money) + cashAway())} + cofre ${coin(village.vault)}</small></div>
+  return `${offline ? '<p>Ranking online indisponível: mostrando o local.</p>' : ''}${refused ? '<p>O servidor não aceitou esta pontuação: vale a última aceita.</p>' : ''}<div class="nota">Você está em <b>${me.pos}º</b> com ${coin(me.pontos)}<br>${goal}<br><small>Caixas ${coin(Math.floor(ctx.state.money) + cashAway())} + cofre ${coin(village.vault)}</small></div>
 <ol>${rows.map(r => `<li class="${r.eu ? 'eu' : ''}"><b>${r.pos}º</b>${r.eu ? `<img alt="" src="${rarePortrait(avatarDef())}">` : ''}<span>${esc(r.nome)}</span>${coin(r.pontos)}</li>`).join('')}</ol>`;
+}
+// entrar e sair do ranking online: nada aparece enquanto ele estiver desligado (config.ranking.remote)
+let leaving = '';
+function onlineHtml() {
+  if (!online.available) return '';
+  if (online.joined()) return `<p>${leaving}</p><button class="larga" data-sair style="background:#cfe0ea">Sair do online e apagar meus dados</button>`;
+  return `<div class="nota">🌐 <b>Ranking online</b><br>Outros jogadores verão seu apelido e sua pontuação. Não use seu nome verdadeiro. É criança ou adolescente? Peça antes a um responsável. <a href="${esc(config.ranking.remote.privacy)}" target="_blank" rel="noopener noreferrer">Privacidade</a></div><button class="larga" data-entrar>Entrar no ranking online</button>`;
+}
+async function leaveOnline() {
+  leaving = 'Apagando…'; render();
+  try { await online.leave(); leaving = ''; } catch (e) { console.warn(e); leaving = 'Não deu para apagar agora. Tente de novo com internet.'; }
+  board = null;
+  if (kind === 'ranking') { render(); refreshBoard(); }
 }
 // admin (só leitura): os dados do log.js
 function adminHtml() {
@@ -200,7 +214,7 @@ function render() {
     if (mid.dataset.html !== body) { mid.dataset.html = body; mid.innerHTML = body; }
   }
   if (kind !== 'ranking') return;
-  const list = box.querySelector('input + div'), body = boardHtml();
+  const list = box.querySelector('input + div'), body = boardHtml() + onlineHtml();
   if (list.dataset.html !== body) { list.dataset.html = body; list.innerHTML = body; }
 }
 
@@ -246,6 +260,8 @@ function onClick(e) {
     for (const m of pay(ctx.state, nextStop().id)) if (m.event) startEvent(m.event);
     save(); render(); return;
   }
+  if (b.dataset.entrar != null) { online.join(); board = null; render(); refreshBoard(); return; }
+  if (b.dataset.sair != null) { leaveOnline(); return; }
   if (b.dataset.passaporte != null) { open('viagem'); return; }
   if (b.dataset.reiniciar != null) { open('reset'); return; }
   if (b.dataset.apagar != null) { resetGame(); return; }
