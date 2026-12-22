@@ -11,6 +11,7 @@ const Cm = await mod('customers'), Mo = await mod('money'), P = await mod('pads'
 const up = await mod('upgrades'), Gg = await mod('gargalo');
 const Ret = await mod('retention'), Al = await mod('album');
 const { usesWood } = await mod('village');
+const Cr = await mod('crops');
 const log = []; let simT = 0, strategy = 'barato';
 state.on('padBought', e => log.push({ t: +simT.toFixed(1), id: `${e.id}:${e.lv}` }));
 const firsts = {};
@@ -21,7 +22,22 @@ state.on('padBought', e => { firsts.buy ??= +simT.toFixed(1); if (e.travel) firs
 const HELP = {
   peixe: ['pesca', 'pescador'], transporte: ['carregador', 'esteira', 'carga', 'velocidade'], preparo: ['forno', 'chef2'],
   lenha: ['lenhador'], entrega: ['servir', 'carga', 'velocidade'], fila: ['fila', 'preco'], coleta: ['caixa', 'velocidade'], clientes: ['clientes', 'fila', 'preco'],
+  ...Object.fromEntries(Cr.recipe.map(id => [id, ['pescador', 'carregador']])),
 };
+// Matérias-primas (países): quando uma acaba quase, o bot colhe o que está abaixo de 60% e entrega no ladrilho CRU.
+// Com lontra colhedora contratada, só vai se a despensa zerar.
+let harvesting = false;
+function harvestTarget() {
+  if (!Cr.recipe.length) return null;
+  const C = config.crops, s = player.stack, hired = up.lv('pescador') > 0 || up.lv('carregador') > 0;
+  const low = id => Cr.pantry[id] + s.count(id) * C.yield;
+  if (!harvesting && Cr.recipe.some(id => (hired ? Cr.pantry[id] < 1 : low(id) < C.max * 0.2))) harvesting = true;
+  if (!harvesting) return null;
+  const i = Cr.recipe.findIndex(id => low(id) < C.max * (s.count(id) ? 1 : 0.6) && s.count(id) < state.carryCap);
+  if (i >= 0) return C.spots[i];
+  if (Cr.recipe.some(id => s.count(id) > 0)) return config.rawPad;
+  return (harvesting = false) || null;
+}
 function choose() {
   const open = P.open().sort((a, b) => a.left - b.left);
   if (strategy.startsWith('ordem:')) { const id = strategy.slice(6).split(',')[log.length]; return open.find(o => o.id === id) ?? open[0]; }
@@ -68,9 +84,11 @@ const bot = { update(dt) {
   const room = Wd.fuel.slice(0, state.chefCount).findIndex(f => f < config.wood.max - 1);
   const raw = s.count('raw'), cooked = s.count('cooked'), money = s.count('money'), logs = s.count('wood');
   const wantPay = paying(money);
+  const crop = harvestTarget();
   let tgt;
   if (logs > 0 && room >= 0) { const f = config.chef.fires[room]; tgt = { x: f.x, z: f.z + config.wood.zoneDz }; if (logs >= Math.min(cap, 12, Math.floor(config.wood.max - Wd.fuel[room]))) loading = false; if (loading) tgt = config.wood.pile; }
   else if (low >= 0) { loading = true; tgt = config.wood.pile; }
+  else if (crop) tgt = crop;
   else if (wantPay) tgt = goal.pos;
   else if (away) tgt = { x: away.x, z: away.z + 2.5 };
   else if (chestVal >= Math.min(60, goal?.left ?? 60) && chestVal > 0) tgt = full.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
@@ -84,7 +102,7 @@ const bot = { update(dt) {
   if (d < 0.3) { input.x = input.z = 0; input.active = false; } else { input.x = dx / d; input.z = dz / d; input.active = true; }
 } };
 g.systems.splice(1, 0, bot);
-Object.assign(window, { __log: log, __K: K, __Cm: Cm, __Mo: Mo, __P: P, __up: up, __Gg: Gg });
+Object.assign(window, { __log: log, __K: K, __Cm: Cm, __Mo: Mo, __P: P, __up: up, __Gg: Gg, __Cr: Cr });
 const seen = {};   // quantas amostras (1/s) de cada gargalo
 window.__run = (secs, { estrategia = strategy, ate = Infinity, dt = 1 / 60 } = {}) => {
   strategy = estrategia; g.paused = true;

@@ -3,6 +3,7 @@ import { config } from './config.js';
 import { makeChef, makeStation, makeBubble, bubbleMaterial, makeCheck, makeRawFish, makeCookedFish } from './models.js';
 import { kitchen, fly } from './stations.js';
 import { wood, burn } from './firewood.js';
+import * as crops from './crops.js';
 import { usesWood } from './village.js';
 
 // Chef: idle -> toRaw -> toFire -> cook -> toCooked -> (deposita) -> idle
@@ -73,15 +74,15 @@ function updateChef(c, dt, state) {
   if (c.check.visible) c.check.position.y = 2.85 +(1 - c.checkT / config.chef.checkTime) * 0.3;
   switch (c.state) {
     case 'idle':
-      if (kitchen.rawStock - kitchen.rawClaimed > 0 && !stallsFull()) {
-        c.n = Math.min(config.chef.batch, kitchen.rawStock - kitchen.rawClaimed);   // cozinha em lote
-        kitchen.rawClaimed += c.n; c.state = 'toRaw'; c.checkT = config.chef.checkTime;
+      if (kitchen.rawStock - kitchen.rawClaimed > 0 && crops.free() > 0 && !stallsFull()) {
+        c.n = Math.min(config.chef.batch, kitchen.rawStock - kitchen.rawClaimed, crops.free());   // cozinha em lote, só com a receita completa
+        kitchen.rawClaimed += c.n; crops.claim(c.n); c.state = 'toRaw'; c.checkT = config.chef.checkTime;
       }
       else if (moveTo(c, c.fireStand.x, c.fireStand.z, dt)) turnTo(c, c.face, dt);
       break;
     case 'toRaw':
       if (moveTo(c, c.rawStand.x, c.rawStand.z, dt)) {
-        kitchen.rawStock -= c.n; kitchen.rawClaimed -= c.n;
+        kitchen.rawStock -= c.n; kitchen.rawClaimed -= c.n; crops.consume(c.n);
         hold(c, makeRawFish());
         c.state = 'toFire';
       }
@@ -121,8 +122,9 @@ function updateChef(c, dt, state) {
   c.fire.tick(time + c.i, cooking ? 1 : out ? -1 : 0);
   const full = c.state === 'idle' && stallsFull();
   if (full) state.tip('full');
-  c.bubble.material = bubbleMaterial(full ? 'full' : out ? 'nowood' : 'alert');
-  c.bubble.visible = full || out || (c.state === 'idle' && kitchen.rawStock - kitchen.rawClaimed <= 0);
+  const lack = c.state === 'idle' && kitchen.rawStock - kitchen.rawClaimed > 0 ? crops.missing() : null;   // tem peixe, falta ingrediente
+  c.bubble.material = bubbleMaterial(full ? 'full' : out ? 'nowood' : lack ? `crop:${lack}` : 'alert');
+  c.bubble.visible = full || out || !!lack || (c.state === 'idle' && kitchen.rawStock - kitchen.rawClaimed <= 0);
   if (c.bubble.visible) c.bubble.position.y = 2.75 +Math.sin(time * 4 + c.i) * 0.06;
 }
 

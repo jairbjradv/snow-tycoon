@@ -15,6 +15,7 @@ import { cleanName } from './ranking.js';
 import { village, villageName, keyOf, preview, nextStop, nextStars, waiting, canMove, isOpen } from './village.js';
 import { fmt } from './state.js';
 import * as log from './log.js';
+import * as crops from './crops.js';
 
 // Progresso em localStorage (chave versionada). Salva a cada config.save.interval s e em visibilitychange/pagehide.
 // Restaura: dinheiro, renda total, pads (via pads.restore, silencioso), nível, estoques da cozinha, posição e som.
@@ -32,7 +33,7 @@ export function snapshot() {
     money: state.money, totalEarned: state.totalEarned, level: state.level,
     ...up.snapshot(), falta: pads.snapshot(), livre: village.free,   // níveis (nv) e o que já foi pago do próximo
     chests: money.snapshot(),
-    kitchen: { raw: kitchen.rawStock, cooked: kitchen.cooked, trays: kitchen.trays.map(t => t.stock), tank: kitchen.tankStock },
+    kitchen: { raw: kitchen.rawStock, cooked: kitchen.cooked, trays: kitchen.trays.map(t => t.stock), tank: kitchen.tankStock, pantry: crops.snapshot() },
     player: { x: p.x, z: p.z },
     muted: audio.isMuted(), tutorialDone: tut.done,
     // campos dos desafios: opcionais (saves antigos usam os padrões), por isso a versão continua 1
@@ -125,6 +126,7 @@ export function restore(d) {
   kitchen.rawStock = Math.max(0, Math.floor(num(k.raw))); kitchen.cooked = Math.max(0, Math.floor(num(k.cooked)));
   (k.trays || []).forEach((s, i) => { if (kitchen.trays[i]) kitchen.trays[i].stock = Math.max(0, Math.floor(num(s))); });
   if (Number.isFinite(k.tank)) kitchen.tankStock = Math.min(config.tank.stockMax, Math.max(0, k.tank));
+  if (d.kitchen) crops.restore(k.pantry);   // destino recém-aberto não tem `kitchen`: fica com a despensa de chegada
   if (d.player && Number.isFinite(d.player.x) && Number.isFinite(d.player.z)) player.group.position.set(d.player.x, 0, d.player.z);
   if (typeof d.muted === 'boolean') audio.setMuted(d.muted);
   if (d.tutorialDone) tut.done = true;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { config } from './config.js';
-import { makeGround, makeFence, makeScenery, makeLights, makeIceWall, makeDecor, makeVillageDecor, makeContactShadows } from './models.js';
+import { makeGround, makeFence, makeScenery, makeLights, makeDecor, makeVillageDecor, makeContactShadows } from './models.js';
 import { look } from './village.js';
 import { motion } from './feel.js';
 
@@ -38,8 +38,8 @@ const pitch = THREE.MathUtils.degToRad(C.pitchDeg);
 const camOffset = new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch)).multiplyScalar(C.distance);
 const camTarget = new THREE.Vector3();
 const camBase = new THREE.Vector3();
-let shakeT = 0, wall = null, meltT = -1, zoom = 1, zoomTarget = 1;
-let wall2 = null, melt2T = -1, decor = null;   // muro oeste (pad 'expand2') e decoração por nível
+let shakeT = 0, zoom = 1, zoomTarget = 1;
+let decor = null;   // decoração por nível
 let extra = null;   // enfeites próprios da vila
 let lights = null;
 let intro = 0;   // 0 = câmera do título, 1 = câmera do jogo
@@ -82,37 +82,25 @@ export function init(ctx) {
   const fence = makeFence(W);
   lights = makeLights(W);
   scene.add(makeGround(W), lights, fence, makeScenery(W));
-  wall = makeIceWall(W.iceWall);
-  wall2 = makeIceWall(W.iceWall2);
   decor = makeDecor(W, fence.userData.pts);
-  scene.add(wall.group, wall2.group, decor.group);
+  scene.add(decor.group);
   scene.add(makeContactShadows());   // sombra de contato dos personagens (1 draw)
   ctx.state.on('padBought', e => {
     if (!motion.reduce) { shakeT = C.shakeTime; buyT = config.juice.buyZoomTime; }
-    if (e.unlock.includes('expand')) { meltT = 0; zoomTarget = C.expandZoom; }   // muro de gelo some, câmera afasta
-    if (e.unlock.includes('expand2')) { melt2T = 0; zoomTarget = C.expandZoom2; }   // muro oeste derrete, câmera afasta mais um degrau
+    if (e.unlock.includes('expand')) zoomTarget = C.expandZoom;   // nova fila: a câmera afasta
+    if (e.unlock.includes('expand2')) zoomTarget = C.expandZoom2;   // 4ª fila: mais um degrau
   });
   ctx.state.on('levelUp', e => decor.setLevel(e.level));
-  // restauração do save (sem animação): muros já derretidos, câmera já afastada, decoração do nível
+  // restauração do save (sem animação): câmera já afastada, decoração do nível
   ctx.state.on('padRestored', e => {
-    if (e.id === 'expand') { scene.remove(wall.group); meltT = -1; zoom = zoomTarget = C.expandZoom; }
-    if (e.id === 'expand2') { scene.remove(wall2.group); melt2T = -1; zoom = zoomTarget = C.expandZoom2; }
+    if (e.id === 'expand') zoom = zoomTarget = C.expandZoom;
+    if (e.id === 'expand2') zoom = zoomTarget = C.expandZoom2;
   });
   ctx.state.on('levelRestored', e => decor.setLevel(e.level));
 }
 
 let snapped = false;
 export function update(dt, ctx) {
-  if (meltT >= 0) {
-    meltT += dt / 0.9;
-    wall.melt(Math.min(meltT, 1));
-    if (meltT >= 1) { scene.remove(wall.group); meltT = -1; }
-  }
-  if (melt2T >= 0) {
-    melt2T += dt / 0.9;
-    wall2.melt(Math.min(melt2T, 1));
-    if (melt2T >= 1) { scene.remove(wall2.group); melt2T = -1; }
-  }
   decor.tick(dt);
   extra?.tick(dt);
   zoom += (zoomTarget - zoom) * (1 - Math.exp(-2 * dt));

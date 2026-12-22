@@ -140,6 +140,11 @@ function applyCountry(L) {
     const d = pad(id), text = d.text;
     d.text = (u, n, c) => text(u, n, c).replace('buraco', 'lago');
   }
+  // quem contrata ganha também uma lontra para os canteiros (crops.js)
+  if (L.recipe) for (const id of ['pescador', 'carregador']) {
+    const d = pad(id), text = d.text;
+    d.text = (u, n, c) => text(u, n, c) + (n === 1 ? ' Outra lontra cuida dos canteiros.' : '');
+  }
   config.stackKinds.cooked[0] = F.label;
   const G = config.retention.goals.types;
   G.serve.text = `Sirva {n} ${F.many}`;

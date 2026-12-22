@@ -449,10 +449,10 @@ const FOOD_GEOS = {
     return parts;
   },
   italia() {   // pizza de peixe
-    const parts = [cyl(0.47, 0.45, 0.07, '#e9b263', {}, 16), torus(0.43, 0.06, '#c97f2c', { rx: Math.PI / 2, y: 0.04 }, 5, 18), cyl(0.39, 0.39, 0.02, '#d8432a', { y: 0.042 }, 14)];
-    for (const [x, z, r] of [[-0.16, -0.14, 0.14], [0.17, -0.08, 0.13], [0.01, 0.2, 0.15], [-0.22, 0.14, 0.09], [0.16, -0.27, 0.08]]) parts.push(ball(r, '#ffdc74', { sy: 0.16, x, y: 0.055, z }, 8, 4));
+    const parts = [cyl(0.47, 0.45, 0.07, '#e9b263', {}, 16), torus(0.43, 0.06, '#c97f2c', { rx: Math.PI / 2, y: 0.04 }, 4, 14), cyl(0.39, 0.39, 0.02, '#d8432a', { y: 0.042 }, 14)];
+    for (const [x, z, r] of [[-0.16, -0.14, 0.14], [0.17, -0.08, 0.13], [0.01, 0.2, 0.15], [-0.22, 0.14, 0.09], [0.16, -0.27, 0.08]]) parts.push(ball(r, '#ffdc74', { sy: 0.16, x, y: 0.055, z }, 7, 3));
     for (const [x, z, a] of [[0.05, -0.2, 0.5], [-0.11, 0.03, -0.7], [0.19, 0.1, 1.2], [-0.03, 0.29, 0.2]]) parts.push(bake(new THREE.BoxGeometry(0.16, 0.035, 0.07), '#8fb8ea', { ry: a, x, y: 0.085, z }));
-    for (const [x, z] of [[-0.04, -0.06], [0.14, 0.25], [-0.25, -0.02]]) parts.push(ball(0.065, '#2f8f4e', { sy: 0.35, x, y: 0.092, z }, 6, 4));
+    for (const [x, z] of [[-0.04, -0.06], [0.14, 0.25], [-0.25, -0.02]]) parts.push(ball(0.065, '#2f8f4e', { sy: 0.35, x, y: 0.092, z }, 5, 3));
     return parts;
   },
   mexico() {   // taco: tortilha dobrada com o recheio para cima
@@ -477,7 +477,7 @@ liveFishMat.onBeforeCompile = sh => {
 };
 /** InstancedMesh do que o jogador carrega: 'raw' | 'cooked' | 'money' | 'wood' (1 draw por tipo). */
 export function makeStackInstances(kind, max) {
-  const im = kind === 'money' ? makeBillInstances(max) : kind === 'wood' ? new THREE.InstancedMesh(getLogGeo(), vstd(0.9), max) : makeFishInstances(kind, max);
+  const im = config.crops.kinds[kind] ? new THREE.InstancedMesh(getBundleGeo(kind), cropMat(), max) : kind === 'money' ? makeBillInstances(max) : kind === 'wood' ? new THREE.InstancedMesh(getLogGeo(), vstd(0.9), max) : makeFishInstances(kind, max);
   im.count = 0; im.frustumCulled = false;
   return im;
 }
@@ -1601,31 +1601,6 @@ export function makeConveyor(path, width = 1.3, lift = 0) {
   };
 }
 
-const ICE_COLS = ['#8fdce6', '#b6ecf0', '#72c9dc', '#d4f6f6', '#9ae3e0'];
-// nos países o "muro" é cerca-viva, biombo, muro caiado ou de adobe
-const WALL_COLS = { brasil: ['#3f9a4a', '#56b05a', '#2f8540'], japao: ['#9a5248', '#e8d8c8', '#b46a5e'], italia: ['#e8dcc0', '#d9ccaa', '#c97c55'], mexico: ['#d98a55', '#b5533c', '#e8a56a'] };
-/** Muro de gelo (blocos arredondados instanciados). { group, melt(k 0..1) } k=1 => sumiu. */
-export function makeIceWall({ x, z, w, d, h }) {
-  const group = new THREE.Group();
-  const nx = 4, nz = 3, n = nx * nz, cols = PAIS ? WALL_COLS[PAIS] : ICE_COLS;
-  const im = new THREE.InstancedMesh(new RoundedBoxGeometry(1, 1, 1, 3, 0.18),
-    new THREE.MeshStandardMaterial(PAIS ? { color: 0xffffff, roughness: 0.9 } : { color: 0xffffff, emissive: 0x17808f, emissiveIntensity: 0.35, roughness: 0.15, metalness: 0.05, transparent: true, opacity: 0.93 }), n);
-  const blocks = [], c = new THREE.Color();
-  for (let i = 0; i < n; i++) {
-    const ix = i % nx, iz = Math.floor(i / nx);
-    blocks.push({ x: x - w / 2 + (ix + 0.5) * w / nx, z: z - d / 2 + (iz + 0.5) * d / nz, sx: w / nx * 1.02, sz: d / nz * 1.02, h: h * (0.7 + ((i * 7) % 5) * 0.08) });
-    im.setColorAt(i, c.set(cols[i % cols.length]).multiplyScalar(0.92));
-  }
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
-  function melt(k) {
-    blocks.forEach((b, i) => { const hh = Math.max(0.001, b.h * (1 - k)); im.setMatrixAt(i, m.compose(p.set(b.x, hh / 2 - k * 0.3, b.z), q, sc.set(b.sx, hh, b.sz))); });
-    im.instanceMatrix.needsUpdate = true;
-  }
-  melt(0);
-  im.frustumCulled = false; group.add(im);
-  return { group, melt };
-}
-
 /** Plaquinhas com a contagem de cada tipo carregado, sob o jogador. { sprite, set([[n, cor], ...]) } (até 4) */
 export function makeCountBadge() {
   const cv = canvas(600), g = cv.getContext('2d');
@@ -1639,11 +1614,12 @@ export function makeCountBadge() {
     if (key === last) return; last = key;
     g.clearRect(0, 0, cv.width, cv.height);
     g.font = '900 62px Arial Black, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const step = Math.min(140, cv.width / list.length), half = step * 0.455;   // até 6 tipos nas costas
     list.forEach(([n, color], i) => {
-      const cx = cv.width / 2 + (i - (list.length - 1) / 2) * 140;
+      const cx = cv.width / 2 + (i - (list.length - 1) / 2) * step;
       g.save(); g.shadowColor = 'rgba(0,0,0,.4)'; g.shadowBlur = 8; g.shadowOffsetY = 4;
-      g.fillStyle = color; g.beginPath(); g.roundRect(cx - 64, 38, 128, 86, 40); g.fill(); g.restore();
-      g.strokeStyle = '#6fe0d6'; g.lineWidth = 7; g.beginPath(); g.roundRect(cx - 64, 38, 128, 86, 40); g.stroke();
+      g.fillStyle = color; g.beginPath(); g.roundRect(cx - half, 38, half * 2, 86, 40); g.fill(); g.restore();
+      g.strokeStyle = '#6fe0d6'; g.lineWidth = 7; g.beginPath(); g.roundRect(cx - half, 38, half * 2, 86, 40); g.stroke();
       g.fillStyle = '#fff'; g.fillText(String(n), cx, 84);
     });
     tex.needsUpdate = true;
@@ -1941,7 +1917,7 @@ export function makeBubble(icon = 'fish') {
 export function bubbleMaterial(icon) {
   if (icon === 'full' && !bubbleMats.has(icon)) bubbleMats.set(icon, fullBubble());
   if (!bubbleMats.has(icon)) {
-    const cv = canvas(192), g = cv.getContext('2d'), red = icon === 'alert' || icon === 'nowood', vip = icon.startsWith('vip'), n = +icon.slice(-1) || 1;
+    const cv = canvas(192), g = cv.getContext('2d'), crop = icon.startsWith('crop:') ? icon.slice(5) : null, red = icon === 'alert' || icon === 'nowood' || !!crop, vip = icon.startsWith('vip'), n = +icon.slice(-1) || 1;
     g.save(); g.shadowColor = 'rgba(10,30,60,.35)'; g.shadowBlur = 8; g.shadowOffsetY = 4;
     g.fillStyle = red ? '#df3f6e' : vip ? '#ffd04a' : '#f4fdff'; g.strokeStyle = red ? '#8e1f42' : vip ? '#b97b00' : '#7fd0d6'; g.lineWidth = 6; g.lineJoin = 'round';
     g.beginPath(); g.roundRect(12, 10, 168, 132, 62); g.fill();
@@ -1952,6 +1928,7 @@ export function bubbleMaterial(icon) {
       g.fillStyle = '#fff'; g.font = '900 96px Arial Black, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText('!', 52, 80);
       if (icon === 'alert') rawIcon(g, 118, 78, 42);
+      else if (crop) { disc(g, 118, 76, 46, '#fff6e6', null); cropIcon(g, crop, 118, 76, 38); }
       else {
         g.fillStyle = '#7a4a30'; g.beginPath(); g.roundRect(78, 58, 72, 38, 19); g.fill();
         g.fillStyle = '#efcb94'; g.beginPath(); g.ellipse(148, 77, 13, 19, 0, 0, Math.PI * 2); g.fill();
@@ -2019,6 +1996,190 @@ export function makeEmoji(char = '😮‍💨') {
   const s = new THREE.Sprite(emojiMats.get(char));
   s.scale.set(0.75, 0.75, 1);
   return s;
+}
+
+// ---------- matérias-primas dos países (crops.js): ícones, plantas, feixes, canteiros, ferramentas e colhedora ----------
+const octa = (r, c, o) => bake(new THREE.OctahedronGeometry(r, 0), c, o);
+const ico = (r, c, o) => bake(new THREE.IcosahedronGeometry(r, 0), c, o);
+const box = (w, h, d, c, o) => bake(new THREE.BoxGeometry(w, h, d), c, o);
+const cropMat = () => vstd(0.75, { emissive: 0x1a1408, emissiveIntensity: 0.6 });
+
+/** ícone 2D (mesma linguagem dos outros: cheio, contorno escuro) */
+function cropIcon(g, id, cx, cy, s) {
+  g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+  const line = (pts, color, w) => { g.strokeStyle = color; g.lineWidth = w * s; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(cx + x * s, cy + y * s) : g.moveTo(cx + x * s, cy + y * s))); g.stroke(); };
+  const oval = (x, y, rx, ry, rot, fill) => { g.beginPath(); g.ellipse(cx + x * s, cy + y * s, rx * s, ry * s, rot, 0, Math.PI * 2); inked(g, s * 0.8, fill); };
+  if (id === 'trigo' || id === 'arroz') {
+    for (const [x, t] of [[-0.55, -0.3], [0.55, 0.3], [0, 0]]) {
+      line([[0, 0.9], [x, -0.2]], id === 'trigo' ? '#b9861c' : '#4f8a2a', 0.14);
+      oval(x, -0.45, 0.2, 0.48, t, id === 'trigo' ? '#ffc93a' : '#fbf3cc');
+    }
+  } else if (id === 'cana') {
+    for (const x of [-0.45, 0, 0.45]) { line([[x, 0.85], [x + 0.14, -0.75]], OUT, 0.36); line([[x, 0.85], [x + 0.14, -0.75]], '#9ccb3c', 0.22); for (const y of [0.35, -0.25]) line([[x - 0.1, y], [x + 0.18, y]], '#4f6a1c', 0.09); }
+    line([[0.14, -0.75], [0.85, -0.95]], '#3f9a34', 0.2); line([[-0.3, -0.75], [-0.9, -0.9]], '#3f9a34', 0.2);
+  } else if (id === 'alga') {
+    for (const [x, h] of [[-0.45, 0.6], [0.05, 0.95], [0.5, 0.7]]) {
+      const pts = [0, 1, 2, 3, 4].map(k => [x + (k % 2 ? 0.2 : -0.08), 0.85 - k * h * 0.43]);
+      line(pts, OUT, 0.38); line(pts, '#2f9c6a', 0.24);
+    }
+  } else if (id === 'tomate') {
+    oval(0, 0.12, 0.78, 0.7, 0, '#e8402c'); dot(g, cx - s * 0.3, cy - s * 0.12, s * 0.14, '#ff9a80');
+    for (let i = 0; i < 5; i++) { const a = i * Math.PI * 2 / 5 - Math.PI / 2; line([[0, -0.52], [Math.cos(a) * 0.42, -0.52 + Math.sin(a) * 0.3]], '#2f8f3a', 0.17); }
+  } else if (id === 'milho') {
+    oval(0, -0.1, 0.38, 0.82, 0, '#ffd23a');
+    for (let i = 0; i < 9; i++) dot(g, cx + (i % 3 - 1) * s * 0.2, cy + (Math.floor(i / 3) - 1.3) * s * 0.3, s * 0.07, '#d99a10');
+    oval(-0.38, 0.42, 0.18, 0.55, 0.55, '#4fa83c'); oval(0.38, 0.42, 0.18, 0.55, -0.55, '#4fa83c');
+  } else {
+    g.beginPath(); g.moveTo(cx - s * 0.25, cy - s * 0.45);
+    g.quadraticCurveTo(cx + s * 0.75, cy - s * 0.55, cx + s * 0.45, cy + s * 0.25); g.quadraticCurveTo(cx + s * 0.15, cy + s * 0.95, cx - s * 0.75, cy + s * 0.85);
+    g.quadraticCurveTo(cx - s * 0.05, cy + s * 0.4, cx - s * 0.25, cy - s * 0.45); inked(g, s * 0.8, '#e0261f');
+    line([[0.15, -0.48], [0.05, -0.92]], '#2f8f3a', 0.2);
+  }
+  g.restore();
+}
+
+// planta no canteiro (base em y = 0); somem na colheita e rebrotam
+const stalks = (n, stem, grain, h, ear, tilt = 0) => Array.from({ length: n }, (_, i) => {
+  const a = i * 2.4, r = 0.03 + (i % 3) * 0.05, x = Math.cos(a) * r, z = Math.sin(a) * r, y = h + (i % 3) * 0.07;
+  return [cyl(0.012, 0.018, y, stem, { x, y: y / 2, z }, 3), octa(0.05, grain, { sy: ear, rz: tilt * Math.cos(a), x: x + tilt * 0.1 * Math.cos(a), y: y + 0.08, z })];
+}).flat();
+const PLANT_GEOS = {
+  trigo: () => stalks(6, '#c9a23a', '#ffcf3d', 0.52, 2.4),
+  arroz: () => stalks(7, '#5f9a2e', '#fbf2c4', 0.38, 2, 0.7),
+  cana: () => [[-0.11, 0.04], [0.1, -0.06], [0.03, 0.1]].flatMap(([x, z], i) => [
+    cyl(0.035, 0.042, 0.92 + i * 0.08, '#a6cc3c', { x, y: 0.46 + i * 0.04, z }, 5),
+    ...[0.3, 0.62].map(y => cyl(0.048, 0.048, 0.035, '#5c7a20', { x, y, z }, 5)),
+    ...[-1, 1].map(k => cone(0.05, 0.46, '#3f9a34', { sz: 0.3, rz: k * -0.95, x: x + k * 0.17, y: 0.98 + i * 0.08, z }, 3)),
+  ]),
+  alga: () => [[-0.13, 0, 0.5, 0.14], [0.02, 0.06, 0.78, -0.08], [0.14, -0.04, 0.6, -0.16], [-0.02, -0.09, 0.42, 0.05]].flatMap(([x, z, h, t], i) => [
+    cone(0.085, h, i % 2 ? '#2f9c6a' : '#1f7a55', { sz: 0.3, rz: t, x, y: h / 2, z }, 4),
+    octa(0.06, '#3fb07d', { sy: 1.8, sz: 0.4, rz: -t * 4, x: x - t * 0.4, y: h * 0.6, z: z + 0.02 }),
+  ]),
+  tomate: () => [cyl(0.018, 0.018, 0.72, '#8a6238', { y: 0.36 }, 3), ico(0.17, '#3f8f3a', { sy: 0.9, y: 0.28 }), ico(0.13, '#4fa844', { y: 0.55 }),
+    ...[[0.15, 0.3, 0.09], [-0.12, 0.42, 0.11], [0.04, 0.2, 0.17], [-0.05, 0.62, 0.1]].map(([x, y, z]) => ico(0.075, '#e8341f', { x, y, z }))],
+  milho: () => [cyl(0.022, 0.032, 0.85, '#6f9a2e', { y: 0.42 }, 4), cone(0.05, 0.2, '#e8c65a', { y: 0.95 }, 4),
+    ...[[1, 0.3], [-1, 0.45], [1, 0.62]].map(([k, y]) => cone(0.06, 0.45, '#4fa83c', { sz: 0.25, rz: k * -1.15, x: k * 0.19, y }, 3)),
+    ...[[0.07, 0.52], [-0.06, 0.7]].flatMap(([x, y]) => [cyl(0.05, 0.038, 0.22, '#ffd23a', { rz: -x * 4, x, y, z: 0.05 }, 6), cone(0.05, 0.14, '#8fbf3a', { rx: Math.PI, x, y: y - 0.14, z: 0.05 }, 4)])],
+  pimenta: () => [cyl(0.015, 0.02, 0.3, '#5d4434', { y: 0.15 }, 3), ico(0.19, '#2f7f36', { sy: 0.75, y: 0.4 }),
+    ...[0, 1, 2, 3, 4].map(i => { const a = i * 1.26 + 0.6; return cone(0.045, 0.22, i % 2 ? '#e0261f' : '#f2451f', { rx: Math.PI, rz: Math.cos(a) * 0.35, x: Math.cos(a) * 0.18, y: 0.34 + (i % 2) * 0.07, z: Math.sin(a) * 0.18 }, 4); })],
+};
+
+// feixe nas costas / em voo: deitado como o peixe, comprimento em z
+const tie = c => cyl(0.1, 0.1, 0.08, c, { rx: Math.PI / 2, z: -0.06 }, 6);
+const along = (i, n) => [(i % 3 - 1) * 0.075 + (i > 2 ? 0.035 : 0), Math.floor(i / 3) * 0.06 - 0.02 * (n > 3)];
+const BUNDLE_GEOS = {
+  trigo: (stem = '#c9a23a', grain = '#ffcf3d', band = '#c8402c') => [...Array.from({ length: 6 }, (_, i) => { const [x, y] = along(i, 6); return [cyl(0.016, 0.016, 0.5, stem, { rx: Math.PI / 2, x, y, z: -0.1 }, 3), octa(0.055, grain, { sz: 2.6, x: x * 1.6, y, z: 0.27 })]; }).flat(), tie(band)],
+  arroz: () => BUNDLE_GEOS.trigo('#5f9a2e', '#fbf2c4', '#2b3f8c'),
+  cana: () => [...[0, 1, 2, 3, 4].flatMap(i => { const [x, y] = along(i, 5); return [cyl(0.038, 0.038, 0.8, i % 2 ? '#a6cc3c' : '#8fb832', { rx: Math.PI / 2, x, y }, 5), cyl(0.045, 0.045, 0.035, '#5c7a20', { rx: Math.PI / 2, x, y, z: 0.2 }, 5)]; }), tie('#fff6e6')],
+  alga: () => [...[0, 1, 2, 3, 4].map(i => cone(0.085, 0.66, i % 2 ? '#2f9c6a' : '#1f7a55', { sz: 0.3, rx: Math.PI / 2, ry: (i - 2) * 0.16, x: (i - 2) * 0.045, y: i * 0.015, z: 0.05 }, 4)), tie('#ffd4a0')],
+  tomate: () => [box(0.36, 0.08, 0.54, '#b47c44', { y: -0.05 }), ...[[-0.08, -0.15], [0.09, -0.04], [-0.07, 0.11], [0.08, 0.17]].map(([x, z]) => ico(0.11, '#e8341f', { x, y: 0.05, z })), ...[-0.15, 0.07].map(z => octa(0.04, '#3f8f3a', { sy: 0.4, x: z, y: 0.16, z }))],
+  milho: () => [...[[-0.11, 0], [0.11, 0], [0, 0.09]].flatMap(([x, y], i) => [cyl(0.085, 0.06, 0.48, i === 2 ? '#ffdf5a' : '#ffd23a', { rx: Math.PI / 2, x, y, z: 0.05 }, 6), cone(0.09, 0.26, '#6fae36', { rx: -Math.PI / 2, x, y, z: -0.27 }, 4)])],
+  pimenta: () => [...[0, 1, 2, 3, 4, 5].map(i => { const [x, y] = along(i, 6); return cone(0.055, 0.4, i % 2 ? '#e0261f' : '#f2451f', { rx: Math.PI / 2, ry: (i % 3 - 1) * 0.3, x: x * 1.4, y, z: 0.05 + (i % 2) * 0.09 }, 5); }), tie('#2fa39a')],
+};
+const bundleGeos = new Map();
+function getBundleGeo(id) {
+  if (!bundleGeos.has(id)) bundleGeos.set(id, merge(BUNDLE_GEOS[id]()));
+  return bundleGeos.get(id);
+}
+export function makeCropBundle(id) { const m = new THREE.Mesh(getBundleGeo(id), cropMat()); m.userData.kind = id; return m; }
+
+/** Canteiros (1 por matéria-prima): terra ou água, anel da zona, placa com o nome e as plantas.
+ *  5 draw calls para os dois. { group, set(i, k, x, z, grow) } (grow 1 = madura, 0 = toco colhido) */
+export function makeCropPlots(ids, spots, radius, count) {
+  const group = new THREE.Group(), K = config.crops.kinds;
+  const beds = ids.flatMap((id, i) => {
+    const { x, z } = spots[i], water = K[id].water;
+    return [box(3, 0.08, 2.4, water ? '#2f9ab0' : '#80502c', { x, y: 0.04, z }),
+      ...[-1, 1].flatMap(s => [box(3.2, 0.15, 0.14, '#c98a4e', { x, y: 0.075, z: z + s * 1.26 }), box(0.14, 0.15, 2.38, '#c98a4e', { x: x + s * 1.53, y: 0.075, z })]),
+      ...[-0.72, 0.72].map(dx => box(0.08, 1.1, 0.08, '#8a6238', { x: x + dx, y: 0.55, z: z - 1.4 }))];
+  });
+  group.add(mesh(merge(beds), vstd(0.9)));
+  const ring = makeZoneRing(radius, 0xfff0a8);
+  group.add(new THREE.Mesh(merge(spots.slice(0, ids.length).map(s => ring.geometry.clone().translate(s.x, 0.11, s.z))), ring.material));
+  // placas: as duas numa textura só
+  const cv = canvas(256 * ids.length, 128), g = cv.getContext('2d');
+  ids.forEach((id, i) => {
+    g.save(); g.translate(i * 256, 0);
+    g.fillStyle = '#fff6e6'; g.strokeStyle = K[id].color; g.lineWidth = 10; g.beginPath(); g.roundRect(8, 14, 240, 100, 30); g.fill(); g.stroke();
+    cropIcon(g, id, 58, 64, 36);
+    g.fillStyle = OUT; g.font = '900 38px Arial Black, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(K[id].name.toUpperCase(), 168, 66, 138);
+    g.restore();
+  });
+  const signs = ids.map((id, i) => {
+    const geo = new THREE.PlaneGeometry(1.8, 0.9), uv = geo.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setX(k, (i + uv.getX(k)) / ids.length);
+    return geo.rotateX(-0.6).translate(spots[i].x, 1.35, spots[i].z - 1.36);
+  });
+  group.add(new THREE.Mesh(merge(signs), new THREE.MeshBasicMaterial({ map: canvasTex(cv), transparent: true, toneMapped: false })));
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+  const plants = ids.map(id => {
+    const im = new THREE.InstancedMesh(merge(PLANT_GEOS[id]()), cropMat(), count);
+    group.add(im);
+    return im;
+  });
+  return { group, set(i, k, x, z, grow) {
+    const s = grow >= 1 ? 1 : 0.16 + 0.68 * grow * grow;
+    plants[i].setMatrixAt(k, m.compose(p.set(x, 0.08, z), q.setFromAxisAngle(Y, k * 2.1), sc.setScalar(s * (0.92 + (k % 3) * 0.08))));
+    plants[i].instanceMatrix.needsUpdate = true;
+  } };
+}
+
+/** Lontra colhedora (colete verde e chapéu de palha); o feixe vai nas costas. Sem sombra própria (tem a de contato).
+ *  { group, body, setCarry(n, id) } */
+export function makeHarvester(ids) {
+  const group = new THREE.Group(), body = new THREE.Group();
+  group.add(body);
+  const vest = '#5a9e3a';
+  const hat = [cyl(0.27, 0.29, 0.03, '#f2cf63', { y: 1.23, z: -0.03 }, 12), cyl(0.13, 0.18, 0.15, '#f2cf63', { y: 1.31, z: -0.02 }, 10), torus(0.175, 0.026, vest, { rx: Math.PI / 2, y: 1.27, z: -0.02 }, 4, 12)];
+  const piles = Object.fromEntries(ids.map(id => { const im = new THREE.InstancedMesh(getBundleGeo(id), cropMat(), 12); im.count = 0; im.frustumCulled = false; return [id, im]; }));
+  body.add(alive(mesh(rigged(otterParts(vest, hat)), null), 0.75, () => ids.some(id => piles[id].count > 0)), ...Object.values(piles));
+  contact(group, 1.0);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(0.75, 0.75, 0.75), p = new THREE.Vector3();
+  return { group, body, setCarry(n, id) {
+    const pile = piles[id];
+    for (let i = 0; i < n; i++) {
+      e.set(0, Math.PI / 2 + (i % 2 ? 0.2 : -0.14), 0); q.setFromEuler(e);
+      pile.setMatrixAt(i, m.compose(p.set(0, 0.5 + i * 0.12, -0.46), q, s));
+    }
+    pile.count = n; pile.instanceMatrix.needsUpdate = true;
+  } };
+}
+
+// ferramentas na asa do pinguim (frente = +z): a origem é a "mão", para girar no golpe
+const TOOL_GEOS = {
+  vara: () => [cyl(0.018, 0.035, 1.3, '#c98a4e', { rx: 0.87, y: 0.4, z: 0.5 }, 6), cyl(0.006, 0.006, 1.25, '#ffffff', { y: 0.2, z: 1.0 }, 3), ball(0.075, '#ff4a5e', { y: -0.42, z: 1.0 }, 8, 6)],
+  foice: () => [cyl(0.03, 0.035, 0.5, '#a86f3c', { rx: 1.15, y: 0.08, z: 0.2 }, 6), bake(new THREE.TorusGeometry(0.22, 0.032, 4, 12, Math.PI * 1.15), '#dfe8f4', { rx: Math.PI / 2, x: -0.22, y: 0.18, z: 0.43 })],
+  facao: () => [cyl(0.036, 0.036, 0.2, '#5a3a2a', { rx: 1.2, y: 0.02, z: 0.1 }, 6), box(0.035, 0.14, 0.58, '#dfe8f4', { rx: -0.37, y: 0.17, z: 0.47 }), box(0.04, 0.05, 0.14, '#9aa6bc', { rx: -0.37, y: 0.07, z: 0.21 })],
+  gancho: () => [cyl(0.024, 0.024, 1.25, '#a86f3c', { rx: 1.9, y: -0.1, z: 0.5 }, 6), box(0.46, 0.06, 0.07, '#6d7890', { y: -0.3, z: 1.1 }), ...[-0.18, -0.06, 0.06, 0.18].map(x => cone(0.028, 0.18, '#6d7890', { rx: Math.PI, x, y: -0.41, z: 1.1 }, 4))],
+  cesta: () => [bake(new THREE.CylinderGeometry(0.22, 0.16, 0.22, 10, 1, true), (x, y, z, c) => c.set(y > 0 ? '#d9a860' : '#a8743f'), { x: -0.3, y: -0.08, z: 0.34 }),
+    torus(0.22, 0.03, '#a8743f', { rx: Math.PI / 2, x: -0.3, y: 0.03, z: 0.34 }, 4, 12), bake(new THREE.CircleGeometry(0.17, 10), '#8a5a2c', { rx: -Math.PI / 2, x: -0.3, y: -0.16, z: 0.34 }),
+    bake(new THREE.TorusGeometry(0.2, 0.022, 4, 10, Math.PI), '#a8743f', { x: -0.3, y: 0.03, z: 0.34 })],
+};
+export function makeTool(kind) {
+  return mesh(merge(TOOL_GEOS[kind]()), vstd(0.55, { side: THREE.DoubleSide, metalness: 0.2 }), 0.34, 0.52, 0.16);
+}
+
+/** Placa da despensa junto ao ladrilho CRU: ícone e porções de cada matéria-prima; vermelha quando acaba. */
+export function makePantrySign() {
+  const cv = canvas(384, 128), g = cv.getContext('2d'), tex = canvasTex(cv);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, toneMapped: false }));
+  sprite.scale.set(2.4, 0.8, 1); sprite.renderOrder = 9;
+  let last = '';
+  return { sprite, set(list, max) {
+    const key = list.join('|');
+    if (key === last) return; last = key;
+    g.clearRect(0, 0, 384, 128);
+    list.forEach(([id, n], i) => {
+      const x = 8 + i * 188;
+      g.fillStyle = n <= 0 ? '#cf3d63' : n < max * 0.2 ? '#b96a12' : '#14264a';
+      g.strokeStyle = n <= 0 ? '#ffc0ce' : '#6fe0d6'; g.lineWidth = 6; g.beginPath(); g.roundRect(x, 24, 180, 80, 36); g.fill(); g.stroke();
+      disc(g, x + 44, 64, 34, '#fff6e6', null); cropIcon(g, id, x + 44, 64, 27);
+      g.fillStyle = '#fff'; g.font = '900 52px Arial Black, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(String(Math.max(0, n)), x + 126, 67, 90);
+    });
+    tex.needsUpdate = true;
+  } };
 }
 
 // ---------- mundo ----------
@@ -2138,8 +2299,8 @@ export function makeDecor(W, pts) {
   // lampiões: poste + globo quente, um a cada 3 pedras (lv2); a cada 2 no lv3+
   const lan = pts.map((pt, i) => ({ pt, i }));
   const lanterns = new THREE.InstancedMesh(merge([
-    cyl(0.035, 0.045, 0.5, '#24395c', { y: 0.86 }, 6),
-    ball(0.15, '#ffd98a', { y: 1.22 }, 8, 6), cone(0.13, 0.12, '#24395c', { y: 1.41 }, 8),
+    cyl(0.035, 0.045, 0.5, '#24395c', { y: 0.86 }, 4),
+    ball(0.15, '#ffd98a', { y: 1.22 }, 7, 4), cone(0.13, 0.12, '#24395c', { y: 1.41 }, 6),
   ]), new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false }), lan.length);
   lanterns.frustumCulled = false; lanterns.count = 0;
   const lanternIdx = (every) => lan.filter(o => o.i % every === 0);
@@ -2314,7 +2475,7 @@ function localDecorGeo(kind) {
       torus(0.3, 0.012, '#ffd0a0', { rx: Math.PI / 2, x: 0.55, y: 1.08 }, 3, 16));
   } else if (kind === 'piazza') {
     parts.push(cyl(0.06, 0.08, 0.7, '#3a4258', { y: 0.35 }, 7), cyl(0.3, 0.34, 0.05, '#3a4258', { y: 0.03 }, 10));
-    for (let i = 0; i < 16; i++) parts.push(rbox(0.25, 0.05, 0.25, (i + Math.floor(i / 4)) % 2 ? '#d93a2f' : '#fff6e6', { x: -0.375 + (i % 4) * 0.25, y: 0.73, z: -0.375 + Math.floor(i / 4) * 0.25 }, 0.008));
+    for (let i = 0; i < 16; i++) parts.push(bake(new THREE.BoxGeometry(0.25, 0.05, 0.25), (i + Math.floor(i / 4)) % 2 ? '#d93a2f' : '#fff6e6', { x: -0.375 + (i % 4) * 0.25, y: 0.73, z: -0.375 + Math.floor(i / 4) * 0.25 }));
     parts.push(cyl(0.07, 0.09, 0.26, '#2f6b45', { x: 0.14, y: 0.89, z: -0.1 }, 8), cyl(0.03, 0.04, 0.14, '#2f6b45', { x: 0.14, y: 1.08, z: -0.1 }, 6));
     for (const x of [-0.85, 0.85]) parts.push(cyl(0.22, 0.2, 0.08, '#c97c55', { x, y: 0.45 }, 10), cyl(0.05, 0.08, 0.42, '#3a4258', { x, y: 0.21 }, 6));
   } else {

@@ -144,6 +144,8 @@ export function init(ctx) {
   ctx.state.on('moneyCollected', ({ auto }) => { if (!auto) squash.kick(J.coin); });
   ctx.state.on('fishTaken', () => squash.kick(J.fish));
   ctx.state.on('cookedTaken', () => squash.kick(J.fish));
+  ctx.state.on('cropTaken', () => squash.kick(J.fish));
+  ctx.state.on('cropPick', e => burst(e.x, e.z, new THREE.Color(e.color).getHex(), F.splashN, { ring: false, y: 0.5, spd: 0.35, up: 0.7, size: 0.55 }));
   ctx.state.on('padBought', () => squash.kick(J.buy));
   ctx.state.on('sale', e => { squash.kick(J.sale); burst(e.pos.x, e.pos.z, 0xffd85a, F.sparkN, SALE); });
   // VIP pagou: faíscas douradas, estrela subindo e "VIP +moedas" na tela

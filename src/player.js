@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { config } from './config.js';
 import { makePlayer, makeRareCustomer, makeCountBadge, makeZoneRing, makeStackInstances, celebrate } from './models.js';
-import { speedBonus } from './village.js';
+import { speedBonus, look } from './village.js';
 import { album, avatarDef, original } from './album.js';
 
 const { group, body, skin } = makePlayer();
@@ -20,8 +20,10 @@ function dress() {
   body.add(costume);
 }
 
-// Pilhas nas costas: uma independente por tipo ('raw' | 'cooked' | 'money' | 'wood'), em colunas. Itens ficam dentro de `body`.
-const KINDS = Object.keys(config.stackKinds);
+// Pilhas nas costas: uma independente por tipo ('raw' | 'cooked' | 'money' | 'wood' | matérias-primas do país), em colunas. Itens ficam dentro de `body`.
+const crops = look().recipe ?? [];
+const KINDS = [...Object.keys(config.stackKinds), ...crops];
+const tint = k => config.stackKinds[k]?.[1] ?? config.crops.kinds[k].color;
 const items = Object.fromEntries(KINDS.map(k => [k, []]));
 const pend = Object.fromEntries(KINDS.map(k => [k, 0]));   // itens em voo até a pilha
 const carried = () => KINDS.filter(k => items[k].length + pend[k] > 0);
@@ -68,7 +70,7 @@ const badge = makeCountBadge(), ring = makeZoneRing(0.95, 0x6dff6d);
 badge.sprite.position.set(0, 0.12, 0.75); ring.visible = false;
 group.add(badge.sprite, ring);
 /** ring: anel verde sob o jogador (stations liga quando está numa zona ativa) */
-export const player = { group, body, stack, ring, speed: 0, moving: false };
+export const player = { group, body, stack, ring, speed: 0, moving: false, face: a => { heading = body.rotation.y = a; } };
 
 let heading = 0, t = 0, sway = 0;
 
@@ -106,7 +108,7 @@ export function update(dt, ctx) {
   const cols = carried();
   const held = cols.filter(k => items[k].length);
   badge.sprite.visible = held.length > 0;
-  badge.set(held.map(k => [items[k].length, config.stackKinds[k][1]]));
+  badge.set(held.map(k => [items[k].length, tint(k)]));
   // balanço da pilha: aumenta com a altura
   sway += ((input.active ? 1 : 0) - sway) * Math.min(1, dt * 8);
   for (const k of held) {

@@ -42,10 +42,6 @@ export const config = {
     fenceGateXs: [11, -5.5],
     fenceGateEast: { z: -16.5, w: 5 },   // passagem na cerca leste (entrada da multidão vermelha)
     fenceGateWest: { z: -5.4, w: 5 },    // passagem na cerca oeste (entrada da multidão verde-musgo)
-    // muro de gelo que esconde a área da 3ª multidão até o pad de expansão
-    iceWall: { x: 13.25, z: -17.9, w: 9.5, d: 8.2, h: 3.2 },
-    // muro baixo (não esconde o tanque) sobre a área da 4ª multidão, derrete com o pad 'expand2'
-    iceWall2: { x: -11.4, z: -5.2, w: 9.2, d: 3.4, h: 1.5 },
   },
 
   camera: {
@@ -73,6 +69,27 @@ export const config = {
   // stockMax/regen: estoque do tanque (peixes) e recarga base (peixes/s); pads 'pesca' multiplicam, 'pescador' soma
   tank: { x: -12, z: -9.5, w: 5, d: 6, fishCount: 180, stockMax: 24, regen: 0.3,
           zone: { x: -8.3, z: -9.5, radius: 1.9 } },
+
+  // ---- Matérias-primas dos países (crops.js; a receita de cada um está em villages.list[].recipe) ----
+  // cada prato usa 1 peixe + 1 porção de cada matéria-prima; um feixe colhido vale `yield` porções na despensa.
+  // max = o que dá para colher de uma vez; start = despensa ao chegar; regrow = s para uma planta rebrotar.
+  // Ajudantes: pescador e carregador trazem cada um uma lontra colhedora (só um contratado: ela colhe tudo),
+  // com a carga e o passo do carregador no nível de quem a trouxe; refill = só sai quando falta esta fração.
+  crops: {
+    yield: 8, max: 80, start: 48, regrow: 9, cols: 5, rows: 3, takeMul: 0.7,   // takeMul: colher é mais rápido que pescar
+    spots: [{ x: -2.1, z: -16.4 }, { x: 2.3, z: -16.4 }], radius: 1.7,   // canteiros atrás dos fogões
+    helper: { homes: [{ x: -2.6, z: -18.9 }, { x: 2.8, z: -18.9 }], drops: [{ x: -6, z: -10.1 }, { x: -2, z: -9.9 }], loadStep: 0.12, dropStep: 0.1, refill: 0.35 },
+    // tool: ferramenta na mão do pinguim (models.makeTool); water = canteiro alagado
+    kinds: {
+      trigo:   { name: 'trigo',   verb: 'colha', tool: 'foice',  emoji: '🌾', color: '#9a6e08' },
+      cana:    { name: 'cana',    verb: 'corte', tool: 'facao',  emoji: '🎋', color: '#3f8a34' },
+      arroz:   { name: 'arroz',   verb: 'colha', tool: 'foice',  emoji: '🍚', color: '#6f7a2a', water: true },
+      alga:    { name: 'alga',    verb: 'puxe',  tool: 'gancho', emoji: '🌿', color: '#1f6a55', water: true },
+      tomate:  { name: 'tomate',  verb: 'colha', tool: 'cesta',  emoji: '🍅', color: '#b8321f' },
+      milho:   { name: 'milho',   verb: 'colha', tool: 'cesta',  emoji: '🌽', color: '#a86c00' },
+      pimenta: { name: 'pimenta', verb: 'colha', tool: 'cesta',  emoji: '🌶️', color: '#8f1d2c' },
+    },
+  },
 
   // ---- Ajudantes (melhorias 'pescador' e 'carregador'; lógica em helpers.js) ----
   helpers: {
@@ -338,7 +355,7 @@ export const config = {
       { id: 'geleira', name: 'Vila da Geleira', rule: 'Gelo azul e céu claro. Onde tudo começou.' },
       { id: 'brasil', name: 'Brasil', country: true, ticket: 350000,
         souvenir: { icon: '🪢', name: 'Rede de Balanço', text: 'renda com o jogo fechado +50%', away: 1.5 },
-        rule: 'Pastel com caldo: pedido de 2 ou mais leva um copo de caldo de cana e paga +35%.', combo: 0.35,
+        rule: 'Pastel com caldo: pedido de 2 ou mais leva um copo de caldo de cana e paga +35%.', combo: 0.35, recipe: ['trigo', 'cana'],
         food: { one: 'pastel', many: 'pastéis', label: 'PASTEL', verb: 'Frite', take: 'Pegue o pastel!', busy: 'O chef está fritando…', spoiled: 'Pastel pronto murchando!',
           station: 'FOGÃO', stationHint: 'O chef frita mais rápido (usa lenha).', raw: ['#4f7f2a', '#e3c23c', '#fff0b0', '#e8861f'] },
         gust: { name: 'Chuva de Verão', icon: '🌧️', color: 0x4aa8ff }, decor: 'feira', moenda: { x: 4.5, z: -12.2 },
@@ -349,7 +366,7 @@ export const config = {
         scarves: [['#1f9d55', '#188446', '#2bb566'], ['#f2b21f', '#e09e10', '#ffc437'], ['#1f6fd0', '#195cb0', '#2f85ea'], ['#e4555f', '#cc3f4b', '#f26a73']] },
       { id: 'japao', name: 'Japão', country: true, ticket: 900000,
         souvenir: { icon: '🪭', name: 'Leque de Papel', text: 'você anda 10% mais rápido', speed: 1.1 },
-        rule: 'Sushi fresquinho: sem fogo e sem lenha, e pedido servido depressa paga +40%.', fastBonus: 0.4, lenha: 'nunca',
+        rule: 'Sushi fresquinho: sem fogo e sem lenha, e pedido servido depressa paga +40%.', fastBonus: 0.4, lenha: 'nunca', recipe: ['arroz', 'alga'],
         food: { one: 'sushi', many: 'sushis', label: 'SUSHI', verb: 'Corte', take: 'Pegue o sushi!', busy: 'O chef está cortando…', spoiled: 'Sushi passando do ponto!',
           station: 'FACA AFIADA', stationHint: 'O chef corta mais rápido.', raw: ['#a82c3a', '#ff7d63', '#ffd9c8', '#d94f42'] },
         gust: { name: 'Chuva de Pétalas', icon: '🌸', color: 0xff7faf }, decor: 'bonbori',
@@ -360,7 +377,7 @@ export const config = {
         scarves: [['#2b3f8c', '#223478', '#3650a8'], ['#d93a4a', '#c02c3c', '#ea505f'], ['#2f9c8a', '#278676', '#3bb5a1'], ['#e88bb0', '#d6749b', '#f4a3c4']] },
       { id: 'italia', name: 'Itália', country: true, ticket: 1700000,
         souvenir: { icon: '🥖', name: 'Rolo de Massa', text: 'cada venda vale +10%', sale: 1.1 },
-        rule: 'Forno a lenha desde o começo: busque toras, e cada pizza vale +40%.', price: 1.4, lenha: 'sempre',
+        rule: 'Forno a lenha desde o começo: busque toras, e cada pizza vale +40%.', price: 1.4, lenha: 'sempre', recipe: ['trigo', 'tomate'],
         food: { one: 'pizza', many: 'pizzas', label: 'PIZZA', verb: 'Asse', take: 'Pegue a pizza!', busy: 'O chef está assando…', spoiled: 'Pizza pronta esfriando!',
           station: 'FORNO', stationHint: 'O forno assa mais rápido.', raw: ['#2a4f8f', '#9fc2e8', '#f4f8ff', '#3d6fb8'] },
         gust: { name: 'Vento do Mar', icon: '🌬️', color: 0xffffff }, decor: 'piazza',
@@ -371,7 +388,7 @@ export const config = {
         scarves: [['#2f8f4e', '#277a42', '#3aa85e'], ['#d93a2f', '#c02e24', '#ea4f43'], ['#f1ead8', '#e0d8c2', '#fff8e8'], ['#2a5fb0', '#22509a', '#3673cc']] },
       { id: 'mexico', name: 'México', country: true, ticket: 2800000,
         souvenir: { icon: '🧺', name: 'Cesto Trançado', text: 'carga nas costas +3', carry: 3 },
-        rule: 'Fome de taco: quase todo mundo pede 2 ou 3 de uma vez, e pedido grande paga mais.', orders: [[12, 33, 55]],
+        rule: 'Fome de taco: quase todo mundo pede 2 ou 3 de uma vez, e pedido grande paga mais.', orders: [[12, 33, 55]], recipe: ['milho', 'pimenta'],
         food: { one: 'taco', many: 'tacos', label: 'TACO', verb: 'Prepare', take: 'Pegue o taco!', busy: 'O chef está na chapa…', spoiled: 'Taco pronto amolecendo!',
           station: 'CHAPA', stationHint: 'O chef prepara mais rápido (usa lenha).', raw: ['#b8284a', '#ff6f7c', '#ffd6cc', '#e0485a'] },
         gust: { name: 'Vento do Deserto', icon: '🏜️', color: 0xc98a4e }, decor: 'fiesta',

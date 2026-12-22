@@ -5,6 +5,7 @@ import { wood } from './firewood.js';
 import { usesWood } from './village.js';
 import { chests, ready } from './money.js';
 import * as pads from './pads.js';
+import * as crops from './crops.js';
 
 // Indicador discreto do gargalo atual, para o jogador escolher onde investir. Amostra a cadeia (peixe -> preparo ->
 // entrega -> coleta) a cada config.bottleneck.every s e mostra o que mais se repete.
@@ -12,7 +13,10 @@ const B = config.bottleneck;
 export const LABELS = {
   peixe: '🎣 Falta peixe', transporte: '📦 Falta levar peixe', preparo: '🍳 Preparo lento', lenha: '🪵 Falta lenha',
   entrega: '🚚 Entrega lenta', fila: '👥 Fila cheia', coleta: '💰 Moedas paradas', clientes: '📣 Poucos clientes',
+  ...Object.fromEntries(crops.recipe.map(id => [id, `${config.crops.kinds[id].emoji} Falta ${config.crops.kinds[id].name}`])),
 };
+/** matéria-prima que está parando o preparo (há peixe esperando) */
+const lacking = () => (kitchen.rawStock >= 1 ? crops.missing() : null);
 const score = Object.fromEntries(Object.keys(LABELS).map(k => [k, 0]));
 export const bottleneck = { cur: null };
 let chip = null, t = 0;
@@ -20,6 +24,7 @@ let chip = null, t = 0;
 /** o que está segurando a cadeia agora (ou null) */
 export function sample(state) {
   const active = crowds.filter(cr => cr.cfg.active);
+  if (lacking()) return lacking();
   if (active.some(cr => cr.queue.length && kitchen.trays[cr.i].stock < 1)) {   // tem fila sem comida na barraca
     if (kitchen.cooked >= Math.max(8, config.chef.batch * 2)) return 'entrega';   // pilha parada, não o lote que acabou de sair
     if (usesWood(state) && wood.fuel.slice(0, state.chefCount).some(f => f < config.wood.perBatch)) return 'lenha';
@@ -44,7 +49,7 @@ export function init(ctx) {
 export function update(dt, { state, modal }) {
   if (modal || (t += dt) < B.every) return;
   t = 0;
-  const now = state.buys ? sample(state) : null;   // antes da 1ª compra quem guia é o tutorial
+  const now = state.buys ? sample(state) : lacking();   // antes da 1ª compra quem guia é o tutorial
   for (const k in score) score[k] += ((now === k ? 1 : 0) - score[k]) * B.smooth;
   const top = Object.keys(score).reduce((a, k) => (score[k] > score[a] ? k : a));
   if (score[top] >= B.show) bottleneck.cur = top;

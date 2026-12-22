@@ -39,7 +39,7 @@ Ao comprar o último pad (e aos 5 min) cai uma chuva de moedas. Com tudo comprad
 - Ajudantes: pescador (lontra com vara, +regen) e carregador (lontra leva peixes até a bancada CRU, a 2ª no nível 6; `src/helpers.js`).
 - Pedidos de 1–3 peixes (`config.orders`, balão "x2"); o cliente só sai com o pedido completo e paga `salePrice*pedido*bônus`.
 - VIP (~4%, `config.vip`): urso de coroa, pedido 3, paga x5, estrela e "VIP +moedas" ao pagar (evento `sale` ganha `vip:true`).
-- 4ª fila a oeste, aberta pelo NOVA FILA nível 2 (portão e muro de gelo oeste, zoom `camera.expandZoom2`).
+- 4ª fila a oeste, aberta pelo NOVA FILA nível 2 (portão oeste, zoom `camera.expandZoom2`).
 - Nível do restaurante (`src/level.js`, `config.levels`, `levelPriceBonus`): "NV n" + barra no painel, aviso "NÍVEL n!", confete e decoração acumulativa (lampiões, bandeirolas, faixa dourada, passadeira, estrelas).
 
 ## Desafios (números em `config.patience/wood/spoil/missions`)
@@ -51,6 +51,7 @@ Ao comprar o último pad (e aos 5 min) cai uma chuva de moedas. Com tudo comprad
 - Viagens (`src/village.js`, `config.villages/prestige`): o botão de viagem mostra "N/60 níveis" e depois a barra "pago / preço" do próximo país, que abre o passaporte (Geleira → Brasil → Japão → Itália → México → Aurora → Águas Mornas → ciclo mais caro). O destino novo começa do zero, e cada destino guarda o próprio progresso: no passaporte, "Ir" volta de graça a qualquer visitado. Fora dele, quem tem ajudante junta 10% da renda por até 2 h (`config.travel.away`), creditado uma vez na volta. A passagem pode ser paga com o caixa de qualquer destino; o ranking soma todos os caixas + o cofre antigo.
 - Países (`config.villages.list`, mesmo ciclo pegar → preparar → vender): Brasil pastel + caldo (pedido de 2 ou 3 paga +35%); Japão sushi (sem lenha, servir depressa paga +40%, fila a paciência desde o início); Itália pizza de peixe (lenha desde o começo, preço +40%); México taco (grupos pedem mais).
 - Países são comprados com moedas do jogo (`ticket`: Brasil 350k, Japão 900k, Itália 1,7M, México 2,8M), depois do patamar de níveis; paga aos poucos, fica comprado para sempre e não conta para estrelas. Marcos de 25/50/75% (3% de volta, Hora Dourada, +1 estrela) e lembrança permanente por país (renda offline +50%, passo +10%, venda +10%, carga +3). Aurora e Águas Mornas continuam grátis.
+- Matérias-primas (`src/crops.js`, `config.crops` e `villages.list[].recipe`): além do peixe, Brasil colhe trigo e corta cana; Japão colhe arroz e alga; Itália, trigo e tomate (a lenha continua); México, milho e pimenta. Canteiros atrás do fogo (plantas somem e rebrotam), feixe nas costas, entrega no ladrilho CRU; o chef só começa o lote com a receita completa. Placa da despensa, seta vermelha e gargalo mostram o que falta. PESCADOR e CARREGADOR contratados também mandam, cada um, uma lontra aos canteiros (um só cobre os dois). Save de antes entra com a despensa cheia; país novo começa com `start`.
 - Prévia: `?pais=brasil|japao|italia|mexico` abre o país com moedas de teste, sem ler nem gravar o save; botão "Sair da prévia".
 - Estrelas do Norte: ficam para sempre (+8% preço e +1,5% velocidade cada, velocidade até +60%); álbum, metas e sequência diária também ficam.
 - Barracas cheias (`config.full`): com 30 por barraca e o ladrilho COZIDO no limite, os chefs param (balão "CHEIO").

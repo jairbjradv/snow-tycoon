@@ -172,6 +172,8 @@ export function init(ctx) {
   st.on('tankEmpty', () => play('buzz'));
   st.on('woodTaken', e => play('fish', e.count));
   st.on('woodDelivered', () => play('drop'));
+  st.on('cropTaken', e => play('fish', e.count));
+  st.on('cropDelivered', e => play('drop', e.helper));
   st.on('customerLost', () => play('buzz'));
   st.on('missionStart', () => play('ding'));
   st.on('missionEnd', e => play(e.ok ? 'level' : 'buzz'));
