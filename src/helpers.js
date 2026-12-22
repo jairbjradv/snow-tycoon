@@ -3,6 +3,7 @@ import { config } from './config.js';
 import { makeHelper, makeFisher } from './models.js';
 import { kitchen, takeTankFish, deliverRaw } from './stations.js';
 import { helperMul } from './events.js';
+import { speedBonus } from './village.js';
 
 // Ajudantes: pescador (pad 'pescador', só anima; o regen é somado em stations.tankRegen) e
 // carregadores (pads 'carregador' / 'carregador2'): tanque -> pega até `cap` peixes -> mesa/plataforma CRU.
@@ -99,5 +100,5 @@ export function update(dt, ctx) {
   if (fisher) updateFisher(dt);
   const want = state.unlocked.carregador2 ? 2 : state.unlocked.carregador ? 1 : 0;
   while (carriers.length < want) addCarrier(carriers.length);
-  for (const c of carriers) updateCarrier(c, dt * helperMul(), state);
+  for (const c of carriers) updateCarrier(c, dt * helperMul() * speedBonus(), state);
 }

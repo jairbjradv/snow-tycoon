@@ -11,10 +11,10 @@ let cur = 0;       // índice da próxima plataforma (progressão: uma por vez)
 let st = null;     // state (guardado no init)
 let payAcc = 0;    // $ pagos que ainda não completaram a nota do topo da torre
 
-// Aplica o efeito declarado em config.pads (chaves 'state.x' ou 'config.x')
+// Aplica o efeito declarado em config.pads (chaves 'state.x', 'config.x' ou mais fundas, ex. 'config.wood.max')
 function resolve(key) {
-  const [ns, k] = key.split('.');
-  return [ns === 'state' ? st : config, k];
+  const [ns, ...path] = key.split('.'), k = path.pop();
+  return [path.reduce((o, p) => o[p], ns === 'state' ? st : config), k];
 }
 function applyEffect(e) {
   for (const [k, v] of Object.entries(e.add || {})) { const [o, n] = resolve(k); o[n] += v; }

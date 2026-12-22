@@ -6,7 +6,7 @@ import { wood, burn } from './firewood.js';
 
 // Chef: idle -> toRaw -> toFire -> cook -> toCooked -> (deposita) -> idle
 const chefs = [];
-let scene, time = 0, st;
+let scene, time = 0, st, flying = 0;   // flying: assados em voo até a plataforma
 
 function addChef(i) {
   const C = config.chef, f = C.fires[i % C.fires.length];
@@ -58,6 +58,13 @@ function upgradeFire(c) {
   c.isOven = true;
 }
 
+// plataforma e barracas lotadas: ninguém começa outro lote (evita peixe assado sobrando às centenas)
+function stallsFull() {
+  const n = config.chef.batch, cooking = chefs.reduce((a, c) => a + (c.state === 'idle' ? 0 : c.n), 0);
+  return kitchen.cooked + flying + cooking + n > config.spoil.limit
+    && config.crowds.every((cr, i) => !cr.active || kitchen.trays[i].stock >= config.full.tray - n);
+}
+
 function updateChef(c, dt, state) {
   if (state.unlocked.oven && !c.isOven) upgradeFire(c);
   c.checkT = Math.max(0, c.checkT - dt);
@@ -65,7 +72,7 @@ function updateChef(c, dt, state) {
   if (c.check.visible) c.check.position.y = 2.85 +(1 - c.checkT / config.chef.checkTime) * 0.3;
   switch (c.state) {
     case 'idle':
-      if (kitchen.rawStock - kitchen.rawClaimed > 0) {
+      if (kitchen.rawStock - kitchen.rawClaimed > 0 && !stallsFull()) {
         c.n = Math.min(config.chef.batch, kitchen.rawStock - kitchen.rawClaimed);   // cozinha em lote
         kitchen.rawClaimed += c.n; c.state = 'toRaw'; c.checkT = config.chef.checkTime;
       }
@@ -98,7 +105,8 @@ function updateChef(c, dt, state) {
         for (let k = 0; k < c.n; k++) {
           const m = k === 0 ? mesh : makeCookedFish();
           if (k) m.scale.setScalar(0.7);
-          fly(m, from, new THREE.Vector3(P.x + (Math.random() - 0.5) * 0.6, 0.5, P.z + (Math.random() - 0.5) * 0.6), () => { kitchen.cooked++; state.emit('cooked', { stock: kitchen.cooked }); });
+          flying++;
+          fly(m, from, new THREE.Vector3(P.x + (Math.random() - 0.5) * 0.6, 0.5, P.z + (Math.random() - 0.5) * 0.6), () => { flying--; kitchen.cooked++; state.emit('cooked', { stock: kitchen.cooked }); });
         }
         c.state = 'idle';
       }
@@ -110,8 +118,10 @@ function updateChef(c, dt, state) {
   c.model.body.position.y = c.moving ? Math.abs(Math.sin(time * 12 + c.i)) * 0.06 : 0;
   const out = c.isOven && !cooking && wood.fuel[c.i] < config.wood.perBatch;
   c.fire.tick(time + c.i, cooking ? 1 : out ? -1 : 0);
-  c.bubble.material = bubbleMaterial(out ? 'nowood' : 'alert');
-  c.bubble.visible = out || (c.state === 'idle' && kitchen.rawStock - kitchen.rawClaimed <= 0);
+  const full = c.state === 'idle' && stallsFull();
+  if (full) state.tip('full');
+  c.bubble.material = bubbleMaterial(full ? 'full' : out ? 'nowood' : 'alert');
+  c.bubble.visible = full || out || (c.state === 'idle' && kitchen.rawStock - kitchen.rawClaimed <= 0);
   if (c.bubble.visible) c.bubble.position.y = 2.75 +Math.sin(time * 4 + c.i) * 0.06;
 }
 

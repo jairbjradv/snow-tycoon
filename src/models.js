@@ -1190,6 +1190,19 @@ export function makeLumberjack() {
 
 // ---------- balões e emojis (Sprites, materiais em cache) ----------
 const bubbleMats = new Map();
+/** Balão 'full' (chef descansando): peixe assado com a faixa "CHEIO". */
+function fullBubble() {
+  const cv = canvas(192), g = cv.getContext('2d');
+  g.save(); g.shadowColor = 'rgba(10,30,60,.35)'; g.shadowBlur = 8; g.shadowOffsetY = 4;
+  g.fillStyle = '#14264a'; g.beginPath(); g.roundRect(12, 10, 168, 132, 46); g.fill();
+  g.beginPath(); g.moveTo(68, 136); g.lineTo(96, 182); g.lineTo(124, 136); g.fill();
+  g.restore();
+  g.strokeStyle = '#6fe0d6'; g.lineWidth = 7; g.beginPath(); g.roundRect(12, 10, 168, 132, 46); g.stroke();
+  cookedIcon(g, 98, 55, 42);
+  g.fillStyle = '#ffe27a'; g.font = '900 46px Arial Black, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('CHEIO', 96, 110, 150);
+  return new THREE.SpriteMaterial({ map: canvasTex(cv), depthWrite: false, toneMapped: false });
+}
 /** Balão: 'fish' (branco, peixe laranja) | 'alert' (vermelho, "!" + peixe cru). Sprite ~0.9. */
 export function makeBubble(icon = 'fish') {
   const s = new THREE.Sprite(bubbleMaterial(icon));
@@ -1198,6 +1211,7 @@ export function makeBubble(icon = 'fish') {
 }
 /** Material do balão: 'fish' | 'fish2' | 'fish3' (peixe + "xN") | 'vip1'..'vip3' (dourado, estrela + peixe + "xN") | 'alert' | 'nowood' ("!" + tora). */
 export function bubbleMaterial(icon) {
+  if (icon === 'full' && !bubbleMats.has(icon)) bubbleMats.set(icon, fullBubble());
   if (!bubbleMats.has(icon)) {
     const cv = canvas(192), g = cv.getContext('2d'), red = icon === 'alert' || icon === 'nowood', vip = icon.startsWith('vip'), n = +icon.slice(-1) || 1;
     g.save(); g.shadowColor = 'rgba(10,30,60,.35)'; g.shadowBlur = 8; g.shadowOffsetY = 4;
@@ -1302,7 +1316,7 @@ export function makeGround(W) {
       const gr = x.createRadialGradient(px, py, 0, px, py, r); gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(1, `rgba(${rgb},0)`);
       x.fillStyle = gr; x.fillRect(px - r, py - r, r * 2, r * 2);
     };
-    for (let i = 0; i < 90; i++) spot(rnd() * S, rnd() * S, 50 + rnd() * 130, rnd() > 0.5 ? '54,150,165' : '210,245,245', 0.1 + rnd() * 0.18);
+    for (let i = 0; i < 90; i++) spot(rnd() * S, rnd() * S, 50 + rnd() * 130, rnd() > 0.5 ? W.floorSpots[0] : W.floorSpots[1], 0.1 + rnd() * 0.18);
     // rachaduras finas no gelo
     x.lineCap = 'round';
     for (let i = 0; i < 34; i++) {
@@ -1507,11 +1521,74 @@ export function makeScenery(W) {
   return g;
 }
 
+/** Enfeites próprios das vilas novas (2 draw calls, sem sombra). 'lanternas': estrelas-do-norte flutuando com poça
+ *  de luz no chão.'termas': poças mornas com pedras e vapor. spots = [[x, z, escala]]. { group, tick(dt) } ou null. */
+export function makeVillageDecor(kind, spots) {
+  if (!kind) return null;
+  const group = new THREE.Group(), n = spots.length;
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color(), Y = new THREE.Vector3(0, 1, 0);
+  const inst = (geo, mat, count) => { const im = new THREE.InstancedMesh(geo, mat, count); im.frustumCulled = false; group.add(im); return im; };
+  let time = 0, move;
+  if (kind === 'lanternas') {
+    const shape = new THREE.Shape();   // estrela de 4 pontas (a de cima mais comprida)
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4 + Math.PI / 2, r = i % 2 ? 0.17 : i ? 0.56 : 0.8;
+      shape[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
+    }
+    const lamp = inst(merge([
+      bake(new THREE.ExtrudeGeometry(shape, { depth: 0.1, bevelEnabled: false }), '#ffffff', { z: -0.05 }),
+      bake(new THREE.CircleGeometry(0.17, 10), '#fffbe0', { z: 0.06 }),
+    ]), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), n);
+    const e = new THREE.Euler();
+    const soft = cachedTex('softGlow', () => {
+      const cv = canvas(128), g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 2, 64, 64, 62);
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,.4)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+      return canvasTex(cv);
+    });
+    const pool = inst(new THREE.PlaneGeometry(3.6, 3.6).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: soft, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), n);
+    const tones = ['#7dffd0', '#c3a6ff', '#ff9ad6', '#ffd97a'];
+    spots.forEach(([x, z, k], i) => {
+      lamp.setColorAt(i, c.set(tones[i % tones.length]));
+      pool.setColorAt(i, c.set(tones[i % tones.length]));
+      pool.setMatrixAt(i, m.compose(p.set(x, 0.05, z), q.identity(), s.setScalar(k)));
+    });
+    move = () => {
+      // deitada para trás, de frente para a câmera; balança devagar
+      spots.forEach(([x, z, k], i) => lamp.setMatrixAt(i, m.compose(p.set(x, 1.7 + Math.sin(time * 1.3 + i * 1.7) * 0.22, z), q.setFromEuler(e.set(-0.95, 0, Math.sin(time * 0.8 + i * 2) * 0.3)), s.setScalar(k))));
+      lamp.instanceMatrix.needsUpdate = true;
+    };
+  } else {
+    const parts = [bake(new THREE.CircleGeometry(1.05, 20).rotateX(-Math.PI / 2), (x, y, z, col) => col.set('#8ff0e0').lerp(_k.set('#1f8f9c'), clamp01(1 - Math.hypot(x, z) / 1.05)), { y: 0.05 })];
+    for (let i = 0; i < 11; i++) {
+      const a = i / 11 * Math.PI * 2;
+      parts.push(bake(new THREE.IcosahedronGeometry(0.2 + (i * 5 % 3) * 0.05, 0), ['#9c6b62', '#b8857a', '#7f5a5c'][i % 3], { sy: 0.65, ry: i, x: Math.cos(a) * 1.14, y: 0.1, z: Math.sin(a) * 1.14 }));
+    }
+    const bath = inst(merge(parts), vstd(0.5, { emissive: 0x0e3a3c, emissiveIntensity: 0.6 }), n);
+    spots.forEach(([x, z, k], i) => bath.setMatrixAt(i, m.compose(p.set(x, 0, z), q.setFromAxisAngle(Y, i * 1.3), s.setScalar(k))));
+    const PUFFS = 3;
+    const steam = inst(new THREE.IcosahedronGeometry(0.3, 1), new THREE.MeshBasicMaterial({ color: 0xfff6ee, transparent: true, opacity: 0.3, depthWrite: false, toneMapped: false }), n * PUFFS);
+    move = () => {
+      spots.forEach(([x, z, k], i) => {
+        for (let j = 0; j < PUFFS; j++) {
+          const t = (time * 0.28 + j / PUFFS + i * 0.37) % 1;
+          p.set(x + Math.sin(i + j * 2.1 + t * 3) * 0.4 * k, 0.15 + t * 1.9 * k, z + Math.cos(i * 2 + j) * 0.4 * k);
+          steam.setMatrixAt(i * PUFFS + j, m.compose(p, q.identity(), s.setScalar(Math.max(0.01, Math.sin(t * Math.PI)) * (0.6 + t) * k)));
+        }
+      });
+      steam.instanceMatrix.needsUpdate = true;
+    };
+  }
+  move();
+  return { group, tick(dt) { time += dt; move(); } };
+}
+
 /** Hemisfério azulado + sol suave com sombra PCFSoft cobrindo o restaurante. */
 export function makeLights(W) {
-  const g = new THREE.Group(), R = W.restaurant;
-  g.add(new THREE.HemisphereLight(0xd8f0ff, 0x9fa8d0, 1.35));
-  const sun = new THREE.DirectionalLight(0xfff0dc, 2.1);
+  const g = new THREE.Group(), R = W.restaurant, L = W.light;
+  g.add(new THREE.HemisphereLight(L.sky, L.ground, L.hemi));
+  const sun = new THREE.DirectionalLight(L.sun, L.sunPower);
   sun.position.set(R.x + 10, 22, R.z + 8);
   sun.target.position.set(R.x, 0, R.z);
   sun.castShadow = true;

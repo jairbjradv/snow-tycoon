@@ -24,6 +24,12 @@ export const config = {
     skyColor: 0xcfe3f2,
     floorColor: 0x9fd2d6,   // gelo azul-esverdeado do restaurante
     fenceColor: 0x8d97ab,   // pedra da mureta
+    // céu (topo -> horizonte), névoa, força da aurora, manchas do chão e luzes (cada vila pode trocar)
+    sky: ['#0d1638', '#1f2f66', '#4a6aa8', '#b9e6ea', '#d8f0f4'],
+    fogColor: 0xc4e2ee,
+    auroraBoost: 1,
+    floorSpots: ['54,150,165', '210,245,245'],
+    light: { sky: 0xd8f0ff, ground: 0x9fa8d0, hemi: 1.35, sun: 0xfff0dc, sunPower: 2.1 },
     // área do restaurante cercada (centro x,z e tamanho): precisa caber as filas
     restaurant: { x: 0, z: -6, w: 36, d: 32 },
     fenceGate: 5,           // largura das aberturas na cerca frontal (sul)
@@ -147,6 +153,8 @@ export const config = {
     spoil: 'Peixe cozido parado estraga! Leve logo às barracas.',
     mission: 'Missão! Cumpra no tempo e ganhe um prêmio.',
     repeat: 'Melhorias sem limite liberadas: suas moedas sempre têm uso!',
+    vila: 'Restaurante completo! Toque em "Nova vila" quando quiser seguir viagem.',
+    full: 'Barracas cheias! Os chefs descansam até esvaziar.',
   },
   tipTime: 4.5,
   rawPad:    { x: -4,  z: -9, size: 2.4, radius: 1.5, displayMax: 60 },   // estoque cru em torre
@@ -274,6 +282,40 @@ export const config = {
     { id: 'carregador2', icon: 'helper', label: 'CARREGADOR 2', pos: { x: -9, z: -15 }, cost: 11500, effect: {} },
     { id: 'expand2', icon: 'x',      label: 'EXPANDIR 2', pos: { x: 6,  z: -20.2 }, cost: 13000, effect: { crowd: 3 } },   // abre a 4ª multidão (oeste)
   ],
+
+  // ---- Vilas (village.js): com todos os ladrilhos comprados muda-se para a próxima; depois da 3ª repete mais cara ----
+  // world/scarves substituem o visual; price = multiplicador de venda; cook x cookTime; wood x lenha por fornada; spoil = novos limites
+  villages: {
+    list: [
+      { id: 'geleira', name: 'Vila da Geleira', icon: '🏔️', rule: 'Gelo azul e céu claro. Onde tudo começou.' },
+      { id: 'aurora', name: 'Vila da Aurora', icon: '🌌', rule: 'Noite sem fim: o peixe vale +50%, mas o forno gasta o dobro de lenha.',
+        price: 1.5, wood: 2, decor: 'lanternas',
+        world: { snowColor: 0x8d9ad6, floorColor: 0x55639f, fenceColor: 0x6a5f94, fogColor: 0x263066, auroraBoost: 1.7,
+          sky: ['#04071c', '#0a1238', '#152459', '#1d6a72', '#33407e'], floorSpots: ['40,40,110', '140,235,215'],
+          light: { sky: 0xaebeff, ground: 0x4a3f7c, hemi: 1.15, sun: 0xbccdff, sunPower: 1.5 } },
+        scarves: [['#2fe0a8', '#27cd99', '#4aeeba'], ['#8f7bff', '#7f6af0', '#a291ff'], ['#ff6fc0', '#ee5cb0', '#ff86cc'], ['#ffd24a', '#f0c136', '#ffde70']] },
+      { id: 'termas', name: 'Vila das Águas Mornas', icon: '♨️', rule: 'Fontes quentes: o peixe assa bem mais rápido, mas estraga depressa se ficar parado.',
+        cook: 0.6, spoil: { limit: 18, delay: 7, interval: 0.7 }, decor: 'termas',
+        world: { snowColor: 0xffeee0, floorColor: 0xd9a98a, fenceColor: 0xb07660, fogColor: 0xf2d3c4, auroraBoost: 0.25,
+          sky: ['#2b2152', '#6b3f7a', '#c96a72', '#ffc59a', '#ffe7cf'], floorSpots: ['150,80,60', '255,226,200'],
+          light: { sky: 0xfff0e2, ground: 0xb58f88, hemi: 1.3, sun: 0xffd2a0, sunPower: 2 } },
+        scarves: [['#2f9c6b', '#288a5e', '#3fb07d'], ['#d9542f', '#c44726', '#ea6a44'], ['#2f7fb8', '#2870a4', '#4393cb'], ['#b8456f', '#a43a61', '#cc5a84']] },
+    ],
+    // enfeites das vilas novas: [x, z, escala], em cantos livres (não atrapalham filas nem ladrilhos)
+    spots: [[2.6, 2.4, 1], [5.6, 6.2, 1.2], [-1, 7.6, 0.8], [-12, 3.4, 1.1], [-15.4, 7.2, 0.9], [-9.4, 8.2, 0.7], [14.6, 1.6, 1], [15, -6.4, 0.8],
+      [-20.6, -10, 1.3], [20.6, -4, 1.2], [-9, -24.6, 1.1], [7, -24.8, 1.3], [-10, 12.6, 1], [3, 12.8, 1.2]],
+  },
+  // ---- Prestígio ("Estrelas do Norte"): bônus permanente; custos da vila nova sobem pouco no começo e muito no fim ----
+  prestige: {
+    costStart: 1.3, costEnd: 4.5,   // 2ª vila: custo do 1º ladrilho x1,3 até o último x4,5
+    costGrow: 1.5,                  // cada vila seguinte multiplica os dois
+    starEvery: 8500,                // estrelas = renda da vila / (starEvery x custo médio da vila)
+    priceStar: 0.08,                // +8% de preço por estrela
+    speedStar: 0.015, speedMax: 0.6,   // +1,5% de velocidade (você e ajudantes), até +60%
+  },
+
+  // chefs descansam quando a plataforma COZIDO chega a spoil.limit e todas as barracas abertas estão em `tray`
+  full: { tray: 30 },
 
   // payoff final: chuva de notas ao comprar o último pad (e aos 5 min de jogo)
   rain: { count: 300, time: 3, fall: 1.3, height: 9, spreadX: 20, spreadZ: 14, atSeconds: 300 },

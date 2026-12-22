@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { config } from './config.js';
 import { makePlayer, makeCountBadge, makeZoneRing } from './models.js';
+import { speedBonus } from './village.js';
 
 const { group, body } = makePlayer();
 
@@ -55,7 +56,7 @@ export function init(ctx) {
 
 export function update(dt, ctx) {
   const { input } = ctx;
-  const spd = config.playerSpeed * ctx.state.speedMul;
+  const spd = config.playerSpeed * ctx.state.speedMul * speedBonus();
   group.position.x += input.x * spd * dt;
   group.position.z += input.z * spd * dt;
   const W = config.world;

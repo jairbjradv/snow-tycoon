@@ -4,7 +4,8 @@ import { coinIcon, rarePortrait } from './models.js';
 import { album, has, albumReward } from './album.js';
 import { setBlocked } from './input.js';
 import { tut } from './tutorial.js';
-import { save } from './save.js';
+import { save, moveVillage } from './save.js';
+import { village, look, villageName, starsFor, priceBonus, speedBonus, canMove } from './village.js';
 import { volta, goalText, goalReady, claimGoal, claimAway, daily, dailyReward, claimDaily } from './retention.js';
 
 // Painéis em DOM (metas, volta, prêmio diário e álbum) e os botões de troféu e álbum no canto inferior esquerdo.
@@ -39,12 +40,24 @@ const CSS = `
 #painel .dias .ok { background:#bfe8e0; color:#14625c; }
 #painel .dias .hoje { background:#ffe27a; outline:3px solid #ff8a5b; }
 #painel .grande { font-size:34px; font-weight:900; color:#8a5a00; margin:8px 0; }
+#painel .nota { margin:6px 0; padding:8px; border-radius:14px; background:#e2f1f8; font-size:14px; text-align:left; }
+#vila-btn { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom) + 13px); min-height:46px; padding:0 16px; border-radius:23px; border:2px solid #fff3b0; background:linear-gradient(#ffe27a,#ff9a4a); color:#4a1f00; font:900 16px system-ui,sans-serif; white-space:nowrap; pointer-events:auto; cursor:pointer; box-shadow:0 3px 0 #14264a; }
 `;
 
-let ctx = null, btn, albumBtn, box = null, kind = '', key = '', wait = 0, checkDaily = true, tick = 0;
+let ctx = null, btn, albumBtn, vilaBtn, box = null, kind = '', key = '', wait = 0, checkDaily = true, tick = 0;
 const coin = v => `<img alt="moedas" src="${coinIcon()}" style="width:1em;height:1em;vertical-align:-0.15em;margin-right:3px">${fmt(v)}`;
 
+const pct = v => Math.round((v - 1) * 100);
 const VIEWS = {
+  // confirmação da mudança: o que zera, o que fica e o bônus que se ganha
+  vila: () => {
+    const n = village.n + 1, gain = starsFor(ctx.state.totalEarned), total = village.stars + gain;
+    return `<h3>${look(n).icon} ${villageName(n)}</h3><p>${look(n).rule}</p>
+<div class="nota">❌ <b>Recomeça:</b> moedas, melhorias, nível e estoques. Os preços da nova vila são maiores.</div>
+<div class="nota">✔ <b>Fica:</b> álbum, metas e sequência diária.</div>
+<div class="grande">+${gain} ⭐</div><p>Estrelas do Norte (total ${total}): preço +${pct(priceBonus(total))}% e velocidade +${pct(speedBonus(total))}%, para sempre.</p>
+<button class="larga" data-mudar>Mudar de vila</button><button class="larga" data-fechar style="background:#cfe0ea">Agora não</button>`;
+  },
   album: () => {
     const list = config.rares.list, n = list.filter(d => has(d.id)).length, pct = Math.round(config.rares.completeBonus * 100);
     return `<h3>Álbum ${n}/${list.length}</h3><p>Clientes raros aparecem de vez em quando na fila. Cada novidade atendida vale ${coin(albumReward(ctx.state))}.</p><div class="album">${list.map(d => `<div class="${has(d.id) ? 'ok' : ''}"><img alt="" src="${rarePortrait(d, has(d.id))}">${has(d.id) ? d.name : '???'}</div>`).join('')}</div><p>${n === list.length ? `✔ Completo: preço +${pct}% para sempre` : `Complete e ganhe preço +${pct}% para sempre`}</p><button class="larga" data-fechar>Fechar</button>`;
@@ -85,6 +98,7 @@ function onClick(e) {
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
   if (b.dataset.meta != null) { claimGoal(+b.dataset.meta); save(); render(); return; }
+  if (b.dataset.mudar != null && moveVillage()) return;   // a página recarrega já na vila nova
   if (b.dataset.volta != null) claimAway();
   if (b.dataset.diario != null) claimDaily();
   save(); close();
@@ -112,6 +126,13 @@ export function init(c) {
   albumBtn.addEventListener('pointerdown', e => e.stopPropagation());
   albumBtn.addEventListener('click', () => { album.news = false; open('album'); });
   root.appendChild(albumBtn);
+  vilaBtn = document.createElement('button');
+  vilaBtn.id = 'vila-btn';
+  vilaBtn.textContent = '🗺️ Nova vila';
+  vilaBtn.style.display = 'none';
+  vilaBtn.addEventListener('pointerdown', e => e.stopPropagation());
+  vilaBtn.addEventListener('click', () => open('vila'));
+  root.appendChild(vilaBtn);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDaily = true; });
 }
 
@@ -120,6 +141,7 @@ export function update(dt) {
   btn.style.display = albumBtn.style.display = '';
   albumBtn.classList.toggle('aviso', album.news);
   btn.classList.toggle('aviso', volta.goals.some(goalReady));
+  if (vilaBtn.style.display && canMove(ctx.state)) { vilaBtn.style.display = ''; ctx.state.tip('vila'); }
   if (box) { tick += dt; if (tick >= 0.3) { tick = 0; render(); } return; }
   const due = checkDaily && daily().due;
   if (!volta.pending && !due) { wait = 0; return; }

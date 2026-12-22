@@ -6,7 +6,8 @@ const listeners = {};
 export function fmt(n, round = Math.floor) {
   n = round(n);
   if (n < 1000) return String(n);
-  return `${String(round(n / 100) / 10).replace('.', ',')}k`;
+  const [div, unit] = n < 1e6 ? [1e3, 'k'] : [1e6, 'M'];
+  return `${String(round(n / (div / 10)) / 10).replace('.', ',')}${unit}`;
 }
 
 export const state = {

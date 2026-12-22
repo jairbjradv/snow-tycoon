@@ -7,6 +7,7 @@ import { wood } from './firewood.js';
 import * as retention from './retention.js';
 import { ev } from './events.js';
 import * as albumMod from './album.js';
+import { village, starsFor, canMove } from './village.js';
 
 // Progresso em localStorage (chave versionada). Salva a cada config.save.interval s e em visibilitychange/pagehide.
 // Restaura: dinheiro, renda total, pads (via pads.restore, silencioso), nível, estoques da cozinha, posição e som.
@@ -27,7 +28,23 @@ export function snapshot() {
     reputation: state.reputation, wood: wood.fuel, repeat: pads.repeatState(), tips: Object.keys(state.tips),
     volta: retention.snapshot(),
     album: albumMod.album.found, eventWait: ev.wait,
+    village: village.n, stars: village.stars,   // saves antigos não têm: vila 0, sem estrelas
   };
+}
+
+/** Prestígio: grava um save zerado na próxima vila (ficam álbum, metas, sequência diária, dicas e som) e recarrega. */
+export function moveVillage() {
+  if (resetting || !ctx || !canMove(ctx.state)) return false;
+  const d = snapshot();
+  const next = {
+    v: S.version, t: Date.now(), village: village.n + 1, stars: village.stars + starsFor(ctx.state.totalEarned),
+    muted: d.muted, tutorialDone: true, tips: d.tips, album: d.album,
+    volta: { goals: d.volta.goals, day: d.volta.day, streak: d.volta.streak, rate: 0, pending: 0 },
+  };
+  try { localStorage.setItem(S.key, JSON.stringify(next)); } catch (e) { return false; }
+  resetting = true;   // o autosave e o pagehide não podem sobrescrever
+  location.reload();
+  return true;
 }
 
 export function save() {

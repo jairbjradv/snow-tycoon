@@ -4,6 +4,7 @@ import { mission, missionText } from './missions.js';
 import { spoil } from './spoil.js';
 import { coinIcon } from './models.js';
 import { fmt } from './state.js';
+import { village, villageName } from './village.js';
 
 // Painel: barra superior em 2 linhas (som/dinheiro/nível e estrelas/missão/pilha), pilha de avisos embaixo,
 // toasts no centro e tela de título. No retrato a barra fica acima do canvas (world.js), sem cobrir o cenário.
@@ -77,7 +78,8 @@ function initTitle(ctx, root) {
   if (!ctx.paused) return;
   const t = el('', root);
   t.id = 'titulo';
-  t.innerHTML = '<h1>Snow<br>Tycoon</h1><h2>BICHOS DO GELO</h2><p>Toque para começar</p>';
+  const sub = village.n ? `${villageName().toUpperCase()} · ⭐ ${village.stars}` : 'BICHOS DO GELO';
+  t.innerHTML = `<h1>Snow<br>Tycoon</h1><h2 style="${village.n ? 'letter-spacing:.02em;font-size:min(4.1vw,20px);padding:6px 12px;white-space:nowrap' : ''}">${sub}</h2><p>Toque para começar</p>`;
   root.classList.add('titulo');
   const start = () => {
     if (!ctx.paused) return;
@@ -107,6 +109,7 @@ export function init(ctx) {
   lvTxt = el('white-space:nowrap;', lvEl); lvTxt.textContent = 'NV 1';
   const track = el('height:5px;margin-top:3px;border-radius:3px;background:rgba(255,255,255,.2);overflow:hidden;', lvEl);
   lvBar = el('height:100%;width:0;background:linear-gradient(90deg,#6fe0d6,#b9a6ee);', track);
+  if (village.stars) el('margin-top:1px;font-size:11px;line-height:12px;color:#ffe27a;white-space:nowrap;', lvEl).textContent = `⭐ ${village.stars}`;
 
   // 2ª linha: estrelas | missão | pilha nas costas
   const row = el('position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 62px);display:flex;gap:6px;align-items:flex-start;', bar);

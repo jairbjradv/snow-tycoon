@@ -4,6 +4,7 @@ import { kitchen } from './stations.js';
 import { makeCustomerInstanced, makeBubble, bubbleMaterial, makeEmoji, makeFishInstances, makePatienceBar, makeRareCustomer } from './models.js';
 import { saleMul } from './events.js';
 import { album, albumMul, nextRare, collect } from './album.js';
+import { saleBonus } from './village.js';
 
 // ---- paciência e reputação ----
 const PT = config.patience;
@@ -159,7 +160,7 @@ function updateCrowd(cr, dt, state) {
         q.shift();
         head.state = 'leaving';
         // pedido de N peixes paga preço*N*bônus; VIP (pede 3) paga preço*mult (x5) no lugar
-        const amount = Math.round(config.salePrice * state.levelMul * priceMul(state) * albumMul() * saleMul() * (head.vip ? config.vip.mult : head.order * config.orders.bonus[head.order - 1]));
+        const amount = Math.round(config.salePrice * state.levelMul * priceMul(state) * albumMul() * saleMul() * saleBonus() * (head.vip ? config.vip.mult : head.order * config.orders.bonus[head.order - 1]));
         if (head.pmax !== undefined) addRep(state, head.pt <= head.pmax * PT.fastFrac ? PT.gainFast : PT.gainOk);
         state.emit('sale', { amount, crowd: cr.i, pos: { x: head.x, y: 1.2, z: head.z }, vip: head.vip });
         if (head.rare) collect(state, head.rare);

@@ -201,7 +201,7 @@ export function update(dt, ctx) {
     crates[i].setAlert(tray.alert * (0.5 + 0.5 * Math.sin(time * 12)));
     if (inRange(p, Y.x, Y.z, Y.radius)) {
       inZone = true;
-      if (stack.count('cooked') > 0 && tTray >= D) {
+      if (stack.count('cooked') > 0 && tTray >= D && tray.stock < config.full.tray) {
         tTray = 0;
         dropTop(player, 'cooked', new THREE.Vector3(Y.x, 0.6, Y.z), () => { tray.stock++; state.emit('trayDelivered', { crowd: i, stock: tray.stock }); });
       }

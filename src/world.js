@@ -1,21 +1,22 @@
 import * as THREE from 'three';
 import { config } from './config.js';
-import { makeGround, makeFence, makeScenery, makeLights, makeIceWall, makeDecor } from './models.js';
+import { makeGround, makeFence, makeScenery, makeLights, makeIceWall, makeDecor, makeVillageDecor } from './models.js';
+import { look } from './village.js';
 
 const W = config.world, C = config.camera;
 
 export const scene = new THREE.Scene();
-// céu: noite clara com cortinas de aurora (textura em tela cheia; aparece na tela de título)
+// céu: noite clara com cortinas de aurora (textura em tela cheia; aparece na tela de título). Cores da vila.
 const skyCv = document.createElement('canvas'); skyCv.width = 256; skyCv.height = 512;
-{
+function paintSky() {
   const g = skyCv.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 512);
-  gr.addColorStop(0, '#0d1638'); gr.addColorStop(0.16, '#1f2f66'); gr.addColorStop(0.3, '#4a6aa8'); gr.addColorStop(0.42, '#b9e6ea'); gr.addColorStop(1, '#d8f0f4');
+  [0, 0.16, 0.3, 0.42, 1].forEach((at, i) => gr.addColorStop(at, W.sky[i]));
   g.fillStyle = gr; g.fillRect(0, 0, 256, 512);
   g.globalCompositeOperation = 'lighter';
   for (const [y, amp, freq, ph, hgt, rgb] of [[120, 22, 0.031, 0.4, 85, '40,210,160'], [95, 16, 0.047, 2.1, 60, '110,90,220'], [150, 12, 0.06, 4, 45, '50,170,210']]) {
     for (let x = 0; x < 256; x += 2) {
       const yy = y + Math.sin(x * freq + ph) * amp + Math.sin(x * freq * 2.7) * amp * 0.35;
-      const a = 0.2 + 0.18 * Math.abs(Math.sin(x * 0.11 + ph * 3));
+      const a = Math.min(1, (0.2 + 0.18 * Math.abs(Math.sin(x * 0.11 + ph * 3))) * W.auroraBoost);
       const c = g.createLinearGradient(0, yy - hgt, 0, yy + 8);
       c.addColorStop(0, `rgba(${rgb},0)`); c.addColorStop(0.82, `rgba(${rgb},${a})`); c.addColorStop(1, `rgba(${rgb},0)`);
       g.fillStyle = c; g.fillRect(x, yy - hgt, 2, hgt + 8);
@@ -38,6 +39,7 @@ const camTarget = new THREE.Vector3();
 const camBase = new THREE.Vector3();
 let shakeT = 0, wall = null, meltT = -1, zoom = 1, zoomTarget = 1;
 let wall2 = null, melt2T = -1, decor = null;   // muro oeste (pad 'expand2') e decoração por nível
+let extra = null;   // enfeites próprios da vila
 let intro = 0;   // 0 = câmera do título, 1 = câmera do jogo
 const titlePos = new THREE.Vector3(), titleLook = new THREE.Vector3(), lookAt = new THREE.Vector3();
 
@@ -67,6 +69,10 @@ export function init(ctx) {
   renderer.shadowMap.type = THREE.PCFShadowMap;
   window.addEventListener('resize', resize);
   resize();
+  paintSky(); skyTex.needsUpdate = true;
+  scene.fog.color.setHex(W.fogColor);
+  extra = makeVillageDecor(look().decor, config.villages.spots);
+  if (extra) scene.add(extra.group);
   const fence = makeFence(W);
   scene.add(makeGround(W), makeLights(W), fence, makeScenery(W));
   wall = makeIceWall(W.iceWall);
@@ -100,6 +106,7 @@ export function update(dt, ctx) {
     if (melt2T >= 1) { scene.remove(wall2.group); melt2T = -1; }
   }
   decor.tick(dt);
+  extra?.tick(dt);
   zoom += (zoomTarget - zoom) * (1 - Math.exp(-2 * dt));
   const p = ctx.player.group.position, fit = (camera.userData.fitMul || 1) * zoom;
   camTarget.set(p.x, 0, p.z).add(camOffset.clone().multiplyScalar(fit));

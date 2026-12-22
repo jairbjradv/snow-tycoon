@@ -35,14 +35,16 @@ export function update(dt, ctx) {
   }
   hazardOn = hazard;
 
-  // distribuição: entre as esteiras prontas cuja fila espera, a bandeja com menos peixes (empate: rodízio)
+  // distribuição: entre as esteiras prontas e não lotadas, primeiro as com fila esperando, depois a bandeja com menos peixes
+  // (empate: rodízio). Bandeja sem fila também é abastecida, até config.full.tray.
   const load = b => kitchen.trays[b.i].stock + b.items.length + b.pending;
+  const rank = b => (crowds[b.i]?.queue.length ? 0 : 1e6) + load(b);
   while (kitchen.cooked > 0) {
     let best = null;
     for (let k = 0; k < belts.length; k++) {
       const b = belts[(k + rr) % belts.length];
-      if (!b || b.t < itv || !crowds[b.i]?.queue.length) continue;
-      if (!best || load(b) < load(best)) best = b;
+      if (!b || b.t < itv || load(b) >= config.full.tray) continue;
+      if (!best || rank(b) < rank(best)) best = b;
     }
     if (!best) break;
     rr = (best.i + 1) % belts.length;
