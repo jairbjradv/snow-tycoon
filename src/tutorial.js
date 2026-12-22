@@ -26,7 +26,7 @@ const STEPS = [
   { tip: () => (kitchen.cooked > 0 ? config.food.take : config.food.busy), at: () => cookedP, ok: () => seen.cooked > 0 },
   { tip: 'Leve até a barraca!', at: () => config.crowds[0].tray, ok: () => seen.tray > 0 },
   { tip: 'Encoste no baú para pegar as moedas!', at: () => chests.find(c => ready(c) > 0) || chests[0], ok: () => seen.bill > 0 },
-  { tip: () => { const c = pads.current(); return c ? `Melhorias no canto de cima: pare em ${c.label}!` : 'Junte moedas!'; }, at: () => pads.current()?.pos ?? config.crowds[0].cash, ok: () => seen.pad > 0 },
+  { tip: () => { const c = pads.current(); return c ? `Melhorias na cerca de cima: pare em ${c.label}!` : 'Junte moedas!'; }, at: () => pads.current()?.pos ?? config.crowds[0].cash, ok: () => seen.pad > 0 },
 ];
 
 function finish(ctx) {

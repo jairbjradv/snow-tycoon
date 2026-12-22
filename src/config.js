@@ -268,15 +268,14 @@ export const config = {
   payFlyTime: 0.35,         // nota voando da torre até o pad
   floatText: { delay: 0.25 },       // s sem coletar até mostrar o "+$"
 
-  // ---- Melhorias: TODAS ficam à vista no campo ao norte do buraco de pesca (pads.js; efeitos em upgrades.js) ----
-  padSize: 1.9,
-  padRadius: 1.15,          // distância do centro para estar "em cima" do ladrilho
+  // ---- Melhorias: os mestres ficam em fila junto à cerca de cima (pads.js; efeitos em upgrades.js) ----
+  padRadius: 1.15,          // distância do ponto de pagar para começar
   padDwell: 0.45,           // s parado em cima antes de começar a pagar (atravessar o campo não gasta nada)
   padInfoRadius: 1.7,       // a partir daqui aparece o cartão com a frase do efeito
   padPayRate: 40,           // $ debitados por segundo (mínimo)
-  padPayTime: 3,            // s no máximo para quitar um ladrilho caro (nunca abaixo de padPayRate)
-  // grade 4 x 4 (slot = linha * 4 + coluna); linha 0 é a mais perto da cozinha
-  padSlots: [-15.4, -18.4, -21.4, -24.4].flatMap(z => [-12.85, -10.35, -7.85, -5.35].map(x => ({ x, z }))),
+  padPayTime: 3,            // s no máximo para quitar um nível caro (nunca abaixo de padPayRate)
+  // onde parar para pagar, de oeste para leste (slot = posição na fila: as primeiras compras ficam no meio, mais perto da cozinha); o bicho e o totem ficam atrás, na cerca
+  padSlots: Array.from({ length: 14 }, (_, i) => ({ x: -16.5 + i * 33 / 13, z: -24.15 })),
 
   // Preço do nível L -> L+1 = base * upgradeGrowth^L (ou costs[L]). As tabelas têm o valor do nível 0 até o máximo.
   // need[n] = o que falta para poder comprar o nível n: ['buys', total de níveis] ou [id, nível de outra melhoria]
@@ -284,47 +283,47 @@ export const config = {
   // ritmo: multiplicador de TODOS os preços pelo total de níveis comprados [níveis, x] (interpolado; além do último, segue a curva)
   pace: [[0, 1.6], [2, 3], [6, 4.2], [12, 4.9], [24, 6.2], [36, 7.2], [48, 9], [60, 13], [72, 21], [90, 32]],
   upgrades: [
-    { id: 'carga', slot: 0, icon: 'stack', label: 'CARGA', base: 140,
+    { id: 'carga', slot: 5, icon: 'stack', label: 'CARGA', base: 140,
       carry: [10, 13, 16, 18, 20, 22, 24, 26, 28, 30, 33], interval: [0.15, 0.138, 0.127, 0.117, 0.108, 0.1, 0.092, 0.085, 0.078, 0.072, 0.066],
       text: (u, n) => `Leva ${u.carry[n]} nas costas e pega mais depressa.` },
-    { id: 'velocidade', slot: 1, icon: 'chevron', label: 'VELOCIDADE', base: 190,
+    { id: 'velocidade', slot: 6, icon: 'chevron', label: 'VELOCIDADE', base: 190,
       speed: [1, 1.08, 1.15, 1.21, 1.27, 1.33, 1.39, 1.45, 1.5, 1.55, 1.62],
       text: (u, n) => `Você anda ${Math.round((u.speed[n] - 1) * 100)}% mais rápido.` },
-    { id: 'pesca', slot: 2, icon: 'rod', label: 'PESCA', base: 160,
+    { id: 'pesca', slot: 4, icon: 'rod', label: 'PESCA', base: 160,
       regen: [1, 1.4, 1.85, 2.35, 2.9, 3.5, 4.2, 5, 5.9, 6.9, 8], stock: [24, 30, 36, 42, 48, 54, 60, 66, 72, 76, 80],
       text: (u, n, c) => `O buraco ganha ${dec(c.tank.regen * u.regen[n])} peixes por segundo e guarda ${u.stock[n]}.` },
-    { id: 'forno', slot: 3, icon: 'oven', label: 'FORNO', base: 300,
+    { id: 'forno', slot: 7, icon: 'oven', label: 'FORNO', base: 300,
       cook: [1.4, 0.9, 0.76, 0.66, 0.58, 0.52, 0.46, 0.41, 0.37, 0.33, 0.29], batch: [3, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7], wood: [14, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32],
       text: (u, n) => (n === 1 ? 'Vira forno: assa mais rápido, mas queima lenha.' : `Lotes de ${u.batch[n]}, prontos em ${dec(u.cook[n])} s.`) },
 
-    { id: 'clientes', slot: 4, icon: 'crowd', label: 'CLIENTES', base: 220,
+    { id: 'clientes', slot: 8, icon: 'crowd', label: 'CLIENTES', base: 220,
       rate: [1, 1.08, 1.16, 1.24, 1.32, 1.4, 1.48, 1.56, 1.64, 1.72, 1.8], queue: [6, 6, 7, 7, 8, 8, 9, 9, 9, 10, 10],
       text: (u, n) => `Chegam ${Math.round((u.rate[n] - 1) * 100)}% mais clientes; fila de até ${u.queue[n]}.` },
-    { id: 'preco', slot: 5, icon: 'money', label: 'PREÇO', base: 240,
+    { id: 'preco', slot: 3, icon: 'money', label: 'PREÇO', base: 240,
       mul: [1, 1.11, 1.22, 1.34, 1.47, 1.61, 1.76, 1.92, 2.1, 2.3, 2.5],
       text: (u, n) => `Cada venda vale ${Math.round((u.mul[n] - 1) * 100)}% a mais.` },
     // intervals: s entre coletas em cada nível (índice 0 = nível 1)
-    { id: 'caixa', slot: 6, icon: 'register', label: 'CAIXA', base: 450,
+    { id: 'caixa', slot: 9, icon: 'register', label: 'CAIXA', base: 450,
       intervals: [10, 8.5, 7, 5.8, 5, 4.2, 3.5, 2.9, 2.4, 2], need: { 1: [['buys', 6]] },
       text: (u, n) => `Recolhe os baús sozinha a cada ${dec(u.intervals[n - 1])} s.` },
-    { id: 'chef2', slot: 7, icon: 'chef', label: '2º CHEF', costs: [700], need: { 1: [['forno', 3]] },
+    { id: 'chef2', slot: 11, icon: 'chef', label: '2º CHEF', costs: [700], need: { 1: [['forno', 3]] },
       text: () => 'Mais um cozinheiro: dobra o preparo.' },
 
-    { id: 'pescador', slot: 8, icon: 'rod', label: 'PESCADOR', base: 500, need: { 1: [['pesca', 2]] },
+    { id: 'pescador', slot: 2, icon: 'rod', label: 'PESCADOR', base: 500, need: { 1: [['pesca', 2]] },
       add: [0, 0.4, 0.6, 0.8, 1.05, 1.3, 1.6, 1.9, 2.25, 2.6, 3],
       text: (u, n) => `${n === 1 ? 'Contrata uma lontra: ' : ''}+${dec(u.add[n])} peixes por segundo no buraco.` },
-    { id: 'carregador', slot: 9, icon: 'helper', label: 'CARREGADOR', base: 700, need: { 1: [['buys', 10]] },
+    { id: 'carregador', slot: 1, icon: 'helper', label: 'CARREGADOR', base: 700, need: { 1: [['buys', 10]] },
       count: [0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2], cap: [0, 4, 5, 6, 7, 8, 8, 9, 10, 11, 12], speed: [0, 3.4, 3.6, 3.9, 4.2, 4.6, 5.1, 5.4, 5.7, 6, 6.4],
       text: (u, n) => (n === 1 ? `Contrata: leva o peixe cru, ${u.cap[1]} por viagem.` : n === 6 ? 'Entra o 2º carregador!' : `${u.cap[n]} peixes por viagem e passo mais rápido.`) },
     { id: 'lenhador', slot: 10, icon: 'helper', label: 'LENHADOR', base: 400, need: { 1: [['forno', 1]] },
       cap: [0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14], speed: [0, 3.2, 3.5, 3.8, 4.1, 4.4, 4.7, 5, 5.3, 5.6, 6],
       text: (u, n) => `${n === 1 ? 'Contrata: ' : ''}leva ${u.cap[n]} toras por viagem ao forno.` },
-    { id: 'esteira', slot: 11, icon: 'belt', label: 'ESTEIRA', costs: [350, 900], need: { 1: [['buys', 4]], 2: [['buys', 22]] },
+    { id: 'esteira', slot: 12, icon: 'belt', label: 'ESTEIRA', costs: [350, 900], need: { 1: [['buys', 4]], 2: [['buys', 22]] },
       text: (u, n) => (n === 1 ? 'O peixe cru vai sozinho ao chef.' : 'Esteira de peixe cru mais de 2x mais rápida.') },
 
     { id: 'servir', slot: 13, icon: 'belt', label: 'SERVIR', costs: [700, 1500], need: { 1: [['buys', 14]], 2: [['buys', 36]] },
       text: (u, n) => (n === 1 ? 'O cozido vai sozinho às barracas.' : 'Esteiras de servir 2x mais rápidas.') },
-    { id: 'fila', slot: 14, icon: 'x', label: 'NOVA FILA', costs: [650, 1700], need: { 1: [['clientes', 2]], 2: [['clientes', 5]] },
+    { id: 'fila', slot: 0, icon: 'x', label: 'NOVA FILA', costs: [650, 1700], need: { 1: [['clientes', 2]], 2: [['clientes', 5]] },
       text: (u, n) => `Abre a ${n + 2}ª fila: chegam 25% mais clientes.` },
   ],
 

@@ -2363,7 +2363,7 @@ export function makeDecor(W, pts) {
   const group = new THREE.Group(), R = W.restaurant;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(1, 1, 1), c = new THREE.Color();
   // lampiões: poste + globo quente, um a cada 3 pedras (lv2); a cada 2 no lv3+
-  const lan = pts.map((pt, i) => ({ pt, i }));
+  const lan = pts.map((pt, i) => ({ pt, i })).filter(o => o.pt[1] > R.z - R.d / 2 + 0.01);   // a mureta de cima é dos mestres
   const lanterns = new THREE.InstancedMesh(merge([
     cyl(0.035, 0.045, 0.5, '#24395c', { y: 0.86 }, 4),
     ball(0.15, '#ffd98a', { y: 1.22 }, 7, 4), cone(0.13, 0.12, '#24395c', { y: 1.41 }, 6),
@@ -2379,7 +2379,7 @@ export function makeDecor(W, pts) {
     const hang = i => -SAG * Math.sin(Math.PI * ((i % SPAN) / SPAN));
     for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, y0 = hang(i), y1 = hang(i + 1); flagPts.push([ax + (bx - ax) * t, az + (bz - az) * t, (y0 + y1) / 2, ang, Math.atan2(y1 - y0, len / n)]); }
   };
-  line(x0, z0 + 0.05, x1, z0 + 0.05); line(x0 + 0.05, z0, x0 + 0.05, z1); line(x1 - 0.05, z0, x1 - 0.05, z1);
+  line(x0 + 0.05, z0, x0 + 0.05, z1); line(x1 - 0.05, z0, x1 - 0.05, z1);
   const tri = new THREE.BufferGeometry();
   tri.setAttribute('position', new THREE.Float32BufferAttribute([-0.18, 0, 0, 0, -0.34, 0, 0.18, 0, 0], 3));
   tri.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 0.5, 0, 1, 1], 2));
@@ -2402,7 +2402,7 @@ export function makeDecor(W, pts) {
   const gems = [];
   const run = (ax, az, bx, bz) => { const n = Math.round(Math.hypot(bx - ax, bz - az) / 0.78); for (let i = 0; i < n; i++) gems.push([ax + (bx - ax) * (i + 0.5) / n, az + (bz - az) * (i + 0.5) / n]); };
   const G = 1.04;
-  run(x0 + G, z0 + G, x1 - G, z0 + G); run(x1 - G, z0 + G, x1 - G, z1 - G); run(x1 - G, z1 - G, x0 + G, z1 - G); run(x0 + G, z1 - G, x0 + G, z0 + G);
+  run(x1 - G, z0 + G, x1 - G, z1 - G); run(x1 - G, z1 - G, x0 + G, z1 - G); run(x0 + G, z1 - G, x0 + G, z0 + G);
   const gemColor = i => new THREE.Color(T.scarves[i % 2 ? 3 : 0][0]).lerp(_k.set('#ffffff'), 0.18);
   const parts = [
     bake(merge([frame(0.42, 0.56), frame(0.66, 0.72)]), '#ffcf52', { y: 0.02 }),
@@ -2824,41 +2824,42 @@ const TILE_PAL = {
   locked: { fill: '#6d7a92', hi: '#8793a9', edge: '#c9d1de', num: '#eef2f8', line: '#323c50' },
   max: { fill: '#b27d0c', hi: '#e8b534', edge: '#fff3b0', num: '#ffffff', line: '#5a3a00' },
 };
-/** ladrilho de compra: nome, nível e preço grandes (ou requisito / MÁX); `frac` enche de baixo para cima ao pagar */
-function paintTile(g, x, y, label, o) {
-  const S = 256, C = S / 2, pal = TILE_PAL[o.style];
-  g.save(); g.translate(x, y); g.clearRect(0, 0, S, S);
+/** placa do bicho (metade de cima da célula: nome e nível) e do totem (metade de baixo: preço, requisito ou MÁX) */
+function paintSign(g, x, y, label, o) {
+  const pal = TILE_PAL[o.style];
+  g.save(); g.translate(x, y); g.clearRect(0, 0, 256, 256);
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-  const panel = (px, c) => { g.fillStyle = c; g.beginPath(); g.roundRect(px, px, S - px * 2, S - px * 2 - 4, 52 - px); g.fill(); };
-  g.save(); g.shadowColor = 'rgba(10,25,50,.45)'; g.shadowBlur = 10; g.shadowOffsetY = 7; panel(8, pal.edge); g.restore();
-  const gr = g.createLinearGradient(0, 18, 0, 236); gr.addColorStop(0, pal.hi); gr.addColorStop(1, pal.fill);
-  panel(18, gr);
-  if (o.frac > 0) { g.save(); g.beginPath(); g.roundRect(18, 18, S - 36, S - 40, 34); g.clip(); g.fillStyle = 'rgba(95,235,160,.42)'; const h = (S - 40) * o.frac; g.fillRect(18, S - 22 - h, S - 36, h); g.restore(); }
-  const text = (str, cx, cy, px, w, fill, line = 9) => {
+  const plate = (py, h, px, w) => {
+    g.fillStyle = pal.edge; g.beginPath(); g.roundRect(px, py, w, h, 30); g.fill();
+    const gr = g.createLinearGradient(0, py, 0, py + h); gr.addColorStop(0, pal.hi); gr.addColorStop(1, pal.fill);
+    g.fillStyle = gr; g.beginPath(); g.roundRect(px + 7, py + 7, w - 14, h - 14, 24); g.fill();
+  };
+  const font = (str, px, w) => {
     g.font = `900 ${px}px Arial Black, Arial, sans-serif`;
     const k = Math.min(px, Math.floor(px * w / Math.max(1, g.measureText(str).width)));
     g.font = `900 ${k}px Arial Black, Arial, sans-serif`;
-    g.lineWidth = line; g.strokeStyle = pal.line; g.strokeText(str, cx, cy); g.fillStyle = fill; g.fillText(str, cx, cy);
   };
-  text(label, C, 62, 42, 208, '#ffffff', 8);
-  text(o.sub, C, 118, 38, 190, '#cfe6ff', 7);
+  const text = (str, cx, cy, fill, line) => { g.lineWidth = line; g.strokeStyle = pal.line; g.strokeText(str, cx, cy); g.fillStyle = fill; g.fillText(str, cx, cy); };
+  plate(4, 120, 2, 252);
+  font(label, 48, 228); text(label, 128, 45, '#ffffff', 9);
+  font(o.sub, 34, 180); text(o.sub, 128, 94, '#cfe6ff', 7);
+  plate(134, 116, 2, 252);
   if (o.coin) {
-    g.font = '900 66px Arial Black, Arial, sans-serif';
-    const k = Math.min(1, 160 / g.measureText(o.text).width), px = Math.floor(66 * k);
-    g.font = `900 ${px}px Arial Black, Arial, sans-serif`;
-    const w = g.measureText(o.text).width, x0 = C - (w + 50) / 2;
-    coinShape(g, x0 + 21, 183, 22);
-    g.textAlign = 'left'; g.lineWidth = 11; g.strokeStyle = pal.line; g.strokeText(o.text, x0 + 50, 185); g.fillStyle = pal.num; g.fillText(o.text, x0 + 50, 185);
-  } else text(o.text, C, 184, o.style === 'max' ? 62 : 33, 204, pal.num, 8);
+    font(o.text, 68, 170);
+    const w = g.measureText(o.text).width, x0 = 128 - (w + 62) / 2;
+    coinShape(g, x0 + 26, 192, 27);
+    g.textAlign = 'left'; text(o.text, x0 + 62, 195, pal.num, 11);
+  } else { font(o.text, o.style === 'max' ? 74 : 44, 226); text(o.text, 128, 195, pal.num, 9); }
   g.restore();
 }
 
-/** Campo de melhorias: items = [{ id, label, x, z }] (x,z = centro do ladrilho, onde se paga). O mestre fica atrás.
- *  { group, set(i, {style,sub,text,coin,frac}), pop(i, scale, y), lock(i, b), cheer(i), near(i), tick() } — 2 draw calls. */
-export function makeUpgradeField(items, size = 1.7) {
+/** Fila dos mestres junto à cerca: items = [{ id, label, x, z }] (x,z = onde parar para pagar). Atrás ficam o bicho,
+ *  com o nome sobre a cabeça, e ao lado o totem que enche com o que já foi pago.
+ *  { group, set(i, {style,sub,text,coin,frac}), pop(i, scale, y), lock(i, b), cheer(i), near(i), mouth(i), tick() } — 4 draw calls. */
+export function makeUpgradeField(items) {
   const group = new THREE.Group(), n = items.length;
   const at = Array.from({ length: FIELD_MAX }, () => new THREE.Vector3()), st = Array.from({ length: FIELD_MAX }, () => new THREE.Vector2(-99, 0));
-  const BACK = 1.04, SC = 1.3;
+  const BACK = 1.35, SC = 1.3, KX = -0.34, TX = 0.78, TZ = 0.2;   // bicho e totem em relação ao ponto de pagar
   const geos = items.map((it, i) => {
     const g = merge((KEEPERS[it.id] ?? KEEPERS.servir)().map(p => (p.attributes.rig ? p : limb(p, 0)[0])));
     g.setAttribute('npc', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(i), 1));
@@ -2869,46 +2870,80 @@ export function makeUpgradeField(items, size = 1.7) {
   const rig = geo.attributes.rig;
   for (let i = 0; i < rig.count; i++) rig.setXYZW(i, rig.getX(i), rig.getY(i) * SC, rig.getZ(i) * SC, rig.getW(i) * SC);
   const center = new THREE.Vector3();
-  items.forEach((it, i) => { at[i].set(it.x, 0, it.z - BACK); center.add(at[i]); });
+  items.forEach((it, i) => { at[i].set(it.x + KX, 0, it.z - BACK); center.add(at[i]); });
   center.divideScalar(n);
   geo.boundingSphere = new THREE.Sphere(center, Math.max(...items.map((_, i) => at[i].distanceTo(center))) + 2);
   const keepers = new THREE.Mesh(geo, keeperMaterial({ value: at }, { value: st }));
   keepers.receiveShadow = true;
   group.add(keepers);
-  items.forEach(it => { const a = new THREE.Object3D(); a.position.set(it.x, 0, it.z - BACK); group.add(a); contact(a, 1.25); });
+  items.forEach(it => { const a = new THREE.Object3D(); a.position.set(it.x + KX, 0, it.z - BACK); group.add(a); contact(a, 1.25); });
 
+  // totens (instanciados): corpo e, na frente dele, a coluna que sobe
+  const post = merge([
+    cyl(0.4, 0.46, 0.16, '#8a97b4', { y: 0.08 }, 10),
+    box(0.52, 1.46, 0.18, '#16233f', { y: 0.89 }),
+    box(0.08, 1.46, 0.12, '#ffcb3d', { x: -0.27, y: 0.89, z: 0.08 }),
+    box(0.08, 1.46, 0.12, '#ffcb3d', { x: 0.27, y: 0.89, z: 0.08 }),
+    box(0.64, 0.1, 0.26, '#ffcb3d', { y: 1.66 }),
+  ]);
+  const posts = new THREE.InstancedMesh(post, vstd(0.6), n);
+  const fills = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 1.4, 0.08).translate(0, 0.7, 0), new THREE.MeshBasicMaterial({ toneMapped: false }), n);
+  // placas (instanciadas, um atlas só): 0..n-1 = nome sobre a cabeça; n..2n-1 = preço no alto do totem
   const cv = canvas(1024), g2 = cv.getContext('2d'), tex = canvasTex(cv);
-  const plane = new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2);
-  const cell = new Float32Array(n * 2);
-  for (let i = 0; i < n; i++) cell.set([(i % 4) * 0.25, 1 - (Math.floor(i / 4) + 1) * 0.25], i * 2);
+  const plane = new THREE.PlaneGeometry(1, 0.5).rotateX(-THREE.MathUtils.degToRad(config.camera.pitchDeg));
+  const cell = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const u = (i % 4) * 0.25, v = 1 - (Math.floor(i / 4) + 1) * 0.25;
+    cell.set([u, v + 0.125], i * 2);
+    cell.set([u, v], (n + i) * 2);
+  }
   plane.setAttribute('cell', new THREE.InstancedBufferAttribute(cell, 2));
-  const tm = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false });
-  tm.onBeforeCompile = sh => {
+  const sm = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false });
+  sm.onBeforeCompile = sh => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 cell;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vMapUv * .25 + cell;');
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vMapUv * vec2(.25, .125) + cell;');
   };
-  tm.customProgramCacheKey = () => 'tiles';
-  const tiles = new THREE.InstancedMesh(plane, tm, n);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3();
-  const place = (i, k, y) => { tiles.setMatrixAt(i, m.compose(p.set(items[i].x, 0.03 + y, items[i].z), q, s.setScalar(k))); tiles.instanceMatrix.needsUpdate = true; at[i].y = y * 1.6; };
-  items.forEach((_, i) => place(i, 1, 0));
-  tiles.computeBoundingSphere();
-  group.add(tiles);
+  sm.customProgramCacheKey = () => 'signs';
+  const signs = new THREE.InstancedMesh(plane, sm, n * 2);
+  signs.renderOrder = 2;
+
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), color = new THREE.Color();
+  const frac = new Array(n).fill(0), scale = new Array(n).fill(1), lift = new Array(n).fill(0);
+  const put = (mesh, i, x, y, z, sx, sy = sx, sz = sx) => { mesh.setMatrixAt(i, m.compose(p.set(x, y, z), q, s.set(sx, sy, sz))); mesh.instanceMatrix.needsUpdate = true; };
+  const place = i => {
+    const it = items[i], k = scale[i], y = lift[i], z = it.z - BACK;
+    at[i].y = y * 1.6;
+    put(posts, i, it.x + TX, 0, z + TZ, k);
+    put(fills, i, it.x + TX, 0.19 * k, z + TZ + 0.12, k, k * Math.max(0.001, frac[i]), k);
+    put(signs, i, it.x + KX, 2.75 + y, z, 2.15 * k);
+    put(signs, n + i, it.x + TX, 1.86 + y, z + TZ + 0.1, 1.2 * k);
+  };
+  items.forEach((_, i) => { place(i); posts.setColorAt(i, color.set('#ffffff')); fills.setColorAt(i, color); });
+  for (const o of [posts, fills, signs]) { o.computeBoundingSphere(); group.add(o); }
+  posts.receiveShadow = true;
   const keys = [];
   let dirty = false, sent = -1;
   return {
     group,
     set(i, o) {
-      const k = `${o.style}|${o.sub}|${o.text}|${o.frac}`;
+      if (o.frac !== frac[i]) { frac[i] = o.frac; place(i); }
+      const k = `${o.style}|${o.sub}|${o.text}`;
       if (keys[i] === k) return;
       keys[i] = k; dirty = true;
-      paintTile(g2, (i % 4) * 256, Math.floor(i / 4) * 256, items[i].label, o);
+      fills.setColorAt(i, color.set(o.style === 'max' ? '#ffcb3d' : '#5feba0')); fills.instanceColor.needsUpdate = true;
+      paintSign(g2, (i % 4) * 256, Math.floor(i / 4) * 256, items[i].label, o);
     },
-    pop(i, k, y) { place(i, k, y); },
-    lock(i, b) { st[i].y = b ? 1 : 0; },
+    pop(i, k, y) { scale[i] = k; lift[i] = y; place(i); },
+    lock(i, b) {
+      if ((st[i].y === 1) === b) return;
+      st[i].y = b ? 1 : 0;
+      posts.setColorAt(i, color.set(b ? '#8b93a3' : '#ffffff')); posts.instanceColor.needsUpdate = true;
+    },
     cheer(i) { st[i].x = tickClock(); },
     /** com o jogador perto, o mestre acena de tempos em tempos */
     near(i) { if (!st[i].y && tickClock() - st[i].x > 2.2) st[i].x = CLOCK.value; },
+    /** por onde as notas entram no totem */
+    mouth(i) { return new THREE.Vector3(items[i].x + TX, 1.3, items[i].z - BACK + TZ + 0.2); },
     tick() {
       const now = tickClock();
       if (dirty && now - sent > 0.06) { dirty = false; sent = now; tex.needsUpdate = true; }   // atlas grande: no máx. ~16 envios/s

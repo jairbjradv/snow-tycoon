@@ -7,8 +7,8 @@ import { canMove } from './village.js';
 import { bottomStack } from './hud.js';
 import * as THREE from 'three';
 
-// Ladrilhos das melhorias: todos à vista, um por melhoria, em grade, cada um com o seu mestre (um bicho) atrás.
-// Parado em cima paga o próximo nível; depois de comprar é preciso sair e voltar. Perto aparece o cartão com o efeito.
+// Melhorias: um mestre (um bicho) por melhoria, em fila junto à cerca de cima, cada um com o nome e um totem.
+// Parado na frente paga o próximo nível; depois de comprar é preciso sair e voltar. Perto aparece o cartão com o efeito.
 const payRate = cost => Math.max(config.padPayRate, cost / config.padPayTime);
 const pads = [];   // { def, i, pos, paid, left, lv, acc, pop, dwell, hold, locked }
 let field = null;
@@ -32,7 +32,7 @@ function draw(p) {
     sub: `Nv ${up.lv(d.id)}/${max}`,
     text: done ? 'MÁX' : lock ? lock.short : fmt(p.left, Math.ceil),
     coin: !done && !lock,
-    frac: !done && p.paid > 0 ? Math.round(20 * p.paid / cost) / 20 : 0,
+    frac: done ? 1 : p.paid > 0 ? Math.round(100 * p.paid / cost) / 100 : 0,
   });
 }
 
@@ -81,7 +81,7 @@ export function init(ctx) {
   const { scene, state } = ctx;
   st = state;
   up.apply(st);
-  field = makeUpgradeField(config.upgrades.map(d => ({ id: d.id, label: d.label, ...config.padSlots[d.slot] })), config.padSize * 0.9);
+  field = makeUpgradeField(config.upgrades.map(d => ({ id: d.id, label: d.label, ...config.padSlots[d.slot] })));
   scene.add(field.group);
   config.upgrades.forEach((def, i) => {
     const p = { def, i, pos: config.padSlots[def.slot], paid: 0, left: 0, lv: -1, acc: 0, pop: -1, dwell: 0, hold: false, locked: false };
@@ -110,7 +110,7 @@ function pay(p, rate, dt, player, state) {
     const from = stack.top('money').getWorldPosition(new THREE.Vector3());
     const bill = stack.pop('money');
     bill.scale.setScalar(config.moneyScale);
-    fly(bill, from, new THREE.Vector3(p.pos.x, 0.3, p.pos.z), () => {}, config.payFlyTime, 1.0);
+    fly(bill, from, field.mouth(p.i), () => {}, config.payFlyTime, 1.0);
   }
 }
 

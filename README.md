@@ -20,10 +20,10 @@ No celular: PC e celular na mesma rede Wi-Fi; descubra o IP do PC (`ipconfig`, e
 - Celular: arraste na tela (joystick virtual aparece onde tocar). PC: WASD ou setas.
 
 ## Cadeia do jogo
-Buraco de pesca → ladrilho CRU → chef (fogueira/forno-iglu) → ladrilho COZIDO → barraca → clientes pagam → moedas no chão → pilha nas costas → pagar as melhorias no campo ao norte do buraco (todas à vista, em grade).
+Buraco de pesca → ladrilho CRU → chef (fogueira/forno-iglu) → ladrilho COZIDO → barraca → clientes pagam → moedas no chão → pilha nas costas → pagar as melhorias na fila de mestres junto à cerca de cima.
 
 ## Melhorias (`config.upgrades`, `src/upgrades.js`)
-- No campo, cada melhoria tem o seu mestre, um bicho atrás do ladrilho (`makeUpgradeField` em `models.js`): foca da carga, lebre da velocidade, pelicano da pesca, boi-almiscarado do fogão, papagaio-do-mar dos clientes, raposa do preço, coruja da caixa, morsa do 2º chef, lontras, castor, toupeira, pinguim garçom e rena. Bloqueado fica cinza; comemora na compra e acena com o jogador perto. Os 14 bichos são 1 draw call e os ladrilhos (atlas) outro.
+- Cada melhoria tem o seu mestre, um bicho em fila junto à cerca de cima, com o nome sobre a cabeça e um totem que enche com o que já foi pago (`makeUpgradeField` em `models.js`): foca da carga, lebre da velocidade, pelicano da pesca, boi-almiscarado do fogão, papagaio-do-mar dos clientes, raposa do preço, coruja da caixa, morsa do 2º chef, lontras, castor, toupeira, pinguim garçom e rena. Bloqueado fica cinza; comemora na compra e acena com o jogador perto. A fila inteira são 4 draw calls (bichos, totens, colunas e placas).
 - Com 10 níveis: carga, velocidade, pesca, forno, clientes, preço, caixa e os ajudantes pescador, carregador e lenhador (nível 1 contrata).
 - Só desbloqueio: 2º chef (1 nível), esteira (2), servir (2), nova fila (2). Bloqueadas aparecem apagadas com o requisito.
 - Preços: `base × upgradeGrowth^nível × pace(total de níveis)` (`config.pace`): cada compra encarece as outras, para uma bolada não comprar várias de uma vez. Renda com o jogo fechado limitada a 30 min.
