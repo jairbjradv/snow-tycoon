@@ -7,7 +7,7 @@ export const spoil = { warn: false, t: 0 };
 
 export function update(dt, { state }) {
   const S = config.spoil;
-  spoil.warn = Object.keys(state.unlocked).length >= S.minPads && kitchen.cooked > S.limit;
+  spoil.warn = state.buys >= S.minPads && kitchen.cooked > S.limit;
   if (!spoil.warn) { spoil.t = 0; return; }
   state.tip('spoil');
   spoil.t += dt;

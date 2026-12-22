@@ -1,6 +1,7 @@
 import { config } from './config.js';
 import { state, fmt } from './state.js';
 import * as pads from './pads.js';
+import * as up from './upgrades.js';
 import * as retention from './retention.js';
 import { input } from './input.js';
 import { village, villageName, look, nextStop, preview, canMove, isOpen } from './village.js';
@@ -8,8 +9,12 @@ import { village, villageName, look, nextStop, preview, canMove, isOpen } from '
 // Registro de ritmo: quando cada compra aconteceu, em segundos jogados (state.played). Só neste aparelho, nada vai pela rede.
 // Vai no save, no campo opcional `reg`: d = tempo jogado quando a medição começou, p = parado (sem toque), o = fora do jogo,
 // a = o que já existia antes da medição, v = 1ª venda já contada, x = eventos antigos descartados,
-// e = [[código, jogado, saldo]]; código: '$' 1ª venda, 'id' ladrilho, 'id:n' repetível nível n, '=id' país pago, '>id' viagem.
+// e = [[código, jogado, saldo]]; código: '$' 1ª venda, 'id:n' melhoria no nível n, '=id' país pago, '>id' viagem.
+// Saves antigos têm os códigos dos ladrilhos de antes dos níveis ('carry', 'r_price:2'...).
 const L = config.log;
+const OLD = { carry: 'CARGA +6', speed: 'VELOCIDADE', pesca2: 'PESCA x1.6', oven: 'FORNO', belt: 'ESTEIRA', caixa2: 'CAIXA Nv2', caixa3: 'CAIXA Nv3',
+  queue1: 'CLIENTES', queue2: 'FILA MAIOR', expand: 'EXPANDIR', expand2: 'EXPANDIR 2', hazard: 'ESTEIRA+', serve: 'ESTEIRA SERVIR', serve2: 'SERVIR+',
+  price: 'PREÇO x1.5', carregador2: 'CARREGADOR 2', r_speed: 'VELOCIDADE', r_carry: 'CARGA +2', r_oven: 'FORNO', r_price: 'PREÇO +8%' };
 let reg = null;   // null na prévia
 let quiet = 0, held = false, hiddenAt = null;
 
@@ -35,8 +40,7 @@ export function add(code) {
 
 // o que o save já tinha quando a medição começou
 function fresh() {
-  const a = pads.boughtIds();
-  for (const [id, r] of Object.entries(pads.repeatState())) if (r.lv) a.push(`${id}:${r.lv}`);
+  const a = config.upgrades.filter(d => up.lv(d.id)).map(d => `${d.id}:${up.lv(d.id)}`);
   for (const id of village.owned) a.push('=' + id);
   if (village.n) a.push('>' + village.id);
   const sold = state.totalEarned > 0 || village.n > 0;
@@ -48,7 +52,7 @@ export function init() {
   if (preview) return;
   reg ??= fresh();
   state.on('sale', () => { if (!reg.v) { reg.v = 1; add('$'); } });
-  state.on('padBought', e => add(e.repeat ? `${e.id}:${pads.repeatState()[e.id].lv}` : e.id));
+  state.on('padBought', e => add(`${e.id}:${e.lv}`));
   state.on('countryPaid', e => add('=' + e.id));
   const up = () => { held = false; quiet = 0; };
   window.addEventListener('pointerdown', () => { held = true; quiet = 0; }, true);
@@ -82,20 +86,18 @@ function label(code) {
   if (code[0] === '=') return `País pago: ${look(code.slice(1)).name}`;
   if (code[0] === '>') return `Viagem: ${look(code.slice(1)).name}`;
   const [id, lv] = code.split(':');
-  const def = config.pads.find(d => d.id === id) ?? config.repeat.find(d => d.id === id);
-  return `${def?.label ?? id}${lv ? ` Nv${lv}` : ''}`;
+  return `${(lv && up.def(id)?.label) || OLD[id] || up.def(id)?.label || id}${lv ? ` Nv${lv}` : ''}`;
 }
 
-// próximo objetivo: o país (restaurante completo) ou o ladrilho à mostra que falta menos
+// próximo objetivo: o país (patamar de níveis atingido) ou a melhoria liberada que falta menos
 function goal() {
   if (canMove(state)) {
     const to = nextStop(), price = look(to.id).ticket;
     if (isOpen(to.id)) return { name: `viajar para ${villageName(to.id, to.lap)}`, price: 0, left: 0 };
     return { name: `país ${look(to.id).name}`, price, left: price - (village.paid[to.id] ?? 0) };
   }
-  const p = pads.progress().map(s => ({ ...s, def: config.pads.find(d => d.id === s.id) }))
-    .filter(s => !s.def.optional).sort((a, b) => a.left - b.left)[0];
-  return p ? { name: p.def.label, price: p.def.cost, left: p.left } : null;
+  const p = pads.current();
+  return p ? { name: `${p.label} Nv${up.lv(p.id) + 1}`, price: p.cost, left: p.left } : null;
 }
 
 /** { info: [[rótulo, valor]], before, rows: [{ name, t, gap, money, longest }] }; null na prévia */
@@ -126,6 +128,7 @@ export function report() {
     ['Medido', `${time(measured)}: ativo ${time(measured - idle)}, parado ${time(idle)}`],
     ['Fora do jogo', time(reg.o)],
     ['País', villageName()],
+    ['Níveis comprados', `${state.buys} (viajar: ${config.travel.levels})`],
     ['Moedas', fmt(state.money)],
     ['Cofre', fmt(village.vault)],
     ['Estrelas', String(village.stars)],

@@ -20,44 +20,50 @@ No celular: PC e celular na mesma rede Wi-Fi; descubra o IP do PC (`ipconfig`, e
 - Celular: arraste na tela (joystick virtual aparece onde tocar). PC: WASD ou setas.
 
 ## Cadeia do jogo
-Buraco de pesca → ladrilho CRU → chef (fogueira/forno-iglu) → ladrilho COZIDO → barraca → clientes pagam → moedas no chão → pilha nas costas → pagar os ladrilhos de melhoria em sequência
-(carga, velocidade, 2º chef, forno, esteira, fila maior, expansão, esteira+, preço, fila maior 2, expansão 2).
-Esteira (pad 'belt'): os peixes crus sobem numa esteira elevada e caem numa bancada de madeira (`config.table`), de onde o chef pega.
+Buraco de pesca → ladrilho CRU → chef (fogueira/forno-iglu) → ladrilho COZIDO → barraca → clientes pagam → moedas no chão → pilha nas costas → pagar as melhorias no campo ao norte do buraco (todas à vista, em grade).
+
+## Melhorias (`config.upgrades`, `src/upgrades.js`)
+- Com 10 níveis: carga, velocidade, pesca, forno, clientes, preço, caixa e os ajudantes pescador, carregador e lenhador (nível 1 contrata).
+- Só desbloqueio: 2º chef (1 nível), esteira (2), servir (2), nova fila (2). Bloqueadas aparecem apagadas com o requisito.
+- Demanda (`config.demand`): clientes chegam mais rápido e pedem mais conforme o total de níveis comprados (nunca pelo tempo); fila limitada a `queueCap`.
+- Gargalo atual no canto inferior direito (`src/gargalo.js`).
+- Viagem liberada com `config.travel.levels` (60) níveis. Save antigo vira níveis equivalentes.
+
+Esteira: os peixes crus sobem numa esteira elevada e caem numa bancada de madeira (`config.table`), de onde o chef pega.
 Esteiras de servir (pads 'serve' / 'serve2' = SERVIR+, `src/serve.js`, `config.serve`): cozidos saem do ladrilho COZIDO e vão sozinhos até a barraca de cada fila (prioriza a fila esperando com menos estoque); entregar à mão continua valendo.
 Ao comprar o último pad (e aos 5 min) cai uma chuva de moedas. Com tudo comprado a pilha de moedas se dissolve sozinha (não trava a carga de peixe).
 
 ## Progressão
 - Buraco com estoque (`tank.stockMax/regen`): jogador, esteira CRU e carregadores consomem; vazio = borda pisca vermelha. Rótulo "n/max" e peixes visíveis seguem o estoque.
-- Pads: `pesca` / `pesca2` (regen x2 / x1,6), `pescador` (lontra com vara, +regen), `carregador` / `carregador2` (lontra leva peixes até a bancada CRU; `src/helpers.js`, `config.helpers`).
+- Ajudantes: pescador (lontra com vara, +regen) e carregador (lontra leva peixes até a bancada CRU, a 2ª no nível 6; `src/helpers.js`).
 - Pedidos de 1–3 peixes (`config.orders`, balão "x2"); o cliente só sai com o pedido completo e paga `salePrice*pedido*bônus`.
 - VIP (~4%, `config.vip`): urso de coroa, pedido 3, paga x5, estrela e "VIP +moedas" ao pagar (evento `sale` ganha `vip:true`).
-- 4ª fila a oeste, aberta pelo pad `expand2` (portão e muro de gelo oeste, zoom `camera.expandZoom2`).
+- 4ª fila a oeste, aberta pelo NOVA FILA nível 2 (portão e muro de gelo oeste, zoom `camera.expandZoom2`).
 - Nível do restaurante (`src/level.js`, `config.levels`, `levelPriceBonus`): "NV n" + barra no painel, aviso "NÍVEL n!", confete e decoração acumulativa (lampiões, bandeirolas, faixa dourada, passadeira, estrelas).
 
-## Desafios (números em `config.patience/wood/spoil/missions/repeat`)
-- Paciência e reputação (`customers.js`, após 3 pads): barra no 1º de cada fila; 1–5 estrelas mudam o preço (x0,8–1,3).
-- Lenha (`src/firewood.js`, após o FORNO): toras da pilha até cada forno; pad LENHADOR automatiza.
-- Cozido acima de 24 por 12 s estraga (`src/spoil.js`). Missões com tempo (`src/missions.js`, após 4 pads).
-- Pads repetíveis (velocidade, carga, forno, preço) depois dos fixos.
+## Desafios (números em `config.patience/wood/spoil/missions`)
+- Paciência e reputação (`customers.js`, após 3 níveis): barra no 1º de cada fila; 1–5 estrelas mudam o preço (x0,8–1,3).
+- Lenha (`src/firewood.js`, após o FORNO): toras da pilha até cada forno; o LENHADOR automatiza.
+- Cozido acima de 24 por 12 s estraga (`src/spoil.js`). Missões com tempo (`src/missions.js`, após 4 níveis).
 
-- Viagens (`src/village.js`, `config.villages/prestige`): com os pads fixos comprados surge o botão de viagem (vira a barra "pago / preço" do próximo país), que abre o passaporte (Geleira → Brasil → Japão → Itália → México → Aurora → Águas Mornas → ciclo mais caro); zera moedas, pads, nível e estoques.
+- Viagens (`src/village.js`, `config.villages/prestige`): o botão de viagem mostra "N/60 níveis" e depois a barra "pago / preço" do próximo país, que abre o passaporte (Geleira → Brasil → Japão → Itália → México → Aurora → Águas Mornas → ciclo mais caro); zera moedas, melhorias, nível e estoques.
 - Países (`config.villages.list`, mesmo ciclo pegar → preparar → vender): Brasil pastel + caldo (pedido de 2 ou 3 paga +35%); Japão sushi (sem lenha, servir depressa paga +40%, fila a paciência desde o início); Itália pizza de peixe (lenha desde o começo, preço +40%); México taco (grupos pedem mais).
-- Países são comprados com moedas do jogo (`ticket`: Brasil 100k, Japão 380k, Itália 700k, México 1,3M), depois de completar a área; paga aos poucos, fica comprado para sempre e não conta para estrelas. Marcos de 25/50/75% (3% de volta, Hora Dourada, +1 estrela) e lembrança permanente por país (renda offline +50%, passo +10%, venda +10%, carga +3). Aurora e Águas Mornas continuam grátis.
+- Países são comprados com moedas do jogo (`ticket`: Brasil 150k, Japão 500k, Itália 900k, México 1,6M), depois do patamar de níveis; paga aos poucos, fica comprado para sempre e não conta para estrelas. Marcos de 25/50/75% (3% de volta, Hora Dourada, +1 estrela) e lembrança permanente por país (renda offline +50%, passo +10%, venda +10%, carga +3). Aurora e Águas Mornas continuam grátis.
 - Prévia: `?pais=brasil|japao|italia|mexico` abre o país com moedas de teste, sem ler nem gravar o save; botão "Sair da prévia".
 - Estrelas do Norte: ficam para sempre (+8% preço e +1,5% velocidade cada, velocidade até +60%); álbum, metas e sequência diária também ficam.
 - Barracas cheias (`config.full`): com 30 por barraca e o ladrilho COZIDO no limite, os chefs param (balão "CHEIO").
 
 ## Sensação
 - Som (`src/audio.js`): WebAudio procedural. Botões no canto sup. esquerdo: alto-falante (mudo) e nota (música); a escolha persiste (`snowTycoon.mute`). Vibração via `navigator.vibrate` (celular). Debug: `window.__audioDebug`.
-- Save (`src/save.js`): `localStorage` `snowTycoon.save.v1` a cada 5 s e ao sair da aba; pads voltam em modo silencioso (`pads.restore`, evento `padRestored`). Reset: botão "Reiniciar jogo" (tela de título e painel 🏆, com confirmação) ou `?reset` na URL.
+- Save (`src/save.js`): `localStorage` `snowTycoon.save.v1` a cada 5 s e ao sair da aba; melhorias voltam em modo silencioso (`pads.restore`, evento `padRestored`). Reset: botão "Reiniciar jogo" (tela de título e painel 🏆, com confirmação) ou `?reset` na URL.
 - Tutorial (`src/tutorial.js`): seta 3D + dica nos primeiros passos; não aparece com save carregado.
 
 ## Ajustar números e cores
 Tudo em `src/config.js`: carga (`carryCap`), preços (`salePrice`), ritmo de clientes (`customerSpawnInterval`, `maxQueue`), posições do chef/forno (`chef`),
-filas (`crowds`), custo/efeito dos pads (`pads`), chuva final (`rain`), cores dos bichos, cachecóis, moeda e câmera do título (`theme`).
+filas (`crowds`), custo/efeito das melhorias (`upgrades`), chuva final (`rain`), cores dos bichos, cachecóis, moeda e câmera do título (`theme`).
 
 ## Estrutura
-- `index.html` canvas + painel + importmap · `test-bot.js` bot de teste (`import('/test-bot.js')` no console, depois `__run(60)`)
+- `index.html` canvas + painel + importmap · `test-bot.js` bot de teste (`import('/test-bot.js')` no console, depois `__run(60)`; `estrategia`: 'barato', 'gargalo' ou 'so:carga')
 - `src/main.js` loop · `config.js` · `state.js` · `input.js` joystick/WASD · `world.js` cena/câmera/céu
 - `src/player.js` · `stations.js` buraco/ladrilhos/esteira · `chef.js` · `customers.js` filas
 - `src/money.js` moedas · `pads.js` compras · `fx.js` partículas e chuva de moedas · `hud.js` painel e título · `models.js` geometrias procedurais
@@ -66,7 +72,7 @@ filas (`crowds`), custo/efeito dos pads (`pads`), chuva final (`rain`), cores do
 - Eventos curtos (Nevasca, Hora Dourada, Cardume): `src/events.js` · clientes raros e álbum: `src/album.js`
 - Antes de cada commit: `python versionar.py` (versiona os módulos no `index.html` para o celular não misturar arquivos em cache)
 
-## Pendências conhecidas (bot: 1ª compra ~46 s, pads fixos ~35 min; tudo comprado ~135 draws, ~305k tris)
+## Pendências conhecidas (bot: 1ª compra ~30 s, viagem ~16 min, renda ~26k/min aos 25 min; até ~115 draws)
 - Sem tela de fim além da chuva de moedas. Save não guarda a pilha carregada nas costas nem moedas no chão.
 - Filas são InstancedMesh simples (sem animação de braços); a passagem da mureta é só visual.
 - FPS real em celular não medido.

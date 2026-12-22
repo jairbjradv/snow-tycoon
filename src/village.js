@@ -13,9 +13,10 @@ export const preview = V.list.some(v => v.country && v.id === asked) ? asked : n
 
 // n = nº de viagens feitas (manda nos preços), id = destino atual, lap = volta da rota, stamps = já visitados,
 // owned = países comprados, paid = quanto já foi pago de cada um, marks = marcos de pagamento já premiados,
+// free = save antigo que já podia viajar (continua podendo neste destino),
 // spent = quanto desta vila foi para o bilhete (não conta para estrelas: guardar para viajar não infla o prestígio),
 // vault = cofre do ranking (o que sobrou em caixa em cada viagem; não dá para gastar)
-export const village = { n: 0, stars: 0, vault: 0,id: preview ?? V.list[0].id, lap: 0, stamps: [preview ?? V.list[0].id], owned: [], paid: {}, marks: {}, spent: 0 };
+export const village = { n: 0, stars: 0, vault: 0,id: preview ?? V.list[0].id, lap: 0, stamps: [preview ?? V.list[0].id], owned: [], paid: {}, marks: {}, spent: 0, free: false };
 
 function load() {
   if (preview || new URLSearchParams(location.search).has('reset')) return;
@@ -23,6 +24,7 @@ function load() {
   try { d = JSON.parse(localStorage.getItem(config.save.key) || 'null'); } catch (e) { /* sem storage */ }
   if (!d || d.v !== config.save.version) return;
   village.n = int(d.village); village.stars = int(d.stars); village.spent = int(d.gasto); village.vault = int(d.cofre);
+  village.free = !!d.livre;
   const old = V.legacy, known = V.list.some(v => v.id === d.pais);   // save sem `pais`: continua na mesma vila
   village.id = known ? d.pais : old[village.n % old.length];
   village.lap = known ? int(d.giro) : Math.floor(village.n / old.length);
@@ -31,6 +33,8 @@ function load() {
   for (const { id } of V.list.filter(v => v.ticket)) {
     if (Array.isArray(d.compras) && d.compras.includes(id)) village.owned.push(id);
     village.paid[id] = int(d.pago?.[id]); village.marks[id] = int(d.marcos?.[id]);
+    // os preços dos países mudaram: quem já tinha pago uma parte fica com a mesma porcentagem
+    if (!d.nv) village.paid[id] = Math.round(village.paid[id] * look(id).ticket / (config.save.oldTickets[id] ?? look(id).ticket));
   }
 }
 load();
@@ -61,12 +65,6 @@ export const speedBonus = (stars = village.stars) => 1 + Math.min(P.speedMax, P.
 export const perk = key => village.owned.reduce((m, id) => m * (look(id).souvenir?.[key] ?? 1), 1);
 /** multiplicador de venda: estrelas x regra da vila x lembranças */
 export const saleBonus = () => priceBonus() * (look().price ?? 1) * perk('sale');
-// lembranças que mudam o jogador (carga e passo)
-function keep(state, id) {
-  const s = look(id).souvenir;
-  if (s.carry) state.carryCap += s.carry;
-  if (s.speed) state.speedMul *= s.speed;
-}
 /** destino liberado? país só depois de comprado */
 export const isOpen = id => !look(id).ticket || village.owned.includes(id);
 /** paga o país `id` com o que houver no bolso; devolve os marcos batidos agora (moedas e estrelas já creditadas) */
@@ -85,27 +83,30 @@ export function pay(state, id) {
     if (m.coins) state.addMoney(Math.round(price * m.coins));
     if (m.stars) village.stars += m.stars;
   }
-  if (village.paid[id] >= price) { village.owned.push(id); keep(state, id); state.emit('countryPaid', { id }); }
+  if (village.paid[id] >= price) { village.owned.push(id); state.emit('countryPaid', { id }); }
   return hit;
 }
-/** restaurante completo (a caixa registradora é opcional: não trava a viagem nem os repetíveis) */
-export const canMove = state => config.pads.every(d => d.optional || state.unlocked[d.id]);
+/** níveis suficientes para viajar (ou save antigo que já podia) */
+export const canMove = state => village.free || state.buys >= config.travel.levels;
 
 const nice = v => { const p = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1); return Math.round(v / p) * p; };
 
 // país: nomes da comida, regra própria e textos dos ladrilhos, metas, dicas e eventos
 function applyCountry(L) {
-  const F = L.food, pad = id => config.pads.find(d => d.id === id);
+  const F = L.food, pad = id => config.upgrades.find(d => d.id === id);
   config.food = F;
   config.combo = L.combo ?? 0;
   config.fastBonus = L.fastBonus ?? 0;
-  if (L.orders) config.orders.byLevel = L.orders;
+  if (L.orders) config.demand.orders = L.orders[0];
   if (L.fastBonus) config.patience.unlockPads = 0;   // a pressa vale desde o 1º cliente
-  if (L.lenha === 'nunca') config.pads = config.pads.filter(d => d.id !== 'lenhador');
-  Object.assign(pad('oven'), { label: F.station, hint: F.stationHint });
-  config.repeat.find(d => d.id === 'r_oven').label = F.station;
-  for (const id of ['pesca', 'pesca2']) pad(id).hint = pad(id).hint.replace('buraco', 'lago');
-  pad('price').hint = `Cada ${F.one} vale mais.`;
+  if (L.lenha === 'nunca') config.upgrades = config.upgrades.filter(d => d.id !== 'lenhador');
+  const oven = pad('forno'), plain = oven.text;
+  oven.label = F.station;
+  oven.text = (u, n, c) => (n === 1 ? F.stationHint : plain(u, n, c));
+  for (const id of ['pesca', 'pescador']) {
+    const d = pad(id), text = d.text;
+    d.text = (u, n, c) => text(u, n, c).replace('buraco', 'lago');
+  }
   config.stackKinds.cooked[0] = F.label;
   const G = config.retention.goals.types;
   G.serve.text = `Sirva {n} ${F.many}`;
@@ -122,15 +123,12 @@ function apply() {
   const L = look();
   Object.assign(config.world, L.world);
   if (L.scarves) config.theme.scarves = L.scarves;
-  config.cookTime *= L.cook ?? 1;
   config.wood.perBatch *= L.wood ?? 1;
   Object.assign(config.spoil, L.spoil);
   if (L.country) applyCountry(L);
   if (village.n || preview) config.tips[`vila${village.n}`] = `${villageName()}: ${L.rule}`;
   if (!village.n) return;
-  const [a, b] = costRange(), mid = (a + b) / 2, last = config.pads.length - 1;
-  config.pads.forEach((d, i) => { d.cost = nice(d.cost * (a + (b - a) * i / last)); });
-  config.repeat.forEach(d => { d.base = nice(d.base * b); });
+  const mid = midCost(village.n);   // os preços das melhorias crescem em upgrades.cost
   config.levels = config.levels.map(v => nice(v * mid));
   // prêmios acompanham a economia da vila para continuarem valendo a pena
   const R = config.retention, up = v => nice(v * mid);
@@ -140,9 +138,8 @@ function apply() {
   R.daily.rewards = R.daily.rewards.map(up);
 }
 
-export function init({ state }) {
-  apply();
-  village.owned.forEach(id => keep(state, id));
+export function init() {
+  apply();   // as lembranças (carga, passo) entram em upgrades.apply
   window.__village = { village, starsFor, costRange, villageName, nextStop, preview, pay };
 }
 

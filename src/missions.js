@@ -59,7 +59,7 @@ export function update(dt, { state, modal }) {
   mission.flash = Math.max(0, mission.flash - dt);
   const m = mission.cur;
   if (!m) {
-    if (Object.keys(state.unlocked).length < M.unlockPads || !crowds.some(c => c.queue.length)) return;
+    if (state.buys < M.unlockPads || !crowds.some(c => c.queue.length)) return;
     mission.wait -= dt;
     if (mission.wait <= 0) start(state);
     return;

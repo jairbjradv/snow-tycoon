@@ -15,9 +15,11 @@ export const state = {
   carryCap: config.carryCap,
   speedMul: 1,
   chefCount: 1,
-  registerLv: 0,      // nível da caixa registradora (pads 'caixa*')
-  unlocked: {},
-  regenMul: 1,        // pads 'pesca'/'pesca2' multiplicam a recarga do tanque
+  registerLv: 0,      // nível da caixa registradora (0 = sem caixa)
+  unlocked: {},       // o que já existe (upgrades.js)
+  buys: 0,            // total de níveis comprados
+  band: 0,            // faixa de demanda
+  regenMul: 1,        // multiplica a recarga do tanque
   level: 1,           // nível do restaurante (level.js)
   levelMul: 1,        // multiplicador de preço por nível
   totalEarned: 0,     // dinheiro ganho (só entradas; gastar em pads não reduz)

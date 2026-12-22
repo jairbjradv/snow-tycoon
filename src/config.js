@@ -1,4 +1,5 @@
 // Todos os números ajustáveis do jogo.
+const dec = v => String(Math.round(v * 100) / 100).replace('.', ',');
 export const config = {
   playerSpeed: 5.5,
   playerTurnRate: 14,       // suavização da rotação (1/s)
@@ -33,8 +34,8 @@ export const config = {
     auroraBoost: 1,
     floorSpots: ['54,150,165', '210,245,245'],
     light: { sky: 0xd8f0ff, ground: 0x9fa8d0, hemi: 1.35, sun: 0xfff0dc, sunPower: 2.1 },
-    // área do restaurante cercada (centro x,z e tamanho): precisa caber as filas
-    restaurant: { x: 0, z: -6, w: 36, d: 32 },
+    // área do restaurante cercada (centro x,z e tamanho): precisa caber as filas e o campo de melhorias (ao norte)
+    restaurant: { x: 0, z: -8.25, w: 36, d: 36.5 },
     fenceGate: 5,           // largura das aberturas na cerca frontal (sul)
     fenceGateXs: [11, -5.5],
     fenceGateEast: { z: -16.5, w: 5 },   // passagem na cerca leste (entrada da multidão vermelha)
@@ -68,20 +69,19 @@ export const config = {
   cookTime: 1.4,          // s que o chef cozinha cada peixe
 
   // stockMax/regen: estoque do tanque (peixes) e recarga base (peixes/s); pads 'pesca' multiplicam, 'pescador' soma
-  tank: { x: -12, z: -9.5, w: 5, d: 6, fishCount: 180, stockMax: 40, regen: 0.35,
+  tank: { x: -12, z: -9.5, w: 5, d: 6, fishCount: 180, stockMax: 24, regen: 0.3,
           zone: { x: -8.3, z: -9.5, radius: 1.9 } },
 
-  // ---- Ajudantes (pads 'pescador', 'carregador', 'carregador2'; lógica em helpers.js) ----
+  // ---- Ajudantes (melhorias 'pescador' e 'carregador'; lógica em helpers.js) ----
   helpers: {
-    fisher: { x: -15.1, z: -9.5, regen: 1.6 },                  // borda oeste do tanque; soma ao regen
-    // homes/drops: um ponto por carregador (afastados para não se sobreporem)
-    carrier: { homes: [{ x: -8.7, z: -7.9 }, { x: -7.3, z: -6.9 }], drops: [{ x: -5.2, z: -7.3 }, { x: -3.9, z: -7.8 }], speed: 3.6, cap: 5, loadStep: 0.12, dropStep: 0.1, wobble: 0.35,
-               pad2: { speedMul: 1.4, capAdd: 3 } },            // 'carregador2': +1 carregador e todos ficam mais rápidos
+    fisher: { x: -15.1, z: -9.5, regen: 0 },                    // borda oeste do tanque; regen soma ao do tanque (tabela da melhoria)
+    // homes/drops: um ponto por carregador (afastados para não se sobreporem); count/cap/speed vêm da melhoria
+    carrier: { homes: [{ x: -8.7, z: -7.9 }, { x: -7.3, z: -6.9 }], drops: [{ x: -5.2, z: -7.3 }, { x: -3.9, z: -7.8 }], count: 0, speed: 3.6, cap: 5, loadStep: 0.12, dropStep: 0.1, wobble: 0.35 },
   },
 
   // ---- Pedidos (peixes por cliente) e VIP ----
-  // byLevel[n-1] = pesos [1, 2, 3 peixes]; bonus = multiplicador do total por tamanho do pedido
-  orders: { byLevel: [[70, 22, 8], [60, 28, 12], [50, 33, 17], [40, 37, 23], [32, 40, 28], [25, 42, 33]], bonus: [1, 1.2, 1.5] },
+  // pesos de [1, 2, 3 peixes] em demand.bands; bonus = multiplicador do total por tamanho do pedido
+  orders: { bonus: [1, 1.2, 1.5] },
   vip: { chance: 0.04, mult: 5, color: 0xffc800, hatColor: 0xfff0a0, scale: 1.12 },
 
   // ---- Tema "Bichos do gelo": cores próprias dos personagens e do cenário (malhas em models.js) ----
@@ -107,8 +107,8 @@ export const config = {
 
   // ---- Desafio 1: paciência do 1º de cada fila + reputação (1..5 estrelas) ----
   patience: {
-    unlockPads: 3,          // nº de pads comprados para os clientes passarem a ter paciência
-    start: 130, perLevel: 5, perPad: 0.7, min: 60,   // s = max(min, start - perLevel*(nível-1) - perPad*(pads-unlockPads))
+    unlockPads: 3,          // nº de níveis comprados para os clientes passarem a ter paciência
+    start: 130, perLevel: 5, perPad: 0.5, min: 60,   // s = max(min, start - perLevel*(nível-1) - perPad*(níveis-unlockPads))
     fastFrac: 0.5,          // atendido usando até esta fração da paciência = "rápido"
     repStart: 3, gainFast: 0.04, gainOk: 0.01, loss: 0.3,   // estrelas por pedido / por cliente que desiste
     priceMul: [0.8, 0.9, 1.0, 1.15, 1.3],            // preço de venda com 1..5 estrelas (interpolado)
@@ -137,18 +137,8 @@ export const config = {
     keep: { time: 90 },
   },
 
-  // ---- Melhorias repetíveis (aparecem depois de comprar todos os pads); custo = base * growth^nível ----
-  repeat: [
-    // ocupam as vagas de padSlots, na ordem desta lista
-    { id: 'r_speed', icon: 'chevron', label: 'VELOCIDADE', base: 7000, growth: 1.6, max: 6,
-      effect: { mul: { 'state.speedMul': 1.05 } } },
-    { id: 'r_carry', icon: 'stack', label: 'CARGA +2', base: 6000, growth: 1.5, max: 8,
-      effect: { add: { 'state.carryCap': 2 } } },
-    { id: 'r_oven', icon: 'oven', label: 'FORNO', base: 8000, growth: 1.6, max: 6,
-      effect: { mul: { 'config.cookTime': 0.9 }, add: { 'config.wood.max': 2 } } },
-    { id: 'r_price', icon: 'money', label: 'PREÇO +8%', base: 9000, growth: 1.35,
-      effect: { mul: { 'config.salePrice': 1.08 } } },
-  ],
+  // indicador do gargalo (gargalo.js): amostra a cada `every` s, média móvel `smooth`, aparece acima de `show`
+  bottleneck: { every: 0.5, smooth: 0.12, show: 0.4, hide: 0.2 },
 
   // toasts mostrados só na 1ª vez que cada desafio aparece
   tips: {
@@ -156,8 +146,7 @@ export const config = {
     wood: 'O forno queima lenha! Pegue toras na pilha e leve até ele.',
     spoil: 'Peixe cozido parado estraga! Leve logo às barracas.',
     mission: 'Missão! Cumpra no tempo e ganhe um prêmio.',
-    repeat: 'Melhorias sem limite liberadas: suas moedas sempre têm uso!',
-    vila: 'Restaurante completo! O botão de baixo leva ao próximo destino.',
+    vila: 'Níveis suficientes para viajar! Use o botão de baixo.',
     full: 'Barracas cheias! Os chefs descansam até esvaziar.',
   },
   tipTime: 4.5,
@@ -232,7 +221,7 @@ export const config = {
            fishY: 0.66, fishFwd: 0.36, fishScale: 0.75 },   // peixe nas mãos de quem sai (x config.scale.customer)
   customerSpawnInterval: 4,     // s entre chegadas no mapa todo (cada multidão espera isto x nº de multidões abertas)
   spawnJitter: 0.25,            // variação aleatória do intervalo (+-25%)
-  maxQueue: 6,              // por multidão; pads 'queue1'/'queue2' sobem até 14
+  maxQueue: 6,              // por multidão; a melhoria CLIENTES sobe até demand.queueCap
   queueStart: 4,            // clientes já na fila ao iniciar (por multidão)
   serveTime: 0.35,          // s entre atendimentos quando há peixe na bandeja
   salePrice: 14,
@@ -248,60 +237,86 @@ export const config = {
   moneyScale: 0.6,
   // baú: max = moedas em voo desenhadas; maxCoins = moedas que saem de um baú cheio; lidTime = s que a tampa fica aberta
   chest: { max: 150, collectRadius: 1.3, interval: 0.05, flyTime: 0.3, flyIn: 0.4, arc: 0.6, mouthY: 0.55, maxCoins: 12, lidTime: 0.35 },
-  // caixa registradora (pads 'caixa', 'caixa2', 'caixa3'): intervalo de coleta por nível (s); autoCoins = moedas voando por baú
-  register: { x: 2.9, z: -2.6, intervals: [10, 5, 2], autoCoins: 4, flyTime: 0.6, arc: 1.6, stagger: 0.07,
+  // caixa registradora (melhoria 'caixa'; intervalos na tabela dela); autoCoins = moedas voando por baú
+  register: { x: 2.9, z: -2.6, autoCoins: 4, flyTime: 0.6, arc: 1.6, stagger: 0.07,
     // atendente ao lado oeste do balcão: posição relativa à caixa, giro (rad), escala; vest = colete e boné; cheer = s comemorando
     clerk: { x: -0.9, z: 0.2, ry: 0.65, scale: 1.05, vest: '#7a4fd0', typeSpeed: 16, cheer: 0.7 } },
   payFlyTime: 0.35,         // nota voando da torre até o pad
   floatText: { delay: 0.25 },       // s sem coletar até mostrar o "+$"
 
-  // ---- Plataformas de compra (cinza), em sequência ----
-  padSize: 1.8,
-  padRadius: 1.2,           // distância do centro para estar "em cima" da plataforma
-  padPayRate: 25,           // $ debitados por segundo (mínimo)
-  padPayTime: 4,            // s no máximo para quitar um pad caro (nunca abaixo de padPayRate)
-  // effect: add / mul / round / clamp / chefs; chaves 'state.x' ou 'config.x'. Ids 'oven','belt','hazard','expand' têm lógica própria.
-  // Vagas fixas no campo ao norte do buraco de pesca: cada pad que surge ocupa uma vaga livre e fica nela.
-  padSlots: [{ x: -12, z: -15.4 }, { x: -8.6, z: -15.4 }, { x: -12, z: -18.6 }, { x: -8.6, z: -18.6 }, { x: -5.2, z: -18.6 }],   // 5 vagas: 4 repetíveis + a caixa
-  padsShown: 3,             // pads fixos visíveis ao mesmo tempo (na ordem da lista)
-  // after: só surge depois de comprado aquele pad; hint: aviso quando surge
-  pads: [
-    { id: 'carry',  icon: 'stack',   label: 'CARGA +6',   cost: 300, hint: 'Carregue mais de uma vez.',
-      effect: { add: { 'state.carryCap': 6 } } },
-    { id: 'speed',  icon: 'chevron', label: 'VELOCIDADE', cost: 400, hint: 'Você anda mais rápido.',
-      effect: { mul: { 'state.speedMul': 1.2 } } },
-    { id: 'pesca',  icon: 'rod',     label: 'PESCA x2',   cost: 500, hint: 'O buraco enche 2x mais rápido.',
-      effect: { mul: { 'state.regenMul': 2 } } },
-    { id: 'oven',   icon: 'oven',    label: 'FORNO',      cost: 700, hint: 'O chef assa mais rápido (usa lenha).',
-      effect: { mul: { 'config.cookTime': 0.55 } } },
-    { id: 'belt',   icon: 'belt',    label: 'ESTEIRA',    cost: 1000, hint: 'O peixe cru vai sozinho ao chef.', effect: {} },
-    // min: só surge depois de N compras (quando recolher à mão começa a cansar)
-    { id: 'caixa',  icon: 'register', label: 'CAIXA',     cost: 900, min: 4, optional: true, hint: 'Recolhe os baús sozinha a cada 10 s.',
-      effect: { add: { 'state.registerLv': 1 } } },
-    { id: 'caixa2', icon: 'register', label: 'CAIXA Nv2', cost: 2600, after: 'caixa', min: 7, optional: true, hint: 'Agora a cada 5 s.',
-      effect: { add: { 'state.registerLv': 1 } } },
-    { id: 'caixa3', icon: 'register', label: 'CAIXA Nv3', cost: 6500, after: 'caixa2', min: 11, optional: true, hint: 'Agora a cada 2 s.',
-      effect: { add: { 'state.registerLv': 1 } } },
-    { id: 'lenhador', icon: 'helper', label: 'LENHADOR',  cost: 1400, after: 'oven', hint: 'Leva a lenha ao forno por você.', effect: {} },
-    { id: 'queue1', icon: 'crowd',   label: 'CLIENTES',   cost: 1800, hint: 'Chegam mais clientes.',
-      effect: { add: { 'config.maxQueue': 4 }, mul: { 'config.customerSpawnInterval': 0.75 } } },
-    { id: 'expand', icon: 'x',       label: 'EXPANDIR',   cost: 2400, hint: 'Abre uma nova fila de clientes.', effect: { crowd: 2 } },
-    { id: 'chef2',  icon: 'chef',    label: '2º CHEF',    cost: 2700, after: 'expand', hint: 'Mais um cozinheiro para dar conta.',
-      effect: { chefs: 1 } },
-    { id: 'pescador', icon: 'rod',   label: 'PESCADOR',   cost: 3100, hint: 'Ajuda a encher o buraco.', effect: {} },
-    { id: 'hazard', icon: 'belt',    label: 'ESTEIRA+',   cost: 4100, after: 'belt', hint: 'A esteira fica mais rápida.', effect: {} },
-    { id: 'serve',  icon: 'belt',    label: 'ESTEIRA SERVIR', cost: 5000, hint: 'O cozido vai sozinho às barracas.', effect: {} },
-    { id: 'price',  icon: 'money',   label: 'PREÇO x1.5', cost: 6000, hint: 'Cada peixe vale mais.',
-      effect: { mul: { 'config.salePrice': 1.5 }, round: ['config.salePrice'] } },
-    { id: 'carregador', icon: 'helper', label: 'CARREGADOR', cost: 7100, hint: 'Leva o peixe cru por você.', effect: {} },
-    { id: 'queue2', icon: 'crowd',   label: 'FILA MAIOR', cost: 8400, after: 'queue1', hint: 'Filas maiores e mais clientes.',
-      effect: { add: { 'config.maxQueue': 4 }, mul: { 'config.customerSpawnInterval': 0.75 } } },
-    { id: 'pesca2', icon: 'rod',     label: 'PESCA x1.6', cost: 9800, after: 'pesca', hint: 'O buraco enche ainda mais rápido.',
-      effect: { mul: { 'state.regenMul': 1.6 } } },
-    { id: 'serve2', icon: 'belt',    label: 'SERVIR+',    cost: 11300, after: 'serve', hint: 'Esteiras de servir mais rápidas.', effect: {} },
-    { id: 'carregador2', icon: 'helper', label: 'CARREGADOR 2', cost: 13200, after: 'carregador', hint: 'Mais um carregador.', effect: {} },
-    { id: 'expand2', icon: 'x',      label: 'EXPANDIR 2', cost: 15000, after: 'expand', hint: 'Abre a 4ª fila de clientes.', effect: { crowd: 3 } },   // abre a 4ª multidão (oeste)
+  // ---- Melhorias: TODAS ficam à vista no campo ao norte do buraco de pesca (pads.js; efeitos em upgrades.js) ----
+  padSize: 1.9,
+  padRadius: 1.15,          // distância do centro para estar "em cima" do ladrilho
+  padDwell: 0.45,           // s parado em cima antes de começar a pagar (atravessar o campo não gasta nada)
+  padInfoRadius: 1.7,       // a partir daqui aparece o cartão com a frase do efeito
+  padPayRate: 40,           // $ debitados por segundo (mínimo)
+  padPayTime: 3,            // s no máximo para quitar um ladrilho caro (nunca abaixo de padPayRate)
+  // grade 4 x 4 (slot = linha * 4 + coluna); linha 0 é a mais perto da cozinha
+  padSlots: [-15.7, -18.3, -20.9, -23.5].flatMap(z => [-12.85, -10.35, -7.85, -5.35].map(x => ({ x, z }))),
+
+  // Preço do nível L -> L+1 = base * upgradeGrowth^L (ou costs[L]). As tabelas têm o valor do nível 0 até o máximo.
+  // need[n] = o que falta para poder comprar o nível n: ['buys', total de níveis] ou [id, nível de outra melhoria]
+  upgradeGrowth: 1.55,
+  upgrades: [
+    { id: 'carga', slot: 0, icon: 'stack', label: 'CARGA', base: 140,
+      carry: [10, 13, 16, 18, 20, 22, 24, 26, 28, 30, 33], interval: [0.15, 0.138, 0.127, 0.117, 0.108, 0.1, 0.092, 0.085, 0.078, 0.072, 0.066],
+      text: (u, n) => `Leva ${u.carry[n]} nas costas e pega mais depressa.` },
+    { id: 'velocidade', slot: 1, icon: 'chevron', label: 'VELOCIDADE', base: 190,
+      speed: [1, 1.08, 1.15, 1.21, 1.27, 1.33, 1.39, 1.45, 1.5, 1.55, 1.62],
+      text: (u, n) => `Você anda ${Math.round((u.speed[n] - 1) * 100)}% mais rápido.` },
+    { id: 'pesca', slot: 2, icon: 'rod', label: 'PESCA', base: 160,
+      regen: [1, 1.4, 1.85, 2.35, 2.9, 3.5, 4.2, 5, 5.9, 6.9, 8], stock: [24, 30, 36, 42, 48, 54, 60, 66, 72, 76, 80],
+      text: (u, n, c) => `O buraco ganha ${dec(c.tank.regen * u.regen[n])} peixes por segundo e guarda ${u.stock[n]}.` },
+    { id: 'forno', slot: 3, icon: 'oven', label: 'FORNO', base: 300,
+      cook: [1.4, 0.9, 0.76, 0.66, 0.58, 0.52, 0.46, 0.41, 0.37, 0.33, 0.29], batch: [3, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7], wood: [14, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32],
+      text: (u, n) => (n === 1 ? 'Vira forno: assa mais rápido, mas queima lenha.' : `Lotes de ${u.batch[n]}, prontos em ${dec(u.cook[n])} s.`) },
+
+    { id: 'clientes', slot: 4, icon: 'crowd', label: 'CLIENTES', base: 220,
+      rate: [1, 1.08, 1.16, 1.24, 1.32, 1.4, 1.48, 1.56, 1.64, 1.72, 1.8], queue: [6, 6, 7, 7, 8, 8, 9, 9, 9, 10, 10],
+      text: (u, n) => `Chegam ${Math.round((u.rate[n] - 1) * 100)}% mais clientes; fila de até ${u.queue[n]}.` },
+    { id: 'preco', slot: 5, icon: 'money', label: 'PREÇO', base: 240,
+      mul: [1, 1.11, 1.22, 1.34, 1.47, 1.61, 1.76, 1.92, 2.1, 2.3, 2.5],
+      text: (u, n) => `Cada venda vale ${Math.round((u.mul[n] - 1) * 100)}% a mais.` },
+    // intervals: s entre coletas em cada nível (índice 0 = nível 1)
+    { id: 'caixa', slot: 6, icon: 'register', label: 'CAIXA', base: 450,
+      intervals: [10, 8.5, 7, 5.8, 5, 4.2, 3.5, 2.9, 2.4, 2], need: { 1: [['buys', 6]] },
+      text: (u, n) => `Recolhe os baús sozinha a cada ${dec(u.intervals[n - 1])} s.` },
+    { id: 'chef2', slot: 7, icon: 'chef', label: '2º CHEF', costs: [2500], need: { 1: [['forno', 3]] },
+      text: () => 'Mais um cozinheiro: dobra o preparo.' },
+
+    { id: 'pescador', slot: 8, icon: 'rod', label: 'PESCADOR', base: 500, need: { 1: [['pesca', 2]] },
+      add: [0, 0.4, 0.6, 0.8, 1.05, 1.3, 1.6, 1.9, 2.25, 2.6, 3],
+      text: (u, n) => `${n === 1 ? 'Contrata uma lontra: ' : ''}+${dec(u.add[n])} peixes por segundo no buraco.` },
+    { id: 'carregador', slot: 9, icon: 'helper', label: 'CARREGADOR', base: 700, need: { 1: [['buys', 10]] },
+      count: [0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2], cap: [0, 4, 5, 6, 7, 8, 8, 9, 10, 11, 12], speed: [0, 3.4, 3.6, 3.9, 4.2, 4.6, 5.1, 5.4, 5.7, 6, 6.4],
+      text: (u, n) => (n === 1 ? `Contrata: leva o peixe cru, ${u.cap[1]} por viagem.` : n === 6 ? 'Entra o 2º carregador!' : `${u.cap[n]} peixes por viagem e passo mais rápido.`) },
+    { id: 'lenhador', slot: 10, icon: 'helper', label: 'LENHADOR', base: 400, need: { 1: [['forno', 1]] },
+      cap: [0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14], speed: [0, 3.2, 3.5, 3.8, 4.1, 4.4, 4.7, 5, 5.3, 5.6, 6],
+      text: (u, n) => `${n === 1 ? 'Contrata: ' : ''}leva ${u.cap[n]} toras por viagem ao forno.` },
+    { id: 'esteira', slot: 11, icon: 'belt', label: 'ESTEIRA', costs: [900, 5000], need: { 1: [['buys', 4]], 2: [['buys', 22]] },
+      text: (u, n) => (n === 1 ? 'O peixe cru vai sozinho ao chef.' : 'Esteira de peixe cru mais de 2x mais rápida.') },
+
+    { id: 'servir', slot: 13, icon: 'belt', label: 'SERVIR', costs: [2500, 10000], need: { 1: [['buys', 14]], 2: [['buys', 36]] },
+      text: (u, n) => (n === 1 ? 'O cozido vai sozinho às barracas.' : 'Esteiras de servir 2x mais rápidas.') },
+    { id: 'fila', slot: 14, icon: 'x', label: 'NOVA FILA', costs: [2000, 14000], need: { 1: [['clientes', 2]], 2: [['clientes', 5]] },
+      text: (u, n) => `Abre a ${n + 2}ª fila: chegam 25% mais clientes.` },
   ],
+
+  // ---- Demanda: cresce com o que se compra (total de níveis), nunca com o tempo ----
+  // rate x chegada de clientes; orders = pesos de pedidos de [1, 2, 3 peixes]
+  demand: {
+    bands: [
+      { at: 0, rate: 1, orders: [70, 22, 8] }, { at: 5, rate: 1.25, orders: [62, 27, 11] }, { at: 12, rate: 1.55, orders: [52, 32, 16] },
+      { at: 22, rate: 1.85, orders: [42, 36, 22] }, { at: 35, rate: 2.15, orders: [34, 39, 27] }, { at: 52, rate: 2.8, orders: [28, 40, 32] },
+      { at: 75, rate: 3.6, orders: [20, 40, 40] },
+    ],
+    orders: null,         // país com pedidos próprios (México) troca os pesos de todas as faixas
+    perQueue: 0.25,       // cada fila além das 2 primeiras traz +25% de clientes
+    queueCap: 10,         // teto de clientes por fila: a fila nunca vira um amontoado
+    tip: 'A fama cresceu! Chegam mais clientes e os pedidos aumentam.',
+  },
+  // viajar: total de níveis comprados neste destino (a caixa e o resto contam igual)
+  travel: { levels: 60 },
 
   // ---- Viagem (village.js): com todos os ladrilhos comprados viaja-se ao próximo destino; depois do último repete mais caro ----
   // world/scarves substituem o visual; price = multiplicador de venda; cook x cookTime; wood x lenha por fornada; spoil = novos limites
@@ -310,7 +325,7 @@ export const config = {
   villages: {
     list: [
       { id: 'geleira', name: 'Vila da Geleira', rule: 'Gelo azul e céu claro. Onde tudo começou.' },
-      { id: 'brasil', name: 'Brasil', country: true, ticket: 100000,
+      { id: 'brasil', name: 'Brasil', country: true, ticket: 150000,
         souvenir: { icon: '🪢', name: 'Rede de Balanço', text: 'renda com o jogo fechado +50%', away: 1.5 },
         rule: 'Pastel com caldo: pedido de 2 ou mais leva um copo de caldo de cana e paga +35%.', combo: 0.35,
         food: { one: 'pastel', many: 'pastéis', label: 'PASTEL', verb: 'Frite', take: 'Pegue o pastel!', busy: 'O chef está fritando…', spoiled: 'Pastel pronto murchando!',
@@ -321,7 +336,7 @@ export const config = {
           patch: 'rgba(255,244,205,.4)', crack: 'rgba(150,100,50,.28)', edge: '120,180,90', water: ['#0b4a52', '#1f93a0'], rim: ['#d9b071', '#e6c38f', '#7fbf5a'],
           light: { sky: 0xfff4e0, ground: 0xa8a878, hemi: 1.3, sun: 0xffedc0, sunPower: 2.1 } },
         scarves: [['#1f9d55', '#188446', '#2bb566'], ['#f2b21f', '#e09e10', '#ffc437'], ['#1f6fd0', '#195cb0', '#2f85ea'], ['#e4555f', '#cc3f4b', '#f26a73']] },
-      { id: 'japao', name: 'Japão', country: true, ticket: 380000,
+      { id: 'japao', name: 'Japão', country: true, ticket: 500000,
         souvenir: { icon: '🪭', name: 'Leque de Papel', text: 'você anda 10% mais rápido', speed: 1.1 },
         rule: 'Sushi fresquinho: sem fogo e sem lenha, e pedido servido depressa paga +40%.', fastBonus: 0.4, lenha: 'nunca',
         food: { one: 'sushi', many: 'sushis', label: 'SUSHI', verb: 'Corte', take: 'Pegue o sushi!', busy: 'O chef está cortando…', spoiled: 'Sushi passando do ponto!',
@@ -332,7 +347,7 @@ export const config = {
           patch: 'rgba(255,185,208,.6)', crack: 'rgba(110,85,45,.3)', edge: '255,205,220', water: ['#123a52', '#2a7f92'], rim: ['#8a8f9c', '#b5bac6', '#6f8f58'],
           light: { sky: 0xfff0f4, ground: 0xa89098, hemi: 1.3, sun: 0xffe2d0, sunPower: 1.9 } },
         scarves: [['#2b3f8c', '#223478', '#3650a8'], ['#d93a4a', '#c02c3c', '#ea505f'], ['#2f9c8a', '#278676', '#3bb5a1'], ['#e88bb0', '#d6749b', '#f4a3c4']] },
-      { id: 'italia', name: 'Itália', country: true, ticket: 700000,
+      { id: 'italia', name: 'Itália', country: true, ticket: 900000,
         souvenir: { icon: '🥖', name: 'Rolo de Massa', text: 'cada venda vale +10%', sale: 1.1 },
         rule: 'Forno a lenha desde o começo: busque toras, e cada pizza vale +40%.', price: 1.4, lenha: 'sempre',
         food: { one: 'pizza', many: 'pizzas', label: 'PIZZA', verb: 'Asse', take: 'Pegue a pizza!', busy: 'O chef está assando…', spoiled: 'Pizza pronta esfriando!',
@@ -343,7 +358,7 @@ export const config = {
           patch: 'rgba(255,228,196,.28)', crack: 'rgba(100,45,25,.4)', edge: '225,215,160', water: ['#0a3a62', '#1c7fb0'], rim: ['#cfc2a0', '#e8dcc0', '#8a9a55'],
           light: { sky: 0xfff6e8, ground: 0xa89878, hemi: 1.25, sun: 0xffe8c0, sunPower: 2 } },
         scarves: [['#2f8f4e', '#277a42', '#3aa85e'], ['#d93a2f', '#c02e24', '#ea4f43'], ['#f1ead8', '#e0d8c2', '#fff8e8'], ['#2a5fb0', '#22509a', '#3673cc']] },
-      { id: 'mexico', name: 'México', country: true, ticket: 1300000,
+      { id: 'mexico', name: 'México', country: true, ticket: 1600000,
         souvenir: { icon: '🧺', name: 'Cesto Trançado', text: 'carga nas costas +3', carry: 3 },
         rule: 'Fome de taco: quase todo mundo pede 2 ou 3 de uma vez, e pedido grande paga mais.', orders: [[12, 33, 55]],
         food: { one: 'taco', many: 'tacos', label: 'TACO', verb: 'Prepare', take: 'Pegue o taco!', busy: 'O chef está na chapa…', spoiled: 'Taco pronto amolecendo!',
@@ -378,13 +393,13 @@ export const config = {
     ],
     // enfeites das vilas novas: [x, z, escala], em cantos livres (não atrapalham filas nem ladrilhos)
     spots: [[2.6, 2.4, 1], [5.6, 6.2, 1.2], [-1, 7.6, 0.8], [-12, 3.4, 1.1], [-15.4, 7.2, 0.9], [-9.4, 8.2, 0.7], [14.6, 1.6, 1], [15, -6.4, 0.8],
-      [-20.6, -10, 1.3], [20.6, -4, 1.2], [-9, -24.6, 1.1], [7, -24.8, 1.3], [-10, 12.6, 1], [3, 12.8, 1.2]],
+      [-20.6, -10, 1.3], [20.6, -4, 1.2], [-9, -28.6, 1.1], [7, -28.8, 1.3], [-10, 12.6, 1], [3, 12.8, 1.2]],
   },
   // ---- Prestígio ("Estrelas do Norte"): bônus permanente; custos da vila nova sobem pouco no começo e muito no fim ----
   prestige: {
     costStart: 1.3, costEnd: 4.5,   // 2ª vila: custo do 1º ladrilho x1,3 até o último x4,5
     costGrow: 1.5,                  // cada vila seguinte multiplica os dois
-    starEvery: 8500,                // estrelas = renda da vila / (starEvery x custo médio da vila)
+    starEvery: 6000,                // estrelas = renda da vila / (starEvery x custo médio da vila)
     priceStar: 0.08,                // +8% de preço por estrela
     speedStar: 0.015, speedMax: 0.6,   // +1,5% de velocidade (você e ajudantes), até +60%
   },
@@ -494,7 +509,9 @@ export const config = {
   save: { key: 'snowTycoon.save.v1', version: 1, interval: 5,
     // custos da versão anterior: só para converter o pagamento parcial de um save antigo (save sem `cost`)
     oldCosts: { carry: 65, speed: 90, chef2: 140, pesca: 90, oven: 200, belt: 260, lenhador: 190, queue1: 220, expand: 280, pescador: 150, hazard: 300, serve: 360, price: 340, carregador: 200, queue2: 300, pesca2: 180, serve2: 420, carregador2: 280, expand2: 300 },
-    oldRepeat: { r_speed: [250, 1.6], r_carry: [250, 1.55], r_oven: [300, 1.6], r_price: [400, 1.45] } },   // [base, growth]
+    oldRepeat: { r_speed: [250, 1.6], r_carry: [250, 1.55], r_oven: [300, 1.6], r_price: [400, 1.45] },   // [base, growth]
+    oldRequired: ['carry', 'speed', 'pesca', 'oven', 'belt', 'lenhador', 'queue1', 'expand', 'chef2', 'pescador', 'hazard', 'serve', 'price', 'carregador', 'queue2', 'pesca2', 'serve2', 'carregador2', 'expand2'],
+    oldTickets: { brasil: 100000, japao: 380000, italia: 700000, mexico: 1300000 } },
   tutorial: { arrowColor: 0xff8a5b, arrowSize: 1.5, arrowHeight: 3.2 },
 
   updateCheckEvery: 180,    // s entre buscas por versão nova publicada (update.js)

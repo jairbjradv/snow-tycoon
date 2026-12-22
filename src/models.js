@@ -1009,7 +1009,9 @@ export function makeTable(w = 2.6, d = 1.6, h = 0.45) {
 }
 
 /** Ladrilho redondo de gelo no chão, com ícone, número e rótulo.
- *  style 'blue' | 'gray' (compra) | 'red' (setStyle troca depois). Devolve { group, size, setText, setLabel, setStyle }. */
+ *  style 'blue' | 'gray' (compra) | 'red' | 'locked' | 'max' (setStyle troca depois).
+ *  set({ style, sub, text, coin }): ladrilho de melhoria, com a linha "Nv x/10"; só redesenha quando muda.
+ *  Devolve { group, size, setText, setStyle, set }. */
 export function makePad(icon, text = '', style = 'blue', size = 2.2, label = '') {
   const S = 256, cv = canvas(S), g = cv.getContext('2d');
   const tex = canvasTex(cv);
@@ -1022,11 +1024,21 @@ export function makePad(icon, text = '', style = 'blue', size = 2.2, label = '')
     blue: { fill: '#1d9fb0', hi: '#4fd0d4', edge: '#dcfbff', num: '#ffffff', numLine: '#0a3f52' },
     gray: { fill: '#1d3158', hi: '#3a5c8c', edge: '#cdeeff', num: '#ffd85a', numLine: '#0b1830' },
     red: { fill: '#cf3d63', hi: '#f06d88', edge: '#ffd5de', num: '#ffffff', numLine: '#5a0f22' },
+    locked: { fill: '#66738c', hi: '#8b98ae', edge: '#c3ccda', num: '#eef2f8', numLine: '#2b3446' },
+    max: { fill: '#a8740a', hi: '#eebb3c', edge: '#fff3b0', num: '#ffffff', numLine: '#5a3a00' },
   };
-  let txt = text;
+  let txt = text, lv = null, withCoin = true, key = '';
+  // texto centrado que encolhe até caber em `w`
+  const fit = (str, x, y, px, w, font = 'Arial Black, Arial, sans-serif') => {
+    g.font = `900 ${px}px ${font}`;
+    const k = Math.min(px, Math.floor(px * w / g.measureText(str).width));
+    g.font = `900 ${k}px ${font}`;
+    g.strokeText(str, x, y); g.fillText(str, x, y);
+  };
   function draw() {
     const pal = PAL[style], C = S / 2;
     g.clearRect(0, 0, S, S);
+    g.globalAlpha = style === 'locked' ? 0.7 : 1;
     g.save(); g.shadowColor = 'rgba(10,30,60,.45)'; g.shadowBlur = 12; g.shadowOffsetY = 6;
     disc(g, C, C - 3, 119, pal.edge, null); g.restore();
     const gr = g.createRadialGradient(C - 30, C - 50, 10, C, C, 118); gr.addColorStop(0, pal.hi); gr.addColorStop(1, pal.fill);
@@ -1048,7 +1060,21 @@ export function makePad(icon, text = '', style = 'blue', size = 2.2, label = '')
       g.fillStyle = 'rgba(8,20,44,.9)'; g.beginPath(); g.roundRect(C - bw / 2, 34, bw, 44, 18); g.fill();
       g.fillStyle = '#fff'; g.fillText(label, C, 58);
     }
-    if (txt !== '') {
+    if (lv != null) {   // melhoria: ícone, nível e preço (ou requisito / MÁX)
+      g.globalAlpha = style === 'locked' ? 0.45 : 1;
+      ic?.(g, C, 105, 30);
+      g.globalAlpha = 1;
+      g.lineWidth = 7; g.strokeStyle = pal.numLine; g.fillStyle = '#fff';
+      fit(lv, C, 147, 34, 190);
+      g.lineWidth = 10; g.fillStyle = pal.num;
+      if (withCoin) {
+        g.font = '900 52px Arial Black, Arial, sans-serif';
+        const tw = g.measureText(String(txt)).width, x0 = C - (tw + 44) / 2;
+        coinShape(g, x0 + 19, 190, 19);
+        g.textAlign = 'left'; g.strokeText(String(txt), x0 + 44, 192); g.fillStyle = pal.num; g.fillText(String(txt), x0 + 44, 192);
+      } else fit(String(txt), C, 190, style === 'max' ? 52 : 30, 168);
+      g.textAlign = 'center';
+    } else if (txt !== '') {
       ic?.(g, C, label ? 115 : 100, 40);
       g.font = '900 60px Arial Black, Arial, sans-serif';
       const str = String(txt), tw = g.measureText(str).width, x0 = C - (tw + 48) / 2;
@@ -1059,7 +1085,15 @@ export function makePad(icon, text = '', style = 'blue', size = 2.2, label = '')
     tex.needsUpdate = true;
   }
   draw();
-  return { group, size, setText(t) { txt = t; draw(); }, setLabel(l) { label = l; draw(); }, setStyle(st) { if (st !== style) { style = st; draw(); } } };
+  return {
+    group, size, setText(t) { txt = t; draw(); }, setStyle(st) { if (st !== style) { style = st; draw(); } },
+    set(o) {
+      const k = `${o.style}|${o.sub}|${o.text}`;
+      if (k === key) return;
+      key = k; style = o.style; lv = o.sub; txt = o.text; withCoin = o.coin;
+      draw();
+    },
+  };
 }
 
 /** Forno-iglu de pedra com boca de fogo, chaminé e cata-vento que gira cozinhando. { group, valve, tick(time, level) } (frente = +z). */

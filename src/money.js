@@ -4,7 +4,7 @@ import { makeBill, makeBillInstances, makeChest, makeRegister } from './models.j
 import { fly } from './stations.js';
 import { popText } from './fx.js';
 import { fmt } from './state.js';
-import { canMove } from './village.js';
+import { allMaxed, def } from './upgrades.js';
 
 const C = config.chest, R = config.register;
 // um baú por barraca: value = moedas guardadas (save); incoming = parte ainda voando até ele; n = vendas guardadas
@@ -112,16 +112,16 @@ export function update(dt, ctx) {
     if (c) { tCollect = 0; collect(ctx, c); }
   }
 
-  const lv = Math.min(state.registerLv, R.intervals.length);
+  const intervals = def('caixa').intervals, lv = Math.min(state.registerLv, intervals.length);
   register.group.visible = lv > 0;
   if (lv > 0) {
     register.tick(dt);
     tAuto += dt;
-    if (tAuto >= R.intervals[lv - 1]) { tAuto = 0; autoCollect(state); }
+    if (tAuto >= intervals[lv - 1]) { tAuto = 0; autoCollect(state); }
   }
 
-  // fim do jogo: sem mais pads, a torre de notas não tem para onde ir -> as notas vão embora sozinhas
-  if (canMove(state)) {
+  // fim do jogo: tudo no máximo, a torre de notas não tem para onde ir -> as notas vão embora sozinhas
+  if (allMaxed()) {
     drainT += dt;
     if (drainT >= 0.07 && stack.count('money') > 0) {
       drainT = 0;

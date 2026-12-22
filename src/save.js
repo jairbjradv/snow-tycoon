@@ -1,6 +1,7 @@
 import { config } from './config.js';
 import { kitchen } from './stations.js';
 import * as pads from './pads.js';
+import * as up from './upgrades.js';
 import * as money from './money.js';
 import * as audio from './audio.js';
 import { tut } from './tutorial.js';
@@ -25,13 +26,13 @@ export function snapshot() {
   return {
     v: S.version, t: retention.seenAt(),
     money: state.money, totalEarned: state.totalEarned, level: state.level,
-    pads: pads.boughtIds(), padProgress: pads.progress(),   // o nível da caixa vem dos pads 'caixa*'
+    ...up.snapshot(), falta: pads.snapshot(), livre: village.free,   // níveis (nv) e o que já foi pago do próximo
     chests: money.snapshot(),
     kitchen: { raw: kitchen.rawStock, cooked: kitchen.cooked, trays: kitchen.trays.map(t => t.stock), tank: kitchen.tankStock },
     player: { x: p.x, z: p.z },
     muted: audio.isMuted(), tutorialDone: tut.done,
     // campos dos desafios: opcionais (saves antigos usam os padrões), por isso a versão continua 1
-    reputation: state.reputation, wood: wood.fuel, repeat: pads.repeatState(), tips: Object.keys(state.tips),
+    reputation: state.reputation, wood: wood.fuel, tips: Object.keys(state.tips),
     volta: retention.snapshot(),
     album: albumMod.album.found, avatar: albumMod.album.avatar, eventWait: ev.wait,
     village: village.n, stars: village.stars,   // saves antigos não têm: vila 0, sem estrelas
@@ -49,7 +50,7 @@ export function moveVillage() {
   log.add('>' + to.id);
   const d = snapshot();
   const next = {
-    reg: d.reg,
+    reg: d.reg, nv: {},
     v: S.version, t: Date.now(), village: village.n + 1, stars: village.stars + starsFor(ctx.state.totalEarned),
     pais: to.id, giro: to.lap, selos: [...new Set([...village.stamps, to.id])],
     compras: d.compras, pago: d.pago, marcos: d.marcos,
@@ -85,14 +86,14 @@ const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
 
 export function restore(d) {
   const { state, player } = ctx;
-  pads.restore(Array.isArray(d.pads) ? d.pads : [], d.padProgress);
-  pads.restoreRepeat(d.repeat);   // depois dos pads fixos (aplica os multiplicadores por cima)
+  const old = pads.restore(d);   // save antigo: ladrilhos viram níveis e o pago pela metade volta em moedas
+  if (old.free) village.free = true;
   money.restore(d.chests);
   state.reputation = Math.min(5, Math.max(1, num(d.reputation, config.patience.repStart)));
   if (Array.isArray(d.wood)) d.wood.forEach((v, i) => { if (i < wood.fuel.length && Number.isFinite(v)) wood.fuel[i] = Math.min(config.wood.max, Math.max(0, v)); });
   if (Array.isArray(d.tips)) d.tips.forEach(id => { state.tips[id] = true; });
   state.nick = cleanName(d.apelido); state.played = Math.max(0, num(d.tempo));
-  state.money = Math.max(0, num(d.money)); state.totalEarned = Math.max(0, num(d.totalEarned));
+  state.money = Math.max(0, num(d.money)) + old.refund; state.totalEarned = Math.max(0, num(d.totalEarned));
   const L = config.levels; let lv = 1;
   while (lv < L.length && state.totalEarned >= L[lv]) lv++;
   lv = Math.max(lv, Math.min(L.length, Math.floor(num(d.level, 1))));   // limiares mudaram: o nível salvo não cai

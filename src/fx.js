@@ -2,7 +2,6 @@ import { fmt } from './state.js';
 import * as THREE from 'three';
 import { config } from './config.js';
 import { makeParticles, makeFlashRing, makeBillInstances, makeEmoji, coinIcon } from './models.js';
-import { canMove } from './village.js';
 import { motion, spring } from './feel.js';
 
 // squash/stretch do pinguim (só a malha; posição e zonas não mudam)
@@ -116,11 +115,11 @@ export function init(ctx) {
     hudRoot.appendChild(el); texts.push(el);
   }
   ctx.state.on('padBought', e => {
-    if (!e.repeat && !config.pads.find(d => d.id === e.id).optional && canMove(ctx.state) && !playedLast) { playedLast = true; startRain(); }
+    if (e.travel && !playedLast) { playedLast = true; startRain(); }
     // compra: explosão colorida, anel duplo de onda
     PAD_COLORS.forEach((c, i) => burst(e.pos.x, e.pos.z, c, 10, { ring: i === 0, y: 0.5, up: 1.15 }));
     ringAt(e.pos.x, e.pos.z, 0xffe27a, F.ring.size * 0.7, 0.12);
-    if (e.id === 'oven') config.chef.fires.forEach(f => burst(f.x, f.z, 0x7fd0ff, 16));
+    if (e.unlock.includes('oven')) config.chef.fires.forEach(f => burst(f.x, f.z, 0x7fd0ff, 16));
   });
   // nível: confete em volta do jogador + anel dourado
   ctx.state.on('levelUp', () => {

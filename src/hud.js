@@ -150,8 +150,7 @@ export function init(ctx) {
   pileEl.className = 'chip';
 
   // a dica "Pegue peixes no buraco!" é o passo 2 do tutorial.js
-  toastEl = el('position:absolute;top:38%;left:50%;transform:translate(-50%,-50%) scale(.6);padding:8px 26px;border-radius:18px;background:#8ff0e4;border:3px solid #14264a;color:#14264a;font:900 30px system-ui,sans-serif;opacity:0;transition:opacity .2s,transform .35s cubic-bezier(.3,1.7,.5,1);pointer-events:none;', root);
-  toastEl.textContent = 'NOVO!';
+  toastEl = el('position:absolute;top:38%;left:50%;transform:translate(-50%,-50%) scale(.6);padding:8px 26px;border-radius:18px;background:#8ff0e4;border:3px solid #14264a;color:#14264a;font:900 28px system-ui,sans-serif;white-space:nowrap;opacity:0;transition:opacity .2s,transform .35s cubic-bezier(.3,1.7,.5,1);pointer-events:none;', root);
   lvToast = el('position:absolute;top:30%;left:50%;transform:translate(-50%,-50%) scale(.5);padding:10px 32px;border-radius:24px;background:linear-gradient(#ffe27a,#ff9a4a);color:#4a1f00;font:900 46px system-ui,sans-serif;border:4px solid #fff3b0;text-shadow:0 3px 0 rgba(255,255,255,.55);opacity:0;transition:opacity .25s,transform .35s cubic-bezier(.3,1.6,.5,1);pointer-events:none;white-space:nowrap;', root);
 
   ctx.state.on('levelUp', ({ level }) => {
@@ -173,7 +172,8 @@ export function init(ctx) {
     if (comboN < J.combo.min) return;
     comboEl.textContent = `COMBO x${comboN}`; comboEl.style.opacity = '1'; comboPunch.kick(0.3);
   });
-  ctx.state.on('padBought', () => {
+  ctx.state.on('padBought', e => {
+    toastEl.textContent = e.max ? `${e.label} MÁX!` : e.lv === 1 ? 'NOVO!' : `${e.label} Nv${e.lv}`;
     toastEl.style.opacity = '1';
     toastEl.style.transform = 'translate(-50%,-50%) scale(1)';
     clearTimeout(toastTimer);

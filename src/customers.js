@@ -8,8 +8,8 @@ import { saleBonus } from './village.js';
 
 // ---- paciência e reputação ----
 const PT = config.patience;
-export const patienceOn = state => Object.keys(state.unlocked).length >= PT.unlockPads;
-export const patienceMax = state => Math.max(PT.min, PT.start - PT.perLevel * (state.level - 1) - PT.perPad * (Object.keys(state.unlocked).length - PT.unlockPads));
+export const patienceOn = state => state.buys >= PT.unlockPads;
+export const patienceMax = state => Math.max(PT.min, PT.start - PT.perLevel * (state.level - 1) - PT.perPad * (state.buys - PT.unlockPads));
 export function priceMul(state) {
   const k = Math.min(4, Math.max(0, state.reputation - 1)), i = Math.min(3, Math.floor(k));
   return PT.priceMul[i] + (PT.priceMul[i + 1] - PT.priceMul[i]) * (k - i);
@@ -29,12 +29,12 @@ export function promoteVip(n) {
 }
 
 const CAP = 600;   // capacidade das instâncias (todas as multidões)
-let st = null;     // state (guardado no init): nível, para sortear pedidos
+let st = null;     // state (guardado no init): faixa de demanda, para sortear pedidos
 
-// Sorteia o pedido: VIP (config.vip.chance) pede 3; os demais 1..3 por pesos de config.orders.byLevel[nível-1]
+// Sorteia o pedido: VIP (config.vip.chance) pede 3; os demais 1..3 pelos pesos da faixa de demanda
 function rollOrder() {
   if (Math.random() < config.vip.chance) return { order: 3, vip: true };
-  const W = config.orders.byLevel, w = W[Math.min(st.level, W.length) - 1], tot = w[0] + w[1] + w[2];
+  const D = config.demand, w = D.orders ?? D.bands[st.band].orders, tot = w[0] + w[1] + w[2];
   let r = Math.random() * tot, n = 1;
   while (n < 3 && r >= w[n - 1]) { r -= w[n - 1]; n++; }
   return { order: n, vip: false };
@@ -51,7 +51,7 @@ function slotPos(cr, idx, out) {
   const q = cr.cfg.queue, col = Math.floor(idx / q.perCol), r = idx % q.perCol, row = col % 2 ? q.perCol - 1 - r : r;
   return out.set(q.x + q.dx * row * config.rowSpacing + q.sx * col * config.colSpacing, 0, q.z + q.dz * row * config.rowSpacing + q.sz * col * config.colSpacing);
 }
-const crowdCap = cr => Math.min(config.maxQueue, cr.cfg.queue.perCol * cr.cfg.queue.cols);
+export const crowdCap = cr => Math.min(config.maxQueue, config.demand.queueCap, cr.cfg.queue.perCol * cr.cfg.queue.cols);
 
 // lugar do cliente na fila: slot + desalinhamento próprio (o primeiro fica certinho na bandeja)
 function target(c, out) {
@@ -60,8 +60,11 @@ function target(c, out) {
   return out;
 }
 
-// intervalo até a próxima chegada: o total do mapa não cresce com mais multidões abertas
-const spawnDelay = () => config.customerSpawnInterval * config.crowds.filter(c => c.active).length * (1 + (Math.random() * 2 - 1) * config.spawnJitter);
+// intervalo até a próxima chegada de cada fila: o total do mapa sobe com a demanda e um pouco a cada fila nova
+const spawnDelay = () => {
+  const n = config.crowds.filter(c => c.active).length;
+  return config.customerSpawnInterval * n / (1 + config.demand.perQueue * (n - 2)) * (1 + (Math.random() * 2 - 1) * config.spawnJitter);
+};
 
 function spawn(cr, atSlot) {
   // raro: toma o lugar de uma chegada comum (um por vez no mapa)

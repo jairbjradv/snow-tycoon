@@ -73,7 +73,7 @@ export function update(dt, { state, player, modal }) {
   if (modal || !dt) return;   // painel aberto: o relógio do evento não corre
   time += dt;
   if (!ev.cur) {
-    if (Object.keys(state.unlocked).length < E.unlockPads) return;
+    if (state.buys < E.unlockPads) return;
     ev.wait ??= nextWait();
     ev.wait -= dt;
     if (ev.wait <= 0) start();

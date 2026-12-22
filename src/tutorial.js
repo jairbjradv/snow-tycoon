@@ -26,14 +26,14 @@ const STEPS = [
   { tip: () => (kitchen.cooked > 0 ? config.food.take : config.food.busy), at: () => cookedP, ok: () => seen.cooked > 0 },
   { tip: 'Leve até a barraca!', at: () => config.crowds[0].tray, ok: () => seen.tray > 0 },
   { tip: 'Encoste no baú para pegar as moedas!', at: () => chests.find(c => ready(c) > 0) || chests[0], ok: () => seen.bill > 0 },
-  { tip: 'Pague o ladrilho de melhoria!', at: () => { const c = pads.current(); return c ? c.pos : config.crowds[0].cash; }, ok: () => seen.pad > 0 },
+  { tip: () => { const c = pads.current(); return c ? `Melhorias no canto de cima: pare em ${c.label}!` : 'Junte moedas!'; }, at: () => pads.current()?.pos ?? config.crowds[0].cash, ok: () => seen.pad > 0 },
 ];
 
 function finish(ctx) {
   tut.done = true;
   arrow.visible = false;
-  tip.textContent = 'Muito bem! Continue melhorando o restaurante';
-  hideT = 2.8;
+  tip.textContent = 'Muito bem! Cada melhoria traz mais clientes: veja o que está faltando.';
+  hideT = 4.5;
 }
 
 export function init(ctx) {
@@ -57,7 +57,7 @@ export function update(dt, ctx) {
   if (tut.done) { if (arrow) arrow.visible = false; return; }   // ex.: save restaurado com o jogo já aberto
   const p = ctx.player.group.position;
   // comprou um pad (mesmo pulando etapas ou por restauração silenciosa): tutorial concluído
-  if (seen.pad > 0 || Object.keys(ctx.state.unlocked).length) tut.step = STEPS.length;
+  if (seen.pad > 0 || ctx.state.buys) tut.step = STEPS.length;
   while (tut.step < STEPS.length && STEPS[tut.step].ok(p)) tut.step++;
   if (tut.step >= STEPS.length) { finish(ctx); return; }
   const s = STEPS[tut.step], at = s.at();

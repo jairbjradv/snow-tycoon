@@ -5,8 +5,8 @@ import { kitchen, takeTankFish, deliverRaw } from './stations.js';
 import { helperMul } from './events.js';
 import { speedBonus } from './village.js';
 
-// Ajudantes: pescador (pad 'pescador', só anima; o regen é somado em stations.tankRegen) e
-// carregadores (pads 'carregador' / 'carregador2'): tanque -> pega até `cap` peixes -> mesa/plataforma CRU.
+// Ajudantes: pescador (melhoria 'pescador', só anima; o regen é somado em stations.tankRegen) e
+// carregadores (melhoria 'carregador'): tanque -> pega até `cap` peixes -> mesa/plataforma CRU.
 // Estados do carregador: idle -> load -> toDrop -> unload -> toHome -> idle
 const carriers = [];
 let scene, fisher = null, time = 0;
@@ -33,8 +33,7 @@ function moveTo(c, tx, tz, dt, speed) {
 }
 
 function updateCarrier(c, dt, state) {
-  const H = config.helpers.carrier, p2 = !!state.unlocked.carregador2;
-  const speed = H.speed * (p2 ? H.pad2.speedMul : 1), cap = H.cap + (p2 ? H.pad2.capAdd : 0);
+  const H = config.helpers.carrier, { speed, cap } = H;
   const pos = c.model.group.position;
   c.born += dt;
   c.model.group.scale.setScalar(popScale(c.born));
@@ -98,7 +97,6 @@ export function update(dt, ctx) {
     fisher = { model, born: 0 };
   }
   if (fisher) updateFisher(dt);
-  const want = state.unlocked.carregador2 ? 2 : state.unlocked.carregador ? 1 : 0;
-  while (carriers.length < want) addCarrier(carriers.length);
+  while (carriers.length < config.helpers.carrier.count) addCarrier(carriers.length);
   for (const c of carriers) updateCarrier(c, dt * helperMul() * speedBonus(), state);
 }

@@ -166,7 +166,7 @@ export function init(ctx) {
   st.on('sale', e => { if (e.vip) { play('vip'); vibrate(F.vibMs.vip); } else play('pop'); });
   st.on('padBought', e => {
     play('buy'); vibrate(F.vibMs.buy);
-    if (e.id === 'expand' || e.id === 'expand2') play('expand');
+    if (e.id === 'fila') play('expand');
   });
   st.on('levelUp', () => { play('level'); vibrate(F.vibMs.level); });
   st.on('tankEmpty', () => play('buzz'));

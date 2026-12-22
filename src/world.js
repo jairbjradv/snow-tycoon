@@ -86,8 +86,8 @@ export function init(ctx) {
   scene.add(wall.group, wall2.group, decor.group);
   ctx.state.on('padBought', e => {
     if (!motion.reduce) { shakeT = C.shakeTime; buyT = config.juice.buyZoomTime; }
-    if (e.id === 'expand') { meltT = 0; zoomTarget = C.expandZoom; }   // muro de gelo some, câmera afasta
-    if (e.id === 'expand2') { melt2T = 0; zoomTarget = C.expandZoom2; }   // muro oeste derrete, câmera afasta mais um degrau
+    if (e.unlock.includes('expand')) { meltT = 0; zoomTarget = C.expandZoom; }   // muro de gelo some, câmera afasta
+    if (e.unlock.includes('expand2')) { melt2T = 0; zoomTarget = C.expandZoom2; }   // muro oeste derrete, câmera afasta mais um degrau
   });
   ctx.state.on('levelUp', e => decor.setLevel(e.level));
   // restauração do save (sem animação): muros já derretidos, câmera já afastada, decoração do nível
