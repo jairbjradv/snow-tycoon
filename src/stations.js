@@ -101,12 +101,12 @@ export function init(ctx) {
 
 const inRange = (p, x, z, r) => Math.hypot(p.x - x, p.z - z) < r;
 
-// Retira o peixe do topo da pilha do jogador e o faz voar até `to`
-export function dropTop(player, to, onDone) {
-  const top = player.stack.items[player.stack.count - 1];
+// Retira o item do topo da pilha `kind` do jogador e o faz voar até `to`
+export function dropTop(player, kind, to, onDone) {
+  const top = player.stack.top(kind);
   const from = top.getWorldPosition(new THREE.Vector3());
   const quat = top.getWorldQuaternion(new THREE.Quaternion());
-  const mesh = player.stack.pop();
+  const mesh = player.stack.pop(kind);
   mesh.scale.setScalar(0.8);
   mesh.quaternion.copy(quat);
   fly(mesh, from, to, onDone);
@@ -140,13 +140,12 @@ export function update(dt, ctx) {
   const p = player.group.position, stack = player.stack, I = config.fishTakeInterval, D = config.deliverInterval;
   tTank = Math.min(tTank + dt, I); tCooked = Math.min(tCooked + dt, I);
   tRaw = Math.min(tRaw + dt, D); tTray = Math.min(tTray + dt, D);
-  const kind = stack.kind;
   let inZone = false;
 
   // alvo dinâmico do voo até a pilha do jogador (slot de índice idx)
   const stackSlot = (idx, k) => out => player.body.localToWorld(stack.slotLocal(idx, out, k));
 
-  // 1) Tanque: pega peixe cru (pilha vazia ou crua)
+  // 1) Tanque: pega peixe cru (até carryCap, independe das outras pilhas)
   const Z = config.tank.zone;
   const canRaw = stack.canAccept('raw', state.carryCap);
   if (inRange(p, Z.x, Z.z, Z.radius)) {
@@ -156,11 +155,11 @@ export function update(dt, ctx) {
       const fish = makeRawFish(), idx = stack.reserve('raw');
       const from = new THREE.Vector3(tank.group.position.x + (Math.random() - 0.5) * (tank.w - 1), 1.0, tank.group.position.z + (Math.random() - 0.5) * (tank.d - 1));
       fish.scale.setScalar(0.8);
-      fly(fish, from, stackSlot(idx, 'raw'), m => { stack.push(m); state.emit('fishTaken', { count: stack.count, kind: 'raw' }); });
+      fly(fish, from, stackSlot(idx, 'raw'), m => { stack.push(m); state.emit('fishTaken', { count: stack.count('raw'), kind: 'raw' }); });
       state.emit('tankPick', { x: from.x, z: from.z });   // respingo na água (fx.js)
     }
   }
-  // rede pisca vermelha quando não dá para pegar mais (cheio / carregando outra coisa)
+  // rede pisca vermelha quando não dá para pegar mais (cru cheio ou tanque vazio)
   const tankEmpty = kitchen.tankStock < 1;
   tEmpty = Math.max(0, tEmpty - dt);
   if (tankEmpty && canRaw && tEmpty <= 0 && inRange(p, Z.x, Z.z, Z.radius)) { tEmpty = 1.2; state.emit('tankEmpty'); }
@@ -172,14 +171,14 @@ export function update(dt, ctx) {
   const R = config.rawPad;
   if (inRange(p, R.x, R.z, R.radius)) {
     inZone = true;
-    if (kind === 'raw' && tRaw >= D) {
+    if (stack.count('raw') > 0 && tRaw >= D) {
       tRaw = 0;
       const dropTo = state.unlocked.belt ? tablePile.slot(Math.min(kitchen.rawStock, tablePile.max - 1), new THREE.Vector3()) : new THREE.Vector3(R.x, 0.5 + Math.min(kitchen.rawStock, 20) * config.towerStep, R.z);
-      dropTop(player, dropTo, () => { kitchen.rawStock++; state.emit('rawDelivered', { stock: kitchen.rawStock }); });
+      dropTop(player, 'raw', dropTo, () => { kitchen.rawStock++; state.emit('rawDelivered', { stock: kitchen.rawStock }); });
     }
   }
 
-  // 3) Plataforma COZIDO: pega cozidos (pilha vazia ou cozida)
+  // 3) Plataforma COZIDO: pega cozidos (até carryCap)
   const C = config.cookedPad;
   if (inRange(p, C.x, C.z, C.radius)) {
     inZone = true;
@@ -189,7 +188,7 @@ export function update(dt, ctx) {
       const from = cookedPile.slot(Math.min(kitchen.cooked, cookedPile.max) - 1, new THREE.Vector3());
       kitchen.cooked--;
       const fish = makeCookedFish(); fish.scale.setScalar(0.8);
-      fly(fish, from, stackSlot(idx, 'cooked'), m => { stack.push(m); state.emit('cookedTaken', { count: stack.count, kind: 'cooked' }); });
+      fly(fish, from, stackSlot(idx, 'cooked'), m => { stack.push(m); state.emit('cookedTaken', { count: stack.count('cooked'), kind: 'cooked' }); });
     }
   }
 
@@ -201,9 +200,9 @@ export function update(dt, ctx) {
     crates[i].setAlert(tray.alert * (0.5 + 0.5 * Math.sin(time * 12)));
     if (inRange(p, Y.x, Y.z, Y.radius)) {
       inZone = true;
-      if (kind === 'cooked' && tTray >= D) {
+      if (stack.count('cooked') > 0 && tTray >= D) {
         tTray = 0;
-        dropTop(player, new THREE.Vector3(Y.x, 0.6, Y.z), () => { tray.stock++; state.emit('trayDelivered', { crowd: i, stock: tray.stock }); });
+        dropTop(player, 'cooked', new THREE.Vector3(Y.x, 0.6, Y.z), () => { tray.stock++; state.emit('trayDelivered', { crowd: i, stock: tray.stock }); });
       }
     }
   });

@@ -42,7 +42,7 @@ export function update(dt, ctx) {
     if (b.t >= 1) b.arrived = true;
   }
 
-  // jogador passa por cima: recolhe para a torre verde nas costas (não mistura com peixe)
+  // jogador passa por cima: recolhe para a torre verde nas costas (coluna própria, até moneyCap)
   if (tCollect >= F.interval && stack.canAccept('money', config.moneyCap)) {
     let best = -1, bd = F.collectRadius;
     bills.forEach((b, i) => { if (!b.arrived) return; const d = Math.hypot(b.x - pp.x, b.z - pp.z); if (d < bd) { bd = d; best = i; } });
@@ -60,12 +60,12 @@ export function update(dt, ctx) {
     }
   }
 
-  // fim do jogo: sem mais pads, a torre de notas não tem para onde ir e travaria o peixe -> as notas vão embora sozinhas
+  // fim do jogo: sem mais pads, a torre de notas não tem para onde ir -> as notas vão embora sozinhas
   if (config.pads.every(d => state.unlocked[d.id])) {
     drainT += dt;
-    if (drainT >= 0.07 && stack.kind === 'money' && stack.count > 0) {
+    if (drainT >= 0.07 && stack.count('money') > 0) {
       drainT = 0;
-      const from = stack.items[stack.count - 1].getWorldPosition(new THREE.Vector3()), bill = stack.pop();
+      const from = stack.top('money').getWorldPosition(new THREE.Vector3()), bill = stack.pop('money');
       bill.scale.setScalar(config.moneyScale);
       fly(bill, from, new THREE.Vector3(pp.x, 4.2, pp.z), () => {}, 0.5, 1.2);
     }

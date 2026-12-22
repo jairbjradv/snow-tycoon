@@ -144,15 +144,21 @@ export function init(ctx) {
   window.dispatchEvent(new Event('resize'));   // o canvas considera a altura da barra
 }
 
-const PILE = { money: ['MOEDAS', '#8a5a00'], raw: ['CRU', '#1d7f96'], cooked: ['COZIDO', '#c2561a'], wood: ['LENHA', '#7a4a30'] };
 let lastPile = '';
+// um tipo (ou nenhum): chip grande como antes; vários: uma linha colorida por tipo, todas dentro do mesmo chip
 function renderPile({ player, state }) {
-  const k = player.stack.kind, [label, bg] = PILE[k] || ['COSTAS', NAVY];
-  const txt = `${player.stack.count}/${k === 'money' ? config.moneyCap : state.carryCap}`;
-  if (label + txt === lastPile) return;
-  lastPile = label + txt;
-  pileEl.innerHTML = `<div>${label}</div><div style="font-size:15px">${txt}</div>`;
-  pileEl.style.background = bg;
+  const rows = Object.entries(config.stackKinds).filter(([k]) => player.stack.count(k) > 0)
+    .map(([k, [label, bg]]) => [label, bg, `${player.stack.count(k)}/${k === 'money' ? config.moneyCap : state.carryCap}`]);
+  const key = rows.join('|') + state.carryCap;
+  if (key === lastPile) return;
+  lastPile = key;
+  const multi = rows.length > 1;
+  const [label, bg, txt] = rows[0] || ['COSTAS', NAVY, `0/${state.carryCap}`];
+  pileEl.style.width = multi ? '86px' : '';
+  pileEl.style.background = multi ? NAVY : bg;
+  pileEl.innerHTML = multi
+    ? rows.map(r => `<div style="display:flex;justify-content:space-between;margin:0 2px;padding:0 3px;border-radius:4px;background:${r[1]};font-size:9.5px;line-height:11px;white-space:nowrap"><span>${r[0]}</span><span>${r[2]}</span></div>`).join('')
+    : `<div>${label}</div><div style="font-size:15px">${txt}</div>`;
 }
 
 function render(v) { moneyTxt.textContent = Math.floor(v); }

@@ -54,19 +54,19 @@ export function update(dt, ctx) {
     if (tTake >= W.takeInterval && stack.canAccept('wood', Math.min(state.carryCap, need))) {
       tTake = 0;
       const idx = stack.reserve('wood'), m = makeLog(); m.scale.setScalar(0.7);
-      fly(m, new THREE.Vector3(P.x, 0.9, P.z), out => player.body.localToWorld(stack.slotLocal(idx, out, 'wood')), x => { stack.push(x); state.emit('woodTaken', { count: stack.count }); });
+      fly(m, new THREE.Vector3(P.x, 0.9, P.z), out => player.body.localToWorld(stack.slotLocal(idx, out, 'wood')), x => { stack.push(x); state.emit('woodTaken', { count: stack.count('wood') }); });
     }
   }
-  if (stack.kind === 'wood' && tDrop >= W.dropInterval) {
+  if (stack.count('wood') > 0 && tDrop >= W.dropInterval) {
     for (let i = 0; i < n; i++) {
       const z = zone(i);
       if (!near(z.x, z.z, W.zoneRadius) || room(i) < 1) continue;
       tDrop = 0; player.ring.visible = true; wood.pending[i]++;
-      dropTop(player, new THREE.Vector3(z.x, 0.6, z.z - 0.4), () => { wood.pending[i]--; wood.fuel[i] = Math.min(W.max, wood.fuel[i] + 1); state.emit('woodDelivered', { oven: i }); });
+      dropTop(player, 'wood', new THREE.Vector3(z.x, 0.6, z.z - 0.4), () => { wood.pending[i]--; wood.fuel[i] = Math.min(W.max, wood.fuel[i] + 1); state.emit('woodDelivered', { oven: i }); });
       break;
     }
-    if (need <= 0 && tDrop >= W.dropInterval) {   // fornos cheios: a sobra volta sozinha para a pilha
-      tDrop = 0; dropTop(player, new THREE.Vector3(P.x, 0.9, P.z), () => {});
+    if (need <= 0 && stack.count('wood') > 0 && tDrop >= W.dropInterval) {   // fornos cheios: a sobra volta sozinha para a pilha
+      tDrop = 0; dropTop(player, 'wood', new THREE.Vector3(P.x, 0.9, P.z), () => {});
     }
   }
 

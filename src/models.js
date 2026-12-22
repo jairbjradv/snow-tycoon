@@ -922,21 +922,26 @@ export function makeIceWall({ x, z, w, d, h }) {
   return { group, melt };
 }
 
-/** Plaquinha com o número de itens, sob o jogador. { sprite, set(n) } */
+/** Plaquinhas com a contagem de cada tipo carregado, sob o jogador. { sprite, set([[n, cor], ...]) } (até 4) */
 export function makeCountBadge() {
-  const cv = canvas(160), g = cv.getContext('2d');
+  const cv = canvas(600), g = cv.getContext('2d');
+  cv.height = 160;
   const tex = canvasTex(cv);
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, toneMapped: false }));
-  sprite.scale.set(0.8, 0.8, 1); sprite.renderOrder = 10;
-  let last = -1;
-  return { sprite, set(n) {
-    if (n === last) return; last = n;
-    g.clearRect(0, 0, 160, 160);
-    g.save(); g.shadowColor = 'rgba(0,0,0,.4)'; g.shadowBlur = 8; g.shadowOffsetY = 4;
-    g.fillStyle = '#14264a'; g.beginPath(); g.roundRect(16, 38, 128, 86, 40); g.fill(); g.restore();
-    g.strokeStyle = '#6fe0d6'; g.lineWidth = 7; g.beginPath(); g.roundRect(16, 38, 128, 86, 40); g.stroke();
+  sprite.scale.set(3, 0.8, 1); sprite.renderOrder = 10;
+  let last = '';
+  return { sprite, set(list) {
+    const key = list.join('|');
+    if (key === last) return; last = key;
+    g.clearRect(0, 0, cv.width, cv.height);
     g.font = '900 62px Arial Black, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = '#fff'; g.fillText(String(n), 80, 84);
+    list.forEach(([n, color], i) => {
+      const cx = cv.width / 2 + (i - (list.length - 1) / 2) * 140;
+      g.save(); g.shadowColor = 'rgba(0,0,0,.4)'; g.shadowBlur = 8; g.shadowOffsetY = 4;
+      g.fillStyle = color; g.beginPath(); g.roundRect(cx - 64, 38, 128, 86, 40); g.fill(); g.restore();
+      g.strokeStyle = '#6fe0d6'; g.lineWidth = 7; g.beginPath(); g.roundRect(cx - 64, 38, 128, 86, 40); g.stroke();
+      g.fillStyle = '#fff'; g.fillText(String(n), cx, 84);
+    });
     tex.needsUpdate = true;
   } };
 }

@@ -16,14 +16,14 @@ const bot = { update() {
   let tgt;
   const low = state.unlocked.oven && !state.unlocked.lenhador ? Wd.fuel.slice(0, state.chefCount).findIndex(f => f < 3) : -1;
   const full = Wd.fuel.slice(0, state.chefCount).findIndex(f => f < config.wood.max - 1);
-  if (s.kind === 'wood') { const f = config.chef.fires[Math.max(0, full)]; tgt = { x: f.x, z: f.z + config.wood.zoneDz }; if (s.count >= Math.min(cap, 12)) bot.loading = false; if (bot.loading) tgt = config.wood.pile; }
-  else if (!s.kind && low >= 0) { bot.loading = true; tgt = config.wood.pile; }
-  else if (s.kind === 'money' && nextPad && state.money >= 1) tgt = nextPad.pos;
-  else if (s.kind === 'money') tgt = tz;
-  else if (!s.kind && floorVal >= 18) tgt = Mo.bills.filter(b => b.arrived).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0] || tz;
-  else if (s.kind === 'cooked' && !(at(cp.x, cp.z, 1.4) && s.count < cap && K.cooked > 0)) tgt = tray;
-  else if (s.kind !== 'raw' && K.cooked > 0 && s.count < cap) tgt = cp;
-  else if (s.kind === 'raw' && s.count > 0 && (s.count >= cap || K.rawStock + K.rawClaimed >= 3 || !at(tz.x, tz.z, 1.5))) tgt = rp;
+  const raw = s.count('raw'), cooked = s.count('cooked'), money = s.count('money'), logs = s.count('wood');   // pilhas independentes
+  if (logs > 0) { const f = config.chef.fires[Math.max(0, full)]; tgt = { x: f.x, z: f.z + config.wood.zoneDz }; if (logs >= Math.min(cap, 12)) bot.loading = false; if (bot.loading) tgt = config.wood.pile; }
+  else if (low >= 0) { bot.loading = true; tgt = config.wood.pile; }
+  else if (money > 0 && nextPad && state.money >= 1) tgt = nextPad.pos;
+  else if (floorVal >= 18 && money < config.moneyCap) tgt = Mo.bills.filter(b => b.arrived).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0] || tz;
+  else if (cooked > 0 && !(at(cp.x, cp.z, 1.4) && cooked < cap && K.cooked > 0)) tgt = tray;
+  else if (K.cooked > 0 && cooked < cap) tgt = cp;
+  else if (raw > 0 && (raw >= cap || K.rawStock + K.rawClaimed >= 3 || !at(tz.x, tz.z, 1.5))) tgt = rp;
   else tgt = tz;
   const dx = tgt.x - p.x, dz = tgt.z - p.z, d = Math.hypot(dx, dz);
   if (d < 0.25) { input.x = input.z = 0; input.active = false; } else { input.x = dx / d; input.z = dz / d; input.active = true; }
@@ -32,5 +32,5 @@ g.systems.splice(1, 0, bot);
 Object.assign(window, { __log: log, __K: K, __Cm: Cm, __Mo: Mo });
 window.__run = (secs, stopAt = 11) => {
   for (let i = 0; i < secs * 60 && log.length < stopAt; i++) { simT += 1 / 60; g.systems.forEach(s => s.update?.(1 / 60, g)); }
-  return { simT: +simT.toFixed(1), log: log.map(l => l.id + '@' + l.t).join(' '), money: state.money, chefs: state.chefCount, q: Cm.crowds.map(c => c.queue.length), stack: [player.stack.kind, player.stack.count], cooked: K.cooked, raw: K.rawStock, trays: K.trays.map(t => t.stock), floor: Mo.bills.length };
+  return { simT: +simT.toFixed(1), log: log.map(l => l.id + '@' + l.t).join(' '), money: state.money, chefs: state.chefCount, q: Cm.crowds.map(c => c.queue.length), stack: Object.fromEntries(Object.keys(config.stackKinds).map(k => [k, player.stack.count(k)])), cooked: K.cooked, raw: K.rawStock, trays: K.trays.map(t => t.stock), floor: Mo.bills.length };
 };

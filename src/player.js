@@ -4,36 +4,39 @@ import { makePlayer, makeCountBadge, makeZoneRing } from './models.js';
 
 const { group, body } = makePlayer();
 
-// Pilha de itens nas costas (peixes crus OU cozidos, nunca misturados). Itens ficam dentro de `body`.
-const items = [];
-let pend = 0, pendKind = null;
+// Pilhas nas costas: uma independente por tipo ('raw' | 'cooked' | 'money' | 'wood'), em colunas. Itens ficam dentro de `body`.
+const KINDS = Object.keys(config.stackKinds);
+const items = Object.fromEntries(KINDS.map(k => [k, []]));
+const pend = Object.fromEntries(KINDS.map(k => [k, 0]));   // itens em voo até a pilha
+const carried = () => KINDS.filter(k => items[k].length + pend[k] > 0);
 export const stack = {
-  items,
-  get count() { return items.length; },
-  /** 'raw' | 'cooked' | 'money' | null (vazia) */
-  get kind() { return items.length ? items[0].userData.kind : null; },
+  count: k => items[k].length,
+  top: k => items[k][items[k].length - 1],
   push(mesh) {
-    if (pend > 0 && --pend === 0) pendKind = null;
-    items.push(mesh); body.add(mesh); layout(); return mesh;
+    const k = mesh.userData.kind;
+    if (pend[k] > 0) pend[k]--;
+    items[k].push(mesh); body.add(mesh); place(k, items[k].length - 1, carried()); return mesh;
   },
-  /** cabe mais um item do tipo `k` (considera itens em voo, evitando misturar tipos)? */
-  canAccept(k, cap) {
-    const eff = items.length ? items[0].userData.kind : pendKind;
-    return (eff === null || eff === k) && items.length + pend < cap;
-  },
-  /** reserva um slot para um item em voo; devolve o índice de destino */
-  reserve(k) { pendKind = k; return items.length + pend++; },
-  pop() { const m = items.pop(); if (m) body.remove(m); return m; },
-  /** posição local do slot i (para voos até a pilha) */
-  slotLocal(i, out, kind = stack.kind) {
-    const h = kind === 'money' ? config.moneyItemHeight : config.stackItemHeight;
-    return out.set(0, config.stackBaseY + i * h, -config.stackBackOffset);
+  /** cabe mais um item do tipo `k` (considera itens em voo)? cada tipo tem a própria capacidade */
+  canAccept: (k, cap) => items[k].length + pend[k] < cap,
+  /** reserva um slot para um item em voo; devolve o índice de destino na coluna do tipo */
+  reserve: k => items[k].length + pend[k]++,
+  pop(k) { const m = items[k].pop(); if (m) body.remove(m); return m; },
+  /** posição local do slot i da coluna `k` (para voos até a pilha); um tipo só = centralizado */
+  slotLocal(i, out, k, cols = carried()) {
+    const h = k === 'money' ? config.moneyItemHeight : config.stackItemHeight;
+    const x = (Math.max(0, cols.indexOf(k)) - (cols.length - 1) / 2) * config.stackColumnGap;
+    return out.set(x, config.stackBaseY + i * h, -(cols.length > 1 ? config.stackMultiBackOffset : config.stackBackOffset));
   },
 };
 
-function layout() {
-  const sc = (stack.kind === 'money' ? config.moneyScale : 0.8) * config.scale.stackItem;
-  items.forEach((m, i) => { stack.slotLocal(i, m.position); m.rotation.set(0, (stack.kind === "money" ? 0 : Math.PI / 2) + (i % 2 ? 0.2 : -0.14) + Math.sin(i * 2.3) * 0.08, 0); m.scale.setScalar(sc); });
+// com um tipo o peixe fica atravessado; em colunas ele aponta para trás (mais estreito, não invade a vizinha)
+function place(k, i, cols) {
+  const m = items[k][i];
+  stack.slotLocal(i, m.position, k, cols);
+  const yaw = k === 'money' || (cols.length > 1 && k !== 'wood') ? 0 : Math.PI / 2;
+  m.rotation.set(0, yaw + (i % 2 ? 0.2 : -0.14) + Math.sin(i * 2.3) * 0.08, 0);
+  m.scale.setScalar((k === 'money' ? config.moneyScale : 0.8) * config.scale.stackItem);
 }
 
 const badge = makeCountBadge(), ring = makeZoneRing(0.95, 0x6dff6d);
@@ -73,12 +76,15 @@ export function update(dt, ctx) {
     body.position.y *= 0.8;
     body.rotation.z *= 0.8;
   }
-  badge.sprite.visible = items.length > 0;
-  badge.set(items.length);
+  const cols = carried();
+  const held = cols.filter(k => items[k].length);
+  badge.sprite.visible = held.length > 0;
+  badge.set(held.map(k => [items[k].length, config.stackKinds[k][1]]));
   // balanço da pilha: aumenta com a altura
   sway += ((input.active ? 1 : 0) - sway) * Math.min(1, dt * 8);
-  for (let i = 0; i < items.length; i++) {
-    items[i].position.x = Math.sin(t * 0.5 + i * 0.4) * config.stackSway * (i + 1) * sway;
-    items[i].rotation.z = Math.sin(t * 0.5 + i * 0.4) * 0.08 * sway;
-  }
+  for (const k of held) items[k].forEach((m, i) => {
+    place(k, i, cols);
+    m.position.x += Math.sin(t * 0.5 + i * 0.4) * config.stackSway * (i + 1) * sway;
+    m.rotation.z = Math.sin(t * 0.5 + i * 0.4) * 0.08 * sway;
+  });
 }

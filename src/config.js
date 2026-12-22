@@ -12,6 +12,10 @@ export const config = {
   stackBackOffset: 0.46,    // distância atrás do jogador
   stackBaseY: 0.5,
   stackSway: 0.03,          // balanço lateral da pilha ao andar
+  stackColumnGap: 0.31,     // distância entre colunas quando há mais de um tipo nas costas
+  stackMultiBackOffset: 0.56,   // com colunas, peixes/toras apontam para trás: afasta para não furar o corpo
+  // uma coluna por tipo, nesta ordem (esquerda -> direita): rótulo e cor no HUD e no selo
+  stackKinds: { raw: ['CRU', '#1d7f96'], money: ['MOEDAS', '#8a5a00'], cooked: ['COZIDO', '#c2561a'], wood: ['LENHA', '#7a4a30'] },
 
   world: {
     sizeX: 60, sizeZ: 62,   // chão (centrado em cx, cz)

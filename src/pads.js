@@ -108,10 +108,10 @@ function pay(p, rate, dt, player, state) {
     state.addMoney(-v);
     // cada nota da torre nas costas voa até o pad quando seu valor é pago; a torre encolhe
     const stack = player.stack;
-    if (stack.kind === 'money' && stack.count > 0 && ++payAcc >= stack.items[stack.count - 1].userData.value) {
-      payAcc -= stack.items[stack.count - 1].userData.value;
-      const top = stack.items[stack.count - 1], from = top.getWorldPosition(new THREE.Vector3());
-      const bill = stack.pop();
+    if (stack.count('money') > 0 && ++payAcc >= stack.top('money').userData.value) {
+      payAcc -= stack.top('money').userData.value;
+      const from = stack.top('money').getWorldPosition(new THREE.Vector3());
+      const bill = stack.pop('money');
       bill.scale.setScalar(config.moneyScale);
       fly(bill, from, new THREE.Vector3(p.def.pos.x, 0.3, p.def.pos.z), () => {}, config.payFlyTime, 1.0);
     }
