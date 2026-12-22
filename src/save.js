@@ -12,7 +12,8 @@ import { mission } from './missions.js';
 import * as albumMod from './album.js';
 import { watchVersion } from './update.js';
 import { cleanName } from './ranking.js';
-import { village, preview, nextStop, starsFor, canMove, isOpen } from './village.js';
+import { village, villageName, keyOf, preview, nextStop, nextStars, waiting, canMove, isOpen } from './village.js';
+import { fmt } from './state.js';
 import * as log from './log.js';
 
 // Progresso em localStorage (chave versionada). Salva a cada config.save.interval s e em visibilitychange/pagehide.
@@ -20,7 +21,9 @@ import * as log from './log.js';
 // ?reset na URL apaga o save. O botão "Reiniciar jogo" (título e metas, panels.js) usa resetGame().
 // Prévia (?pais=, village.js): nada aqui lê, grava ou apaga o save de verdade.
 const S = config.save;
-let ctx = null, timer = 0, resetting = false;
+let ctx = null, timer = 0, resetting = false, notice = '';
+// o que é de um destino só (vai para `destinos` quando se sai dele); o resto do save vale para o jogo todo
+const LOCAL = ['money', 'totalEarned', 'level', 'nv', 'extra', 'falta', 'livre', 'chests', 'kitchen', 'player', 'reputation', 'wood', 'gasto', 'village', 'pais', 'giro', 'missoes', 'eventWait'];
 
 export function snapshot() {
   const { state, player } = ctx, p = player.group.position;
@@ -41,28 +44,46 @@ export function snapshot() {
     pais: village.id, giro: village.lap, selos: village.stamps,   // destino, volta da rota e carimbos do passaporte
     compras: village.owned, pago: village.paid, marcos: village.marks, gasto: village.spent,   // países comprados, pagamento parcial e marcos
     reg: log.snapshot(),   // registro de ritmo (opcional)
+    destinos: village.dest,   // progresso dos outros destinos (opcional)
   };
 }
 
-/** Prestígio: grava um save zerado no próximo destino (ficam álbum, metas, sequência diária, dicas e som) e recarrega. */
-export function moveVillage() {
-  if (preview || resetting || !ctx || !canMove(ctx.state) || !isOpen(nextStop().id)) return false;
-  const to = nextStop();
-  log.add('>' + to.id);
-  const d = snapshot();
-  const next = {
-    reg: d.reg, nv: {},
-    v: S.version, t: Date.now(), village: village.n + 1, stars: village.stars + starsFor(ctx.state.totalEarned),
-    pais: to.id, giro: to.lap, selos: [...new Set([...village.stamps, to.id])],
-    compras: d.compras, pago: d.pago, marcos: d.marcos,
-    cofre: village.vault + Math.floor(d.money), apelido: d.apelido, tempo: d.tempo,   // a sobra do caixa vai para o cofre
-    muted: d.muted, tutorialDone: true, tips: d.tips, album: d.album, avatar: d.avatar,
-    volta: { goals: d.volta.goals, done: d.volta.done, day: d.volta.day, streak: d.volta.streak, rate: 0, pending: 0 },
-  };
+/** guarda o destino atual em `destinos` e devolve o que vale para o jogo todo */
+function depart() {
+  const d = snapshot(), r = {};
+  for (const k of LOCAL) { r[k] = d[k]; delete d[k]; }
+  Object.assign(r, { rate: retention.departRate(), pending: d.volta.pending, ajuda: retention.hasHelpers(), left: Date.now() });
+  d.t = r.left;
+  d.destinos = { ...d.destinos, [keyOf(r.pais, r.giro)]: r };
+  return d;
+}
+
+/** grava o jogo no destino `r` (o que os ajudantes juntaram entra no caixa dele, uma vez) e recarrega */
+function arrive(d, r) {
+  const { rate = 0, pending = 0, ajuda, left, ...local } = r, gain = waiting(r);
+  delete d.destinos[keyOf(r.pais, r.giro)];
+  const next = { ...d, nv: {}, ...local, volta: { ...d.volta, rate, pending }, coletado: gain };
+  if (gain) { next.money = (local.money || 0) + gain; next.totalEarned = (local.totalEarned || 0) + gain; }
   try { localStorage.setItem(S.key, JSON.stringify(next)); } catch (e) { return false; }
   resetting = true;   // o autosave e o pagehide não podem sobrescrever
   location.reload();
   return true;
+}
+
+/** Prestígio: segue para o próximo destino, que começa zerado; o atual fica guardado. */
+export function moveVillage() {
+  if (preview || resetting || !ctx || !canMove(ctx.state) || !isOpen(nextStop().id)) return false;
+  const to = nextStop(), stars = village.stars + nextStars(ctx.state);
+  const n = 1 + Math.max(village.n, ...Object.values(village.dest).map(r => r.village));
+  log.add('>' + keyOf(to.id, to.lap));
+  const d = Object.assign(depart(), { stars, selos: [...new Set([...village.stamps, to.id])], tutorialDone: true });
+  return arrive(d, { village: n, pais: to.id, giro: to.lap });
+}
+
+/** volta a um destino já visitado (ida e volta grátis, nada se perde) */
+export function goTo(key) {
+  if (preview || resetting || !ctx || !village.dest[key]) return false;
+  return arrive(depart(), village.dest[key]);
 }
 
 export function save() {
@@ -112,6 +133,7 @@ export function restore(d) {
   albumMod.restore(d.album, d.avatar);
   if (Number.isFinite(d.eventWait)) ev.wait = Math.max(20, d.eventWait);
   mission.done = Math.max(0, Math.floor(d.missoes) || 0);
+  if (d.coletado > 0) notice = `💰 Coletado em ${villageName()}: +${fmt(d.coletado)} moedas`;
   state.emit('moneyChanged', state.money);
 }
 
@@ -146,6 +168,7 @@ export function init(c) {
 }
 
 export function update(dt) {
+  if (notice) { ctx.state.emit('tip', { text: notice }); notice = ''; }   // no 1º passo o HUD já escuta
   timer += dt; ctx.state.played += dt;
   if (timer >= S.interval) { timer = 0; save(); }
 }

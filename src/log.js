@@ -4,12 +4,13 @@ import * as pads from './pads.js';
 import * as up from './upgrades.js';
 import * as retention from './retention.js';
 import { input } from './input.js';
-import { village, villageName, look, nextStop, preview, canMove, isOpen } from './village.js';
+import { village, villageName, look, keyOf, nextStop, preview, canMove, isOpen, waiting } from './village.js';
 
 // Registro de ritmo: quando cada compra aconteceu, em segundos jogados (state.played). Só neste aparelho, nada vai pela rede.
 // Vai no save, no campo opcional `reg`: d = tempo jogado quando a medição começou, p = parado (sem toque), o = fora do jogo,
 // a = o que já existia antes da medição, v = 1ª venda já contada, x = eventos antigos descartados,
-// e = [[código, jogado, saldo]]; código: '$' 1ª venda, 'id:n' melhoria no nível n, '=id' país pago, '>id' viagem.
+// e = [[código, jogado, saldo, destino]]; código: '$' 1ª venda, 'id:n' melhoria no nível n, '=id' país pago, '>id' viagem
+// a um destino novo; destino = chave de onde aconteceu (keyOf; eventos antigos não têm e são deduzidos pelas viagens).
 // Saves antigos têm os códigos dos ladrilhos de antes dos níveis ('carry', 'r_price:2'...).
 const L = config.log;
 const OLD = { carry: 'CARGA +6', speed: 'VELOCIDADE', pesca2: 'PESCA x1.6', oven: 'FORNO', belt: 'ESTEIRA', caixa2: 'CAIXA Nv2', caixa3: 'CAIXA Nv3',
@@ -34,7 +35,7 @@ export function restore(r, t) {
 
 export function add(code) {
   if (!reg) return;
-  reg.e.push([code, Math.floor(state.played), Math.floor(state.money)]);
+  reg.e.push([code, Math.floor(state.played), Math.floor(state.money), keyOf(village.id, village.lap)]);
   while (reg.e.length > L.max) { reg.e.shift(); reg.x++; }
 }
 
@@ -81,10 +82,13 @@ export function time(s) {
   return h ? `${h}h${String(m).padStart(2, '0')}m${ss}s` : m ? `${m}m${ss}s` : `${s}s`;
 }
 
+// nome do destino a partir da chave 'id' ou 'id:volta'
+const place = key => { const [id, lap] = key.split(':'); return villageName(id, Number(lap) || 0); };
+
 function label(code) {
   if (code === '$') return 'Primeira venda';
   if (code[0] === '=') return `País pago: ${look(code.slice(1)).name}`;
-  if (code[0] === '>') return `Viagem: ${look(code.slice(1)).name}`;
+  if (code[0] === '>') return `Viagem: ${place(code.slice(1))}`;
   const [id, lv] = code.split(':');
   return `${(lv && up.def(id)?.label) || OLD[id] || up.def(id)?.label || id}${lv ? ` Nv${lv}` : ''}`;
 }
@@ -100,15 +104,18 @@ function goal() {
   return p ? { name: `${p.label} Nv${up.lv(p.id) + 1}`, price: p.cost, left: p.left } : null;
 }
 
-/** { info: [[rótulo, valor]], before, rows: [{ name, t, gap, money, longest }] }; null na prévia */
+/** { info: [[rótulo, valor]], before, rows: [{ name, where, t, gap, money, longest }] }; null na prévia */
 export function report() {
   if (!reg) return null;
   const played = Math.floor(state.played), measured = Math.max(0, played - reg.d), idle = Math.min(measured, Math.round(reg.p));
   let prev = reg.x ? null : reg.d;   // com eventos descartados, o 1º que sobrou não tem intervalo
-  const rows = reg.e.map(([code, t, money]) => {
+  let at = reg.a.find(c => c[0] === '>')?.slice(1) ?? config.villages.list[0].id;
+  const rows = reg.e.map(([code, t, money, dest]) => {
     const gap = prev == null ? null : Math.max(0, t - prev);
     prev = t;
-    return { name: label(code), t, gap, money: num(money), longest: false };
+    if (code[0] === '>') at = code.slice(1);
+    const where = code[0] === '>' ? '' : place(typeof dest === 'string' ? dest : at);
+    return { name: label(code), where, t, gap, money: num(money), longest: false };
   });
   const max = Math.max(0, ...rows.map(r => r.gap ?? 0));
   const top = max > 0 && rows.find(r => r.gap === max);
@@ -130,6 +137,10 @@ export function report() {
     ['País', villageName()],
     ['Níveis comprados', `${state.buys} (viajar: ${config.travel.levels})`],
     ['Moedas', fmt(state.money)],
+    ...Object.values(village.dest).sort((a, b) => a.village - b.village).map(r => [
+      `Guardado: ${villageName(r.pais, r.giro)}`,
+      `${Object.values(r.nv ?? {}).reduce((a, v) => a + v, 0)} níveis, caixa ${fmt(r.money || 0)}, esperando ${fmt(waiting(r) + (r.pending || 0))}`,
+    ]),
     ['Cofre', fmt(village.vault)],
     ['Estrelas', String(village.stars)],
     ['Renda por minuto', fmt(Math.round(perSec * 60))],
@@ -142,7 +153,7 @@ export function report() {
 export function text() {
   const r = report();
   if (!r) return 'Snow Tycoon: a prévia não registra o progresso.';
-  const list = r.rows.map((e, i) => `${i + 1}. ${time(e.t)}${e.gap == null ? '' : ` (+${time(e.gap)})`} ${e.name} · saldo ${fmt(e.money)}${e.longest ? '  << maior espera' : ''}`);
+  const list = r.rows.map((e, i) => `${i + 1}. ${time(e.t)}${e.gap == null ? '' : ` (+${time(e.gap)})`} ${e.name}${e.where ? ` [${e.where}]` : ''} · saldo ${fmt(e.money)}${e.longest ? '  << maior espera' : ''}`);
   return [
     'Snow Tycoon: meu progresso',
     ...r.info.map(([k, v]) => `${k}: ${v}`),

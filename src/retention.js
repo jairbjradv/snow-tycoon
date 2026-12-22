@@ -63,7 +63,9 @@ export function awayGain(ms, perSec) {
   const A = R.away, s = Math.min(A.maxSeconds, Math.max(0, num(ms) / 1000));   // relógio atrasado = 0
   return s < A.minSeconds ? 0 : Math.floor(num(perSec) * s * A.factor * perk('away'));
 }
-const hasHelpers = () => R.away.helpers.some(id => state.unlocked[id]);
+export const hasHelpers = () => R.away.helpers.some(id => state.unlocked[id]);
+/** renda que o destino leva ao ser deixado: uma visita curta (só coletar) não derruba a que ele já tinha */
+export const departRate = () => (clock < R.away.window ? Math.max(rate(), baseRate) : rate());
 function creditAway(since) {
   if (since == null || !hasHelpers()) return;
   volta.pending += awayGain(Date.now() - since, rate());

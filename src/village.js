@@ -2,8 +2,10 @@ import { config } from './config.js';
 
 // Viagem e prestígio ("Estrelas do Norte"). Lê o destino direto do save quando o módulo carrega (models.js monta
 // malhas já no import) e ajusta o config antes de o mundo, os ladrilhos e as barracas serem criados.
-// Viajar = save novo + recarregar (save.js). ?pais=... abre a prévia: não lê nem grava o save.
+// Viajar = trocar de destino no save + recarregar (save.js). ?pais=... abre a prévia: não lê nem grava o save.
 // Países são comprados com moedas do jogo (pay), uma vez só, e cada um deixa uma lembrança permanente.
+// Cada destino guarda o próprio progresso: o atual fica em `village` e no state; os outros em village.dest, com os
+// mesmos campos do save (village = n, pais, giro, money, nv...) mais rate, ajuda, pending e left (quando foi deixado).
 const V = config.villages, P = config.prestige;
 export const look = (id = village.id) => V.list.find(v => v.id === id) ?? V.list[0];
 
@@ -11,12 +13,14 @@ const int = v => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 const asked = new URLSearchParams(location.search).get('pais');
 export const preview = V.list.some(v => v.country && v.id === asked) ? asked : null;
 
-// n = nº de viagens feitas (manda nos preços), id = destino atual, lap = volta da rota, stamps = já visitados,
+export const keyOf = (id, lap) => (lap ? `${id}:${lap}` : id);
+
+// n = posição do destino atual na viagem (manda nos preços), id = destino atual, lap = volta da rota, stamps = já visitados,
 // owned = países comprados, paid = quanto já foi pago de cada um, marks = marcos de pagamento já premiados,
 // free = save antigo que já podia viajar (continua podendo neste destino),
 // spent = quanto desta vila foi para o bilhete (não conta para estrelas: guardar para viajar não infla o prestígio),
-// vault = cofre do ranking (o que sobrou em caixa em cada viagem; não dá para gastar)
-export const village = { n: 0, stars: 0, vault: 0,id: preview ?? V.list[0].id, lap: 0, stamps: [preview ?? V.list[0].id], owned: [], paid: {}, marks: {}, spent: 0, free: false };
+// vault = cofre do ranking (sobras de viagens de antes dos destinos guardados; não dá para gastar)
+export const village = { n: 0, stars: 0, vault: 0,id: preview ?? V.list[0].id, lap: 0, stamps: [preview ?? V.list[0].id], owned: [], paid: {}, marks: {}, spent: 0, free: false, dest: {} };
 
 function load() {
   if (preview || new URLSearchParams(location.search).has('reset')) return;
@@ -30,6 +34,11 @@ function load() {
   village.lap = known ? int(d.giro) : Math.floor(village.n / old.length);
   const seen = Array.isArray(d.selos) ? d.selos : old.slice(0, village.n >= old.length ? old.length : village.n + 1);
   village.stamps = V.list.map(v => v.id).filter(id => id === village.id || seen.includes(id));
+  for (const r of Object.values(d.destinos ?? {})) if (V.list.some(v => v.id === r?.pais)) village.dest[keyOf(r.pais, int(r.giro))] = r;
+  // quem viajou antes de os destinos serem guardados: os anteriores reabrem do zero
+  village.stamps.forEach((id, i) => {
+    if (id !== village.id || village.lap) village.dest[id] ??= { pais: id, giro: 0, village: Math.max(0, Math.min(i, village.n - 1)), nv: {} };
+  });
   for (const { id } of V.list.filter(v => v.ticket)) {
     if (Array.isArray(d.compras) && d.compras.includes(id)) village.owned.push(id);
     village.paid[id] = int(d.pago?.[id]); village.marks[id] = int(d.marcos?.[id]);
@@ -40,10 +49,12 @@ function load() {
 load();
 
 export const villageName = (id = village.id, lap = village.lap) => look(id).name + (lap ? ` ${lap + 1}` : '');
-/** próximo destino da rota: { id, lap } */
+/** o destino guardado mais adiante que o atual (null = o atual é o mais adiante): é dele que se segue viagem */
+export const ahead = () => Object.values(village.dest).reduce((top, r) => (r.village > (top?.village ?? village.n) ? r : top), null);
+/** próximo destino novo da rota: { id, lap } */
 export const nextStop = () => {
-  const i = (V.list.indexOf(look()) + 1) % V.list.length;
-  return { id: V.list[i].id, lap: village.lap + (i ? 0 : 1) };
+  const a = ahead(), i = (V.list.indexOf(look(a?.pais ?? village.id)) + 1) % V.list.length;
+  return { id: V.list[i].id, lap: (a ? int(a.giro) : village.lap) + (i ? 0 : 1) };
 };
 /** o fogo gasta lenha agora? */
 export const usesWood = state => {
@@ -58,7 +69,12 @@ export const costRange = (n = village.n) => {
 };
 const midCost = n => { const [a, b] = costRange(n); return (a + b) / 2; };
 /** estrelas que a renda desta vila rende na mudança (proporcional ao ganho, relativo aos preços da vila) */
-export const starsFor = earned => Math.max(1, Math.floor((earned - village.spent) / (P.starEvery * midCost(village.n))));
+export const starsFor = (earned, spent = village.spent, n = village.n) => Math.max(1, Math.floor((earned - spent) / (P.starEvery * midCost(n))));
+/** estrelas da próxima viagem nova: cada destino paga uma vez, quando se segue adiante dele */
+export const nextStars = state => {
+  const a = ahead();
+  return a ? starsFor(int(a.totalEarned), int(a.gasto), a.village) : starsFor(state.totalEarned);
+};
 export const priceBonus = (stars = village.stars) => 1 + P.priceStar * stars;
 export const speedBonus = (stars = village.stars) => 1 + Math.min(P.speedMax, P.speedStar * stars);
 /** multiplicador das lembranças dos países comprados ('sale', 'away') */
@@ -86,8 +102,25 @@ export function pay(state, id) {
   if (village.paid[id] >= price) { village.owned.push(id); state.emit('countryPaid', { id }); }
   return hit;
 }
-/** níveis suficientes para viajar (ou save antigo que já podia) */
-export const canMove = state => village.free || state.buys >= config.travel.levels;
+/** níveis comprados no destino mais adiante */
+export const moveBuys = state => {
+  const a = ahead();
+  return a ? Object.values(a.nv ?? {}).reduce((s, v) => s + int(v), 0) : state.buys;
+};
+/** níveis suficientes para seguir viagem (ou save antigo que já podia) */
+export const canMove = state => {
+  const a = ahead();
+  return !!(a ? a.livre : village.free) || moveBuys(state) >= config.travel.levels;
+};
+/** moedas que os ajudantes de um destino juntaram desde que ele foi deixado (relógio voltado = 0) */
+export function waiting(r, now = Date.now()) {
+  const A = config.travel.away;
+  if (!r.ajuda || !r.left) return 0;
+  const s = Math.min(A.maxSeconds, Math.max(0, now - r.left) / 1000);
+  return Math.floor((r.rate || 0) * s * A.factor * perk('away'));
+}
+/** moedas em caixa nos outros destinos */
+export const cashAway = () => Object.values(village.dest).reduce((s, r) => s + int(r.money), 0);
 
 const nice = v => { const p = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1); return Math.round(v / p) * p; };
 
@@ -134,7 +167,7 @@ function apply() {
 
 export function init() {
   apply();   // as lembranças (carga, passo) entram em upgrades.apply
-  window.__village = { village, starsFor, costRange, villageName, nextStop, preview, pay };
+  window.__village = { village, starsFor, costRange, villageName, nextStop, preview, pay, ahead, waiting, canMove, moveBuys };
 }
 
 export function update(dt, { state }) {

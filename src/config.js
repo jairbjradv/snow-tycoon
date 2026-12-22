@@ -324,8 +324,10 @@ export const config = {
     queueCap: 10,         // teto de clientes por fila: a fila nunca vira um amontoado
     tip: 'A fama cresceu! Chegam mais clientes e os pedidos aumentam.',
   },
-  // viajar: total de níveis comprados neste destino (a caixa e o resto contam igual)
-  travel: { levels: 60 },
+  // viajar: total de níveis comprados no destino mais adiante (a caixa e o resto contam igual).
+  // away: destino deixado com ajudantes junta `factor` da renda que tinha, por tempo real, no máximo por maxSeconds
+  // (10% por até 2 h = no máximo 12 min de renda jogando, por destino); entra no caixa dele na volta
+  travel: { levels: 60, away: { factor: 0.1, maxSeconds: 7200 } },
 
   // ---- Viagem (village.js): com todos os ladrilhos comprados viaja-se ao próximo destino; depois do último repete mais caro ----
   // world/scarves substituem o visual; price = multiplicador de venda; cook x cookTime; wood x lenha por fornada; spoil = novos limites
@@ -527,7 +529,7 @@ export const config = {
 
   updateCheckEvery: 180,    // s entre buscas por versão nova publicada (update.js)
 
-  // ---- ranking (ranking.js): pontos = moedas sobrando (caixa + cofre das viagens) ----
+  // ---- ranking (ranking.js): pontos = moedas sobrando (caixa de todos os destinos + cofre das viagens antigas) ----
   // rivais inventados: [nome, pontos no começo, pontos ganhos por hora JOGADA] (o relógio do aparelho não conta)
   ranking: {
     nameMax: 14,

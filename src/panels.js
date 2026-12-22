@@ -5,8 +5,8 @@ import { album, has, albumReward, original, avatarDef, setAvatar } from './album
 import { setBlocked } from './input.js';
 import { motion, setReduce } from './feel.js';
 import { tut } from './tutorial.js';
-import { save, moveVillage, hasSave, resetGame } from './save.js';
-import { village, look, villageName, nextStop, preview, starsFor, priceBonus, speedBonus, canMove, isOpen, pay } from './village.js';
+import { save, moveVillage, goTo, hasSave, resetGame } from './save.js';
+import { village, look, villageName, nextStop, preview, nextStars, priceBonus, speedBonus, canMove, moveBuys, ahead, waiting, cashAway, isOpen, pay } from './village.js';
 import { start as startEvent } from './events.js';
 import { volta, goalText, goalReady, goalReward, claimGoal, claimAway, daily, dailyReward, claimDaily } from './retention.js';
 import { ranking, cleanName } from './ranking.js';
@@ -99,7 +99,7 @@ let asking = false;
 async function refreshBoard() {
   if (asking) return;
   asking = true;
-  const pontos = Math.floor(ctx.state.money) + village.vault;
+  const pontos = Math.floor(ctx.state.money) + cashAway() + village.vault;
   board = await ranking({ nome: ctx.state.nick.trim(), pontos, jogado: ctx.state.played });
   asking = false;
   if (kind === 'ranking') render();
@@ -108,14 +108,14 @@ function boardHtml() {
   if (!board) return '<p>Carregando…</p>';
   const { rows, offline } = board, i = rows.findIndex(r => r.eu), me = rows[i], next = rows[i - 1];
   const goal = next ? `Faltam ${coin(next.pontos - me.pontos + 1, Math.ceil)} para passar ${esc(next.nome)}` : 'Ninguém tem mais que você!';
-  return `${offline ? '<p>Ranking online indisponível: mostrando o local.</p>' : ''}<div class="nota">Você está em <b>${me.pos}º</b> com ${coin(me.pontos)}<br>${goal}<br><small>Caixa ${coin(ctx.state.money)} + cofre ${coin(village.vault)}</small></div>
+  return `${offline ? '<p>Ranking online indisponível: mostrando o local.</p>' : ''}<div class="nota">Você está em <b>${me.pos}º</b> com ${coin(me.pontos)}<br>${goal}<br><small>Caixas ${coin(Math.floor(ctx.state.money) + cashAway())} + cofre ${coin(village.vault)}</small></div>
 <ol>${rows.map(r => `<li class="${r.eu ? 'eu' : ''}"><b>${r.pos}º</b>${r.eu ? `<img alt="" src="${rarePortrait(avatarDef())}">` : ''}<span>${esc(r.nome)}</span>${coin(r.pontos)}</li>`).join('')}</ol>`;
 }
 // admin (só leitura): os dados do log.js
 function adminHtml() {
   const r = log.report();
   if (!r) return '<p>A prévia não registra o progresso.</p>';
-  const rows = r.rows.map(e => `<li class="${e.longest ? 'longa' : ''}"><span>${esc(e.name)}${e.longest ? '<br><small>maior espera</small>' : ''}</span><b>${log.time(e.t)}${e.gap == null ? '' : `<br><small>+${log.time(e.gap)}</small>`}</b></li>`).join('');
+  const rows = r.rows.map(e => `<li class="${e.longest ? 'longa' : ''}"><span>${esc(e.name)}${e.where ? `<br><small>${esc(e.where)}</small>` : ''}${e.longest ? '<br><small>maior espera</small>' : ''}</span><b>${log.time(e.t)}${e.gap == null ? '' : `<br><small>+${log.time(e.gap)}</small>`}</b></li>`).join('');
   return `<dl>${r.info.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
 ${r.before ? `<div class="nota"><b>Antes da medição:</b> ${esc(r.before)}</div>` : ''}<p>Compras (tempo jogado, + desde a anterior)</p>
 ${rows ? `<ol class="admin-lista">${rows}</ol>` : '<p><small>Nenhuma desde o começo da medição.</small></p>'}`;
@@ -137,9 +137,14 @@ const VIEWS = {
   // moldura fixa (o botão não é redesenhado no meio do toque); só o miolo muda
   admin: () => '<h3>Admin</h3><button class="larga" data-copiar>Copiar meu progresso</button><p class="copiado" role="status"></p><textarea readonly hidden aria-label="Texto do progresso"></textarea><div class="miolo"></div><button class="larga" data-fechar>Fechar</button>',
   // passaporte com a rota: o próximo destino em destaque, o resto em silhueta até ser comprado ou visitado.
-  // País se compra (aos poucos); depois a viagem é confirmada: o que zera, o que fica e o bônus que se ganha
+  // Destinos já visitados têm botão "Ir" (o quanto há neles é preenchido em render, sem redesenhar os botões).
+  // País se compra (aos poucos); depois a viagem é confirmada: o que começa do zero, o que fica e o bônus que se ganha
   viagem: () => {
-    const to = nextStop(), L = look(to.id), can = canMove(ctx.state), open = isOpen(to.id), gain = starsFor(ctx.state.totalEarned), total = village.stars + gain;
+    const to = nextStop(), L = look(to.id), can = canMove(ctx.state), open = isOpen(to.id), gain = nextStars(ctx.state), total = village.stars + gain;
+    const top = ahead();
+    const mine = Object.entries(village.dest).sort((a, b) => a[1].village - b[1].village)
+      .map(([k, r]) => `<div class="meta"><div><b>${villageName(r.pais, r.giro)}</b><br><span data-caixa="${k}"></span></div><button data-ir="${k}">Ir</button></div>`).join('');
+    const visited = mine ? `<p>Seus destinos (ida e volta grátis)</p>${mine}` : '';
     const stops = config.villages.list.map((v, i) => {
       const here = v.id === village.id, next = v.id === to.id, own = village.owned.includes(v.id), seen = own || village.stamps.includes(v.id);
       const tag = here ? 'Você está aqui' : next ? 'Próximo' : own ? 'Comprado' : seen ? 'Visitado' : v.ticket ? coin(v.ticket) : '🔒';
@@ -149,14 +154,14 @@ const VIEWS = {
     const gift = S ? `<div class="nota">${S.icon} <b>Lembrança: ${S.name}</b><br>Para sempre: ${S.text}.</div>` : '';
     const buy = `<div class="barra grossa"><b style="width:${Math.floor(100 * paid / L.ticket)}%"></b></div><p>${coin(paid)} de ${coin(L.ticket)}</p>
 <div class="marcos">${config.villages.marks.map((m, k) => `<div class="${k < (village.marks[to.id] ?? 0) ? 'ok' : ''}">${m.at * 100}%<br>${m.text}</div>`).join('')}</div>
-<button class="larga" data-pagar ${ctx.state.money >= 1 ? '' : 'disabled'}>Pagar ${coin(Math.min(Math.floor(ctx.state.money), L.ticket - paid))}</button><p>Dá para pagar aos poucos: o que já foi pago fica guardado.</p><button class="larga" data-fechar style="background:#cfe0ea">Fechar</button>`;
-    const go = `<div class="nota">❌ <b>Recomeça:</b> moedas, melhorias, nível e estoques. Os preços do próximo destino são maiores.</div>
-<div class="nota">✔ <b>Fica:</b> álbum, metas e sequência diária. As moedas em caixa vão para o cofre do ranking.</div>
+<button class="larga" data-pagar ${ctx.state.money >= 1 ? '' : 'disabled'}>Pagar ${coin(Math.min(Math.floor(ctx.state.money), L.ticket - paid))}</button><p>Dá para pagar aos poucos, com o caixa de qualquer destino: o que já foi pago fica guardado.</p><button class="larga" data-fechar style="background:#cfe0ea">Fechar</button>`;
+    const go = `<div class="nota">🆕 <b>O destino novo começa do zero:</b> moedas, melhorias, nível e estoques. Os preços são maiores.</div>
+<div class="nota">✔ <b>Nada se perde:</b> o que é daqui fica guardado, com o caixa. Volte quando quiser; os ajudantes seguem juntando moedas.</div>
 <div class="grande">+${gain} ⭐</div><p>Estrelas do Norte (total ${total}): preço +${pct(priceBonus(total))}% e velocidade +${pct(speedBonus(total))}%, para sempre.</p>
 <button class="larga" data-mudar>✈️ Viajar para ${villageName(to.id, to.lap)}</button><button class="larga" data-fechar style="background:#cfe0ea">Agora não</button>`;
-    const need = config.travel.levels, have = Math.min(need, ctx.state.buys);
-    const locked = `<div class="nota">🔒 Compre ${need} níveis de melhorias neste destino para ${open ? 'liberar o próximo' : `começar a pagar (${coin(L.ticket)})`}.<div class="barra grossa"><b style="width:${Math.floor(100 * have / need)}%"></b></div>${have} de ${need} níveis</div><button class="larga" data-fechar>Fechar</button>`;
-    return `<h3>Passaporte</h3><div class="rota">${stops}</div><div class="destaque"><img alt="" src="${stampIcon(to.id)}"><p><b>Próximo: ${villageName(to.id, to.lap)}</b><br>${L.rule}</p></div>${gift}${!can ? locked : open ? go : buy}`;
+    const need = config.travel.levels, have = Math.min(need, moveBuys(ctx.state));
+    const locked = `<div class="nota">🔒 Compre ${need} níveis de melhorias ${top ? `em ${villageName(top.pais, top.giro)}` : 'neste destino'} para ${open ? 'liberar o próximo' : `começar a pagar (${coin(L.ticket)})`}.<div class="barra grossa"><b style="width:${Math.floor(100 * have / need)}%"></b></div>${have} de ${need} níveis</div><button class="larga" data-fechar>Fechar</button>`;
+    return `<h3>Passaporte</h3><div class="rota">${stops}</div>${visited}<div class="destaque"><img alt="" src="${stampIcon(to.id)}"><p><b>Próximo: ${villageName(to.id, to.lap)}</b><br>${L.rule}</p></div>${gift}${!can ? locked : open ? go : buy}`;
   },
   album: () => {
     const list = config.rares.list, n = list.filter(d => has(d.id)).length, pct = Math.round(config.rares.completeBonus * 100);
@@ -169,10 +174,10 @@ const VIEWS = {
     return `<h3>Álbum ${n}/${list.length}</h3><p>Clientes raros aparecem de vez em quando na fila. Cada novidade atendida vale ${coin(albumReward())}. Toque num conquistado para jogar com ele.</p><div class="album">${[original, ...list].map(cell).join('')}</div><p>${n === list.length ? `✔ Completo: preço +${pct}% para sempre` : `Complete e ganhe preço +${pct}% para sempre`}</p><button class="larga" data-fechar>Fechar</button>`;
   },
   // moldura fixa (não redesenha o campo enquanto se digita); só o miolo muda
-  ranking: () => '<h3>Ranking</h3><p>Vale o dinheiro que sobra: caixa + cofre.</p><input aria-label="Seu apelido" placeholder="Seu apelido" autocomplete="off" enterkeyhint="done"><div></div><button class="larga" data-fechar>Fechar</button>',
+  ranking: () => '<h3>Ranking</h3><p>Vale o dinheiro que sobra: o caixa de todos os destinos + cofre.</p><input aria-label="Seu apelido" placeholder="Seu apelido" autocomplete="off" enterkeyhint="done"><div></div><button class="larga" data-fechar>Fechar</button>',
   metas: () => `<h3>Metas</h3>${volta.goals.map((g, i) => `<div class="meta"><div>${goalText(g)}<div class="barra"><b style="width:${Math.round(100 * g.have / g.need)}%"></b></div><span>${fmt(g.have)}/${fmt(g.need)} · ${coin(goalReward())}</span></div><button data-meta="${i}" ${goalReady(g) ? '' : 'disabled'}>Receber</button></div>`).join('')}${preview ? '' : '<button class="larga" data-passaporte style="background:#cfe0ea">🗺️ Passaporte</button>'}<button class="larga" data-calmo style="background:#cfe0ea">Tremida e pulos: ${motion.reduce ? 'reduzidos' : 'ligados'}</button><button class="larga" data-fechar>Fechar</button>${hasSave() ? '<button class="larga" data-reiniciar style="background:#cfe0ea">↺ Reiniciar jogo</button>' : ''}`,
   reset: () => `<h3>Reiniciar o jogo?</h3><p>Você volta para o começo. Será apagado:</p>
-<div class="nota">❌ Moedas<br>❌ Melhorias<br>❌ Viagens e estrelas<br>❌ Álbum<br>❌ Metas<br>❌ Sequência diária</div>
+<div class="nota">❌ Moedas<br>❌ Melhorias<br>❌ Viagens, todos os destinos e estrelas<br>❌ Álbum<br>❌ Metas<br>❌ Sequência diária</div>
 <p>Não dá para desfazer.</p><button class="larga cancelar" data-fechar>Cancelar</button><button class="larga perigo" data-apagar>Apagar e recomeçar</button>`,
   volta: () => `<h3>Bem-vindo de volta!</h3><p>Os ajudantes continuaram trabalhando enquanto você estava fora.</p><div class="grande">${coin(volta.pending)}</div><button class="larga" data-volta>Receber</button>`,
   diario: () => {
@@ -184,6 +189,11 @@ const VIEWS = {
 function render() {
   const html = VIEWS[kind]();
   if (html !== key) { key = html; box.firstChild.innerHTML = html; }
+  if (kind === 'viagem') for (const s of box.querySelectorAll('[data-caixa]')) {   // caixa e o que espera em cada destino
+    const r = village.dest[s.dataset.caixa], extra = waiting(r) + (r.pending || 0);
+    const text = `Caixa ${coin(r.money || 0)}${extra ? `<br><b>esperando +${fmt(extra)}</b>` : ''}`;
+    if (s.dataset.html !== text) { s.dataset.html = text; s.innerHTML = text; }
+  }
   if (kind === 'admin') {
     const mid = box.querySelector('.miolo'), body = adminHtml();
     if (mid.dataset.html !== body) { mid.dataset.html = body; mid.innerHTML = body; }
@@ -230,6 +240,7 @@ function onClick(e) {
   if (b.dataset.usar != null) { setAvatar(b.dataset.usar); pick = ''; save(); render(); return; }
   if (b.dataset.meta != null) { claimGoal(+b.dataset.meta); save(); render(); return; }
   if (b.dataset.mudar != null && moveVillage()) return;   // a página recarrega já no novo destino
+  if (b.dataset.ir != null && goTo(b.dataset.ir)) return;   // idem, num destino já visitado
   if (b.dataset.pagar != null) {
     for (const m of pay(ctx.state, nextStop().id)) if (m.event) startEvent(m.event);
     save(); render(); return;
@@ -296,8 +307,8 @@ function drawTravel() {
   vilaBtn.style.display = '';
   const to = nextStop(), L = look(to.id), can = canMove(ctx.state), open = isOpen(to.id), paid = village.paid[to.id] ?? 0;
   if (can) ctx.state.tip('vila');
-  const need = config.travel.levels, have = ctx.state.buys;
-  const text = !can ? `✈️ Viagem: ${have} / ${need} níveis` : open ? `✈️ Viajar: ${villageName(to.id, to.lap)}` : `🎟️ Próximo país: ${L.name}<br>${fmt(paid)} / ${fmt(L.ticket)}`;
+  const need = config.travel.levels, have = moveBuys(ctx.state), top = ahead();
+  const text = !can ? (top ? `🗺️ ${villageName(top.pais, top.giro)}: ${have} / ${need} níveis` : `✈️ Viagem: ${have} / ${need} níveis`) :open ? `✈️ Viajar: ${villageName(to.id, to.lap)}` : `🎟️ Próximo país: ${L.name}<br>${fmt(paid)} / ${fmt(L.ticket)}`;
   if (text === travel) return;
   travel = text;
   const p = !can ? Math.floor(100 * have / need) : open ? 100 : Math.floor(100 * paid / L.ticket);
@@ -312,7 +323,7 @@ export function update(dt) {
   if (!preview) rankBtn.style.display = '';   // na prévia o dinheiro é de mentira
   albumBtn.classList.toggle('aviso', album.news);
   btn.classList.toggle('aviso', volta.goals.some(goalReady));
-  if (!preview && ctx.state.buys) drawTravel();
+  if (!preview && (ctx.state.buys || Object.keys(village.dest).length)) drawTravel();
   if (box) {
     tick += dt;
     if (tick >= (kind === 'ranking' || kind === 'admin' ? 1 : 0.3)) { tick = 0; if (kind === 'ranking') refreshBoard(); else render(); }

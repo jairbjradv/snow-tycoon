@@ -103,8 +103,8 @@ function initTitle(ctx, root) {
   if (!ctx.paused) return;
   const t = el('', root);
   t.id = 'titulo';
-  const trip = village.n || preview;
-  const sub = preview ? `PRÉVIA · ${villageName().toUpperCase()}` : village.n ? `${villageName().toUpperCase()} · ⭐ ${village.stars}` : 'BICHOS DO GELO';
+  const trip = village.n || village.stars || preview;   // quem já viajou e voltou à 1ª vila também vê o destino
+  const sub = preview ? `PRÉVIA · ${villageName().toUpperCase()}` : trip ? `${villageName().toUpperCase()} · ⭐ ${village.stars}` : 'BICHOS DO GELO';
   t.innerHTML = `<h1>Snow<br>Tycoon</h1><h2 style="${trip ? 'letter-spacing:.02em;font-size:min(4.1vw,20px);padding:6px 12px;white-space:nowrap' : ''}">${sub}</h2><p>Toque para começar</p>`;
   root.classList.add('titulo');
   if (ctx.loaded) {   // só com progresso salvo
