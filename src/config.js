@@ -48,6 +48,7 @@ export const config = {
     fov: 50,
     pitchDeg: 58,
     distance: 14.8,
+    portraitZoom: 0.84,     // celular em pé: chega mais perto, para os bichos aparecerem maiores (1 = enquadramento largo)
     expandZoom: 1.14,       // afastamento da câmera após a expansão
     expandZoom2: 1.22,      // e após a 2ª expansão (4ª multidão)
     lerp: 4,                // velocidade do seguimento

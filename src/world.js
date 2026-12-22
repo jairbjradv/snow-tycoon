@@ -61,7 +61,7 @@ function resize() {
   camera.aspect = w / h;
   // Retrato: afasta a câmera para caber mais largura
   const free = w / (h - top);
-  camera.userData.fitMul = (free < 0.8 ? 1 + (0.8 - free) * 1.1 : 1) * h / (h - top);
+  camera.userData.fitMul = (free < 0.8 ? 1 + (0.8 - free) * 1.1 : 1) * h / (h - top) * (portrait ? C.portraitZoom : 1);
   if (top) camera.setViewOffset(w, h, 0, -top / 2, w, h);   // atualiza a projeção
   else { camera.clearViewOffset(); camera.updateProjectionMatrix(); }
 }
