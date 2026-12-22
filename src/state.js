@@ -1,0 +1,21 @@
+import { config } from './config.js';
+
+const listeners = {};
+
+export const state = {
+  money: 0,
+  carryCap: config.carryCap,
+  speedMul: 1,
+  chefCount: 1,
+  unlocked: {},
+  regenMul: 1,        // pads 'pesca'/'pesca2' multiplicam a recarga do tanque
+  level: 1,           // nível do restaurante (level.js)
+  levelMul: 1,        // multiplicador de preço por nível
+  totalEarned: 0,     // dinheiro ganho (só entradas; gastar em pads não reduz)
+  reputation: config.patience.repStart,   // 1..5 estrelas (customers.js)
+  tips: {},           // toasts de 1ª vez já mostrados
+  tip(id) { if (this.tips[id]) return; this.tips[id] = true; this.emit('tip', { text: config.tips[id] }); },
+  on(evt, fn) { (listeners[evt] ||= []).push(fn); },
+  emit(evt, data) { (listeners[evt] || []).forEach(fn => fn(data)); },
+  addMoney(n) { this.money += n; if (n > 0) this.totalEarned += n; this.emit('moneyChanged', this.money); },
+};

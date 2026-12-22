@@ -1,0 +1,62 @@
+# Snow Tycoon: Bichos do gelo
+
+Idle tycoon de um restaurante de peixe no gelo, em HTML5 + three.js, mobile-first, sem assets externos: malhas, ícones, textos, sons e música são gerados pelo próprio código.
+
+## O tema
+Sob a aurora, um pinguim pescador de gorro e cachecol toca o restaurante. Morsas de avental e bigodão cozinham em fornos-iglu; lontras ajudam a pescar, carregar e buscar lenha.
+Na fila há pinguins, focas e ursos, cada fila com a sua cor de cachecol; o cliente VIP é um urso de coroa dourada.
+O peixe vem de um buraco de pesca redondo no gelo, é vendido em barracas de toldo listrado e rende moedas douradas. Em volta: chão de gelo com neve, mureta de pedra, pinheiros, cristais e iglus.
+A música ("Passo de gelo") é uma melodia própria tocada por WebAudio.
+
+## Como rodar
+No PC (módulos ES não funcionam por `file://`), dentro desta pasta:
+    python -m http.server 8080      # ou: npx serve .
+
+Abra `http://localhost:8080`. Se faltar o three.js: `npm install`.
+No celular: PC e celular na mesma rede Wi-Fi; descubra o IP do PC (`ipconfig`, ex. 192.168.0.10) e abra `http://192.168.0.10:8080`.
+
+## Controles
+- Tela de título: toque (ou qualquer tecla) para começar; o mesmo gesto libera o áudio.
+- Celular: arraste na tela (joystick virtual aparece onde tocar). PC: WASD ou setas.
+
+## Cadeia do jogo
+Buraco de pesca → ladrilho CRU → chef (fogueira/forno-iglu) → ladrilho COZIDO → barraca → clientes pagam → moedas no chão → pilha nas costas → pagar os ladrilhos de melhoria em sequência
+(carga, velocidade, 2º chef, forno, esteira, fila maior, expansão, esteira+, preço, fila maior 2, expansão 2).
+Esteira (pad 'belt'): os peixes crus sobem numa esteira elevada e caem numa bancada de madeira (`config.table`), de onde o chef pega.
+Esteiras de servir (pads 'serve' / 'serve2' = SERVIR+, `src/serve.js`, `config.serve`): cozidos saem do ladrilho COZIDO e vão sozinhos até a barraca de cada fila (prioriza a fila esperando com menos estoque); entregar à mão continua valendo.
+Ao comprar o último pad (e aos 5 min) cai uma chuva de moedas. Com tudo comprado a pilha de moedas se dissolve sozinha (não trava a carga de peixe).
+
+## Progressão
+- Buraco com estoque (`tank.stockMax/regen`): jogador, esteira CRU e carregadores consomem; vazio = borda pisca vermelha. Rótulo "n/max" e peixes visíveis seguem o estoque.
+- Pads: `pesca` / `pesca2` (regen x2 / x1,6), `pescador` (lontra com vara, +regen), `carregador` / `carregador2` (lontra leva peixes até a bancada CRU; `src/helpers.js`, `config.helpers`).
+- Pedidos de 1–3 peixes (`config.orders`, balão "x2"); o cliente só sai com o pedido completo e paga `salePrice*pedido*bônus`.
+- VIP (~4%, `config.vip`): urso de coroa, pedido 3, paga x5, estrela e "VIP +moedas" ao pagar (evento `sale` ganha `vip:true`).
+- 4ª fila a oeste, aberta pelo pad `expand2` (portão e muro de gelo oeste, zoom `camera.expandZoom2`).
+- Nível do restaurante (`src/level.js`, `config.levels`, `levelPriceBonus`): "NV n" + barra no painel, aviso "NÍVEL n!", confete e decoração acumulativa (lampiões, bandeirolas, faixa dourada, passadeira, estrelas).
+
+## Desafios (números em `config.patience/wood/spoil/missions/repeat`)
+- Paciência e reputação (`customers.js`, após 3 pads): barra no 1º de cada fila; 1–5 estrelas mudam o preço (x0,8–1,3).
+- Lenha (`src/firewood.js`, após o FORNO): toras da pilha até cada forno; pad LENHADOR automatiza.
+- Cozido acima de 24 por 12 s estraga (`src/spoil.js`). Missões com tempo (`src/missions.js`, após 4 pads).
+- Pads repetíveis (velocidade, carga, forno, preço) depois dos fixos.
+
+## Sensação
+- Som (`src/audio.js`): WebAudio procedural. Botões no canto sup. esquerdo: alto-falante (mudo) e nota (música); a escolha persiste (`snowTycoon.mute`). Vibração via `navigator.vibrate` (celular). Debug: `window.__audioDebug`.
+- Save (`src/save.js`): `localStorage` `snowTycoon.save.v1` a cada 5 s e ao sair da aba; pads voltam em modo silencioso (`pads.restore`, evento `padRestored`). Reset: botão ↺ (canto inf. direito, 2 toques) ou `?reset` na URL.
+- Tutorial (`src/tutorial.js`): seta 3D + dica nos primeiros passos; não aparece com save carregado.
+
+## Ajustar números e cores
+Tudo em `src/config.js`: carga (`carryCap`), preços (`salePrice`), ritmo de clientes (`customerSpawnInterval`, `maxQueue`), posições do chef/forno (`chef`),
+filas (`crowds`), custo/efeito dos pads (`pads`), chuva final (`rain`), cores dos bichos, cachecóis, moeda e câmera do título (`theme`).
+
+## Estrutura
+- `index.html` canvas + painel + importmap · `test-bot.js` bot de teste (`import('/test-bot.js')` no console, depois `__run(60)`)
+- `src/main.js` loop · `config.js` · `state.js` · `input.js` joystick/WASD · `world.js` cena/câmera/céu
+- `src/player.js` · `stations.js` buraco/ladrilhos/esteira · `chef.js` · `customers.js` filas
+- `src/money.js` moedas · `pads.js` compras · `fx.js` partículas e chuva de moedas · `hud.js` painel e título · `models.js` geometrias procedurais
+- `vendor/three/` three.js (licença MIT) usado pela página publicada · `serve.py` servidor local sem cache
+
+## Pendências conhecidas (bot: 1ª compra ~35 s, total ~9,8 min; tudo comprado ~135 draws, ~305k tris)
+- Sem tela de fim além da chuva de moedas. Save não guarda a pilha carregada nas costas nem moedas no chão.
+- Filas são InstancedMesh simples (sem animação de braços); a passagem da mureta é só visual.
+- FPS real em celular não medido.

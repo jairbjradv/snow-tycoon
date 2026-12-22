@@ -1,0 +1,304 @@
+// Todos os números ajustáveis do jogo.
+export const config = {
+  playerSpeed: 5.5,
+  playerTurnRate: 14,       // suavização da rotação (1/s)
+  playerBobAmp: 0.05,
+  playerBobFreq: 12,
+  playerWaddle: 0.13,       // gingado lateral ao andar (rad)
+  playerStart: { x: -6.2, z: -7.4 },   // mais perto do tanque: a seta do tutorial já aparece na tela (retrato)
+
+  carryCap: 10,
+  stackItemHeight: 0.13,    // altura de cada peixe empilhado nas costas
+  stackBackOffset: 0.46,    // distância atrás do jogador
+  stackBaseY: 0.5,
+  stackSway: 0.03,          // balanço lateral da pilha ao andar
+
+  world: {
+    sizeX: 60, sizeZ: 62,   // chão (centrado em cx, cz)
+    cx: 0, cz: -6,
+    snowColor: 0xe8f1fa,
+    skyColor: 0xcfe3f2,
+    floorColor: 0x9fd2d6,   // gelo azul-esverdeado do restaurante
+    fenceColor: 0x8d97ab,   // pedra da mureta
+    // área do restaurante cercada (centro x,z e tamanho): precisa caber as filas
+    restaurant: { x: 0, z: -6, w: 36, d: 32 },
+    fenceGate: 5,           // largura das aberturas na cerca frontal (sul)
+    fenceGateXs: [11, -5.5],
+    fenceGateEast: { z: -16.5, w: 5 },   // passagem na cerca leste (entrada da multidão vermelha)
+    fenceGateWest: { z: -5.4, w: 5 },    // passagem na cerca oeste (entrada da multidão verde-musgo)
+    // muro de gelo que esconde a área da 3ª multidão até o pad de expansão
+    iceWall: { x: 13.25, z: -17.9, w: 9.5, d: 8.2, h: 3.2 },
+    // muro baixo (não esconde o tanque) sobre a área da 4ª multidão, derrete com o pad 'expand2'
+    iceWall2: { x: -11.4, z: -5.2, w: 9.2, d: 3.4, h: 1.5 },
+  },
+
+  camera: {
+    fov: 50,
+    pitchDeg: 58,
+    distance: 16,
+    expandZoom: 1.14,       // afastamento da câmera após a expansão
+    expandZoom2: 1.22,      // e após a 2ª expansão (4ª multidão)
+    lerp: 4,                // velocidade do seguimento
+    shakeTime: 0.3,         // shake ao comprar (curto; a câmera mais próxima amplifica)
+    shakeAmp: 0.12,
+  },
+
+  input: {
+    joystickRadius: 55,
+    deadzone: 0.12,
+  },
+
+  // ---- Cadeia: tanque -> CRU -> chef -> COZIDO -> bandeja -> clientes ----
+  fishTakeInterval: 0.15,   // s entre peixes pegos (tanque / plataforma cozido)
+  deliverInterval: 0.15,    // s entre peixes descarregados (CRU / bandeja)
+  fishFlyTime: 0.3,         // duração do voo de cada peixe
+  cookTime: 1.4,          // s que o chef cozinha cada peixe
+
+  // stockMax/regen: estoque do tanque (peixes) e recarga base (peixes/s); pads 'pesca' multiplicam, 'pescador' soma
+  tank: { x: -12, z: -9.5, w: 5, d: 6, fishCount: 180, stockMax: 40, regen: 0.35,
+          zone: { x: -8.3, z: -9.5, radius: 1.9 } },
+
+  // ---- Ajudantes (pads 'pescador', 'carregador', 'carregador2'; lógica em helpers.js) ----
+  helpers: {
+    fisher: { x: -15.1, z: -9.5, regen: 1.6 },                  // borda oeste do tanque; soma ao regen
+    // homes/drops: um ponto por carregador (afastados para não se sobreporem)
+    carrier: { homes: [{ x: -8.7, z: -7.9 }, { x: -7.3, z: -6.9 }], drops: [{ x: -5.2, z: -7.3 }, { x: -3.9, z: -7.8 }], speed: 3.6, cap: 5, loadStep: 0.12, dropStep: 0.1, wobble: 0.35,
+               pad2: { speedMul: 1.4, capAdd: 3 } },            // 'carregador2': +1 carregador e todos ficam mais rápidos
+  },
+
+  // ---- Pedidos (peixes por cliente) e VIP ----
+  // byLevel[n-1] = pesos [1, 2, 3 peixes]; bonus = multiplicador do total por tamanho do pedido
+  orders: { byLevel: [[70, 22, 8], [60, 28, 12], [50, 33, 17], [40, 37, 23], [32, 40, 28], [25, 42, 33]], bonus: [1, 1.1, 1.25] },
+  vip: { chance: 0.04, mult: 5, color: 0xffc800, hatColor: 0xfff0a0, scale: 1.12 },
+
+  // ---- Tema "Bichos do gelo": cores próprias dos personagens e do cenário (malhas em models.js) ----
+  theme: {
+    penguin: { coat: '#24395c', belly: '#fff3df', beak: '#ff8a5b', foot: '#f27c4a', cheek: '#ff9fae', beanie: '#f4b83a', band: '#1f9c94', scarf: '#e4546f' },
+    walrus: { hide: '#9a6b62', muzzle: '#d9ab9b', whisker: '#f2e3cc', tusk: '#fff6dc', apron: '#1f8f98', pocket: '#ff8a5b', cap: '#ff7759' },
+    otter: { fur: '#7a5038', face: '#e9cfa8', tail: '#65402d', vestCarrier: '#ff7759', vestFisher: '#1f9c94', vestLumber: '#7a5bd0', hat: '#f4b83a' },
+    customer: { penguin: '#3f4a72', penguinBelly: '#f6efe2', seal: '#9fb0c2', sealLight: '#dbe4ee', bear: '#f1e6d2', bearLight: '#fff8ea', crown: '#ffc52e' },
+    // cachecol de cada fila (índice = crowds[].palette), também usado no toldo da barraca
+    scarves: [
+      ['#12a5c4', '#1593b4', '#27b7d2'],   // turquesa
+      ['#f29b1f', '#e88c14', '#ffae35'],   // tangerina
+      ['#df3f6e', '#cb3462', '#ec5580'],   // framboesa
+      ['#7d55d0', '#6d47bd', '#9068df'],   // violeta
+    ],
+    coin: { gold: '#ffcb3d', rim: '#c8860f', shine: '#fff0a8' },
+    title: { y: 7, z: 11, lookY: 2.6, lookZ: -20, blend: 0.9 },   // câmera da tela de título (mostra céu, iglus) e transição
+  },
+
+  // ---- Nível do restaurante: renda acumulada (state.totalEarned) -> nível; cada nível +% no preço e decoração ----
+  levels: [0, 500, 1500, 3200, 6500, 12000],
+  levelPriceBonus: 0.1,
+
+  // ---- Desafio 1: paciência do 1º de cada fila + reputação (1..5 estrelas) ----
+  patience: {
+    unlockPads: 3,          // nº de pads comprados para os clientes passarem a ter paciência
+    start: 45, perLevel: 3, perPad: 0.7, min: 18,   // s = max(min, start - perLevel*(nível-1) - perPad*(pads-unlockPads))
+    fastFrac: 0.5,          // atendido usando até esta fração da paciência = "rápido"
+    repStart: 3, gainFast: 0.04, gainOk: 0.01, loss: 0.3,   // estrelas por pedido / por cliente que desiste
+    priceMul: [0.8, 0.9, 1.0, 1.15, 1.3],            // preço de venda com 1..5 estrelas (interpolado)
+    angryEmoji: '😡',
+  },
+
+  // ---- Desafio 2: lenha (liberada com o pad 'oven'); cada forno tem sua reserva ----
+  wood: {
+    max: 14, start: 10, perBatch: 0.5,              // toras por forno / gastas a cada fornada
+    takeInterval: 0.12, dropInterval: 0.12,
+    pile: { x: -7.0, z: -12.4, radius: 1.5 },
+    zoneDz: 0.4, zoneRadius: 1.6,                   // zona de entrega diante de cada forno
+    helper: { home: { x: -8.2, z: -12.8 }, speed: 3.8, cap: 6, loadStep: 0.15, dropStep: 0.12 },   // pad 'lenhador'
+  },
+
+  // ---- Desafio 3: cozido parado estraga ----
+  spoil: { minPads: 3, limit: 24, delay: 12, interval: 1.2 },   // acima de `limit` por `delay` s perde 1 a cada `interval` s
+
+  // ---- Desafio 4: missões com tempo ----
+  missions: {
+    unlockPads: 4, firstDelay: 12, gap: 25,
+    reward: { base: 80, perLevel: 90 },
+    serve: { time: 60, factor: 0.9, min: 10, max: 60 },   // meta = peixes servidos no último minuto * factor
+    orders: { time: 60, factor: 0.9, min: 6, max: 30 },
+    vip: { time: 90, count: 3 },                          // promove clientes das filas a VIP
+    keep: { time: 90 },
+  },
+
+  // ---- Melhorias repetíveis (aparecem depois de comprar todos os pads); custo = base * growth^nível ----
+  repeat: [
+    { id: 'r_speed', icon: 'chevron', label: 'VELOCIDADE', pos: { x: -7.5, z: -17.5 }, base: 250, growth: 1.6, max: 6,
+      effect: { mul: { 'state.speedMul': 1.05 } } },
+    { id: 'r_carry', icon: 'stack', label: 'CARGA +2', pos: { x: -4.5, z: -17.5 }, base: 250, growth: 1.55, max: 8,
+      effect: { add: { 'state.carryCap': 2 } } },
+    { id: 'r_oven', icon: 'oven', label: 'FORNO', pos: { x: -1.5, z: -17.5 }, base: 300, growth: 1.6, max: 6,
+      effect: { mul: { 'config.cookTime': 0.9 }, add: { 'config.wood.max': 2 } } },
+    { id: 'r_price', icon: 'money', label: 'PREÇO +8%', pos: { x: 1.5, z: -17.5 }, base: 400, growth: 1.45,
+      effect: { mul: { 'config.salePrice': 1.08 } } },
+  ],
+  repeatPayTime: 8,         // s para pagar um repetível caro (nunca abaixo de padPayRate)
+
+  // toasts mostrados só na 1ª vez que cada desafio aparece
+  tips: {
+    patience: 'Clientes têm paciência! Atenda antes da barra zerar para ganhar estrelas.',
+    wood: 'O forno queima lenha! Pegue toras na pilha e leve até ele.',
+    spoil: 'Peixe cozido parado estraga! Leve logo às barracas.',
+    mission: 'Missão! Cumpra no tempo e ganhe um prêmio.',
+    repeat: 'Melhorias sem limite liberadas: suas moedas sempre têm uso!',
+  },
+  tipTime: 4.5,
+  rawPad:    { x: -4,  z: -9, size: 2.4, radius: 1.5, displayMax: 60 },   // estoque cru em torre
+  cookedPad: { x: 0.5, z: -9, size: 2.4, radius: 1.5, displayMax: 60 },   // cozido em torre laranja
+  rawLimit: 12,             // acima disto a plataforma CRU e a torre ficam vermelhas
+  towerStep: 0.1,           // altura entre peixes nas torres
+
+  // esteira (pad 'belt'): peixes andam sozinhos do tanque até a plataforma CRU
+  // lift: altura da esteira acima do chão (fica mais alta que a mesa, o peixe cai nela)
+  conveyor: { path: [{ x: -9.4, z: -9 }, { x: -5.4, z: -9 }], lift: 0.5, speed: 2.6, interval: 1.4, hazardInterval: 0.6, hazardSpeed: 4 },
+  // mesa de chegada (aparece com o pad 'belt'): onde os peixes crus caem e ficam amontoados
+  table: { x: -4, z: -9, w: 2.6, d: 1.6, h: 0.45, displayMax: 36, fallTime: 0.35, fallArc: 0.3 },
+
+  // esteiras de servir (pads 'serve' / 'serve2'): cozido -> bandeja de cada multidão (índice = config.crowds)
+  // path[0] = ponto onde o peixe sai da plataforma COZIDO; o último ponto encosta na bandeja
+  serve: {
+    rate: 1.1, hazardRate: 2.2,       // peixes/s por esteira
+    speed: 3.2, hazardSpeed: 5.2,     // u/s
+    hopTime: 0.22, dropTime: 0.25,    // pulo da plataforma até a esteira / queda na bandeja
+    belts: [
+      [{ x: 2.3, z: -8.6 }, { x: 4.2, z: -8.6 }],                                                          // azul: reta
+      [{ x: 0.5, z: -7.3 }, { x: 0.5, z: -3.5 }, { x: -1.45, z: -3.5 }],                                   // amarela: L
+      [{ x: 2.3, z: -10.4 }, { x: 6.2, z: -10.4 }, { x: 6.2, z: -16.5 }, { x: 8.15, z: -16.5 }],           // vermelha: contorna bandeja azul
+      [{ x: -0.9, z: -7.6 }, { x: -3.4, z: -7.6 }, { x: -3.4, z: -5.4 }, { x: -5.7, z: -5.4 }],            // verde-musgo: sai pelo oeste da plataforma, desce e vai à bandeja
+    ],
+  },
+
+  chef: {
+    speed: 6.5,
+    batch: 3,               // peixes que o chef cozinha de uma vez
+    turnRate: 12,
+    // um ponto de trabalho por chef (lado a lado, sem sobrepor); atrás da mesa (tampo vai até z=-9.8)
+    rawStands:    [{ x: -4.7, z: -10.6 }, { x: -3.0, z: -10.6 }],
+    cookedStands: [{ x: -0.4, z: -11 }, { x: 1.4, z: -11 }],
+    // uma fogueira (ou forno) por chef
+    fires: [{ x: -3.8, z: -13.6 }, { x: 1.4, z: -13.6 }],
+    fireStandDx: 1.8,       // o chef fica ao lado (+x) da fogueira para ela aparecer da câmera
+    fireStandDz: 0.6,       // e um pouco à frente (+z)
+    checkTime: 0.9,         // s do check verde ao receber peixe
+  },
+
+  // ---- Multidões (cada uma com bandeja, fila serpentina e zona de notas no chão) ----
+  // queue: origem do slot 0, dx/dz = sentido ao longo da coluna, sx/sz = passo entre colunas; exit: caminho de saída até fora do portão
+  crowds: [
+    { id: 'blue', palette: 0, active: true,
+      tray: { x: 5.3, z: -9, radius: 1.5, displayMax: 12 },
+      queue: { x: 7.2, z: -9, dx: 0, dz: 1, sx: 1, sz: 0, perCol: 10, cols: 3 },
+      exit: [{ x: 7.6, z: -10.2 }, { x: 10.6, z: -10.2 }, { x: 11.2, z: 10 }, { x: 11, z: 14 }],
+      spawn: { x: 11, z: 14 }, cash: { x: 3.3, z: -6.6 } },
+    { id: 'yellow', palette: 1, active: true,
+      tray: { x: -2.5, z: -3.5, radius: 1.5, displayMax: 12 },
+      queue: { x: -4.4, z: -3.5, dx: 0, dz: 1, sx: -1, sz: 0, perCol: 10, cols: 3 },
+      exit: [{ x: -3.4, z: -2.6 }, { x: -3.4, z: 10 }, { x: -5.5, z: 14 }],
+      spawn: { x: -5.5, z: 14 }, cash: { x: -0.4, z: -1.3 } },
+    { id: 'red', palette: 2, active: false,   // abre com o pad 'expand'
+      tray: { x: 9.2, z: -16.5, radius: 1.5, displayMax: 12 },
+      queue: { x: 11.4, z: -16.5, dx: 1, dz: 0, sx: 0, sz: -1, perCol: 7, cols: 3 },
+      exit: [{ x: 11, z: -15.2 }, { x: 17.6, z: -15.2 }, { x: 19.8, z: -16 }],
+      spawn: { x: 19.5, z: -16.5 }, cash: { x: 6.0, z: -14.5 } },
+    { id: 'moss', palette: 3, active: false,   // abre com o pad 'expand2' (oeste, entra pela cerca oeste)
+      tray: { x: -6.8, z: -5.4, radius: 1.5, displayMax: 12 },
+      queue: { x: -8.9, z: -4.4, dx: -1, dz: 0, sx: 0, sz: 1, perCol: 9, cols: 3 },   // ao sul do tanque (não cobre a frente)
+      exit: [{ x: -7.9, z: -4.2 }, { x: -7.9, z: -0.9 }, { x: -17, z: -0.9 }, { x: -17.6, z: -5 }, { x: -19.8, z: -5.4 }],   // sai pelo sul
+      spawn: { x: -19.8, z: -5.4 }, cash: { x: -6.6, z: -7.9 } },
+  ],
+  rowSpacing: 1.0, colSpacing: 1.15,
+  // filas vivas: jitter = desalinhamento por cliente; waveDelay = s de atraso por posição (avanço em onda);
+  // os frontCount primeiros andam a headSpeed (mantém o ritmo de venda), o resto devagar (até 2x se ficar para trás)
+  queue: { jitter: 0.12, waveDelay: 0.09, stepSpeed: 1.5, headSpeed: 3.4, frontCount: 2, walkSpeed: 2.8, exitSpeed: 2.8,
+           stepFreq: 9, hop: 0.09, roll: 0.09, swayFreq: 1.6, sway: 0.03,
+           fishY: 0.66, fishFwd: 0.36, fishScale: 0.75 },   // peixe nas mãos de quem sai (x config.scale.customer)
+  customerSpawnInterval: 1.4,   // por multidão
+  maxQueue: 18,             // por multidão; pads 'queue1'/'queue2' sobem até 30 visíveis
+  queueStart: 10,           // clientes já na fila ao iniciar (por multidão)
+  serveTime: 0.35,          // s entre atendimentos quando há peixe na bandeja
+  salePrice: 9,
+  bubbleCount: 5,           // balões de peixe nos primeiros N de cada fila
+  emojiSlots: [1, 4, 8],    // posições da fila que reagem com a fila sem peixe
+  emojis: ['😠', '😮‍💨', '🤬'],
+  impatientTime: 4,         // s sem peixe até aparecerem emojis
+  alertTime: 1.5,           // s sem peixe até a bandeja piscar vermelho
+
+  // ---- Dinheiro: notas no chão -> pilha verde nas costas -> voam até os pads ----
+  moneyCap: 40,             // máx. de notas na torre do jogador
+  moneyItemHeight: 0.085,
+  moneyScale: 0.6,
+  floorBills: { max: 150, collectRadius: 1.1, interval: 0.05, flyTime: 0.3, scatterR: 1.4, flyIn: 0.4 },
+  payFlyTime: 0.35,         // nota voando da torre até o pad
+  floatText: { delay: 0.25 },       // s sem coletar até mostrar o "+$"
+
+  // ---- Plataformas de compra (cinza), em sequência ----
+  padSize: 1.8,
+  padRadius: 1.2,           // distância do centro para estar "em cima" da plataforma
+  padPayRate: 25,           // $ debitados por segundo (1 em 1)
+  // effect: add / mul / round / clamp / chefs; chaves 'state.x' ou 'config.x'. Ids 'oven','belt','hazard','expand' têm lógica própria.
+  pads: [
+    { id: 'carry',  icon: 'stack',   label: 'CARGA +6',   pos: { x: -9, z: -17.5 }, cost: 65,
+      effect: { add: { 'state.carryCap': 6 } } },
+    { id: 'speed',  icon: 'chevron', label: 'VELOCIDADE', pos: { x: -6, z: -17.5 }, cost: 90,
+      effect: { mul: { 'state.speedMul': 1.2 } } },
+    { id: 'chef2',  icon: 'chef',    label: '2º CHEF',   pos: { x: -3, z: -17.5 }, cost: 140,
+      effect: { chefs: 1 } },
+    { id: 'pesca',  icon: 'rod',     label: 'PESCA x2',   pos: { x: -12, z: -17.5 }, cost: 90,
+      effect: { mul: { 'state.regenMul': 2 } } },
+    { id: 'oven',   icon: 'oven',    label: 'FORNO',      pos: { x: 0,  z: -17.5 }, cost: 200,
+      effect: { mul: { 'config.cookTime': 0.55 } } },
+    { id: 'belt',   icon: 'belt',    label: 'ESTEIRA',    pos: { x: 3,  z: -17.5 }, cost: 260, effect: {} },
+    { id: 'lenhador', icon: 'helper', label: 'LENHADOR',  pos: { x: -6, z: -15.4 }, cost: 190, effect: {} },
+    { id: 'queue1', icon: 'crowd',   label: 'CLIENTES',   pos: { x: -9, z: -20.2 }, cost: 220,
+      effect: { add: { 'config.maxQueue': 6 }, mul: { 'config.customerSpawnInterval': 0.8 } } },
+    { id: 'expand', icon: 'x',       label: 'EXPANDIR',   pos: { x: -6, z: -20.2 }, cost: 280, effect: { crowd: 2 } },
+    { id: 'pescador', icon: 'rod',   label: 'PESCADOR',   pos: { x: -12, z: -20.2 }, cost: 150, effect: {} },
+    { id: 'hazard', icon: 'belt',    label: 'ESTEIRA+',   pos: { x: -3, z: -20.2 }, cost: 300, effect: {} },
+    { id: 'serve',  icon: 'belt',    label: 'ESTEIRA SERVIR', pos: { x: -15, z: -17.5 }, cost: 360, effect: {} },
+    { id: 'price',  icon: 'money',   label: 'PREÇO x1.5', pos: { x: 0,  z: -20.2 }, cost: 340,
+      effect: { mul: { 'config.salePrice': 1.5 }, round: ['config.salePrice'] } },
+    { id: 'carregador', icon: 'helper', label: 'CARREGADOR', pos: { x: -15, z: -20.2 }, cost: 200, effect: {} },
+    { id: 'queue2', icon: 'crowd',   label: 'FILA MAIOR', pos: { x: 3,  z: -20.2 }, cost: 300,
+      effect: { add: { 'config.maxQueue': 6 }, mul: { 'config.customerSpawnInterval': 0.9 } } },
+    { id: 'pesca2', icon: 'rod',     label: 'PESCA x1.6', pos: { x: -12, z: -15 }, cost: 180,
+      effect: { mul: { 'state.regenMul': 1.6 } } },
+    { id: 'serve2', icon: 'belt',    label: 'SERVIR+',    pos: { x: -15, z: -15 }, cost: 420, effect: {} },
+    { id: 'carregador2', icon: 'helper', label: 'CARREGADOR 2', pos: { x: -9, z: -15 }, cost: 280, effect: {} },
+    { id: 'expand2', icon: 'x',      label: 'EXPANDIR 2', pos: { x: 6,  z: -20.2 }, cost: 300, effect: { crowd: 3 } },   // abre a 4ª multidão (oeste)
+  ],
+
+  // payoff final: chuva de notas ao comprar o último pad (e aos 5 min de jogo)
+  rain: { count: 300, time: 3, fall: 1.3, height: 9, spreadX: 20, spreadZ: 14, atSeconds: 300 },
+
+  // ---- Pacote 2: sensação ----
+  // escala visual (só malha; posições/filas/colisão não mudam)
+  scale: { player: 1.25, chef: 1.25, customer: 1.2, stackItem: 0.7 },
+  audio: {
+    master: 0.6,            // volume mestre (0..1)
+    music: 0.5,             // volume relativo da música ambiente
+    musicDefault: true,     // música ligada por padrão
+    tempo: 100,             // bpm da melodia-tema (audio.js)
+    lookahead: 1.2,         // s de notas agendadas à frente
+    comboWindow: 0.6,       // s entre moedas para contar como combo
+    comboMax: 12,           // passos de pitch do combo
+    minGap: 0.04,           // s mínimos entre sons do mesmo tipo
+    muteKey: 'snowTycoon.mute',
+  },
+  feel: {
+    vibrate: true,          // navigator.vibrate (celular)
+    vibMs: { buy: 40, vip: [30, 40, 60], level: [40, 40, 80], combo: 12 },
+    comboVibEvery: 6,       // vibra a cada N coletas em combo
+    pop: { time: 0.5, amp: 0.45 },      // pad "pula" ao ser comprado (escala elástica)
+    ring: { time: 0.6, size: 3.2 },     // anel de onda da compra
+    floatText: { size: 40, rise: 90, time: 1000 },   // "+$": px, subida (px) e duração (ms)
+    sparkN: 6, splashN: 5,  // faíscas verdes por nota / respingos azuis por peixe
+  },
+  save: { key: 'snowTycoon.save.v1', version: 1, interval: 5 },
+  tutorial: { arrowColor: 0xff8a5b, arrowSize: 1.5, arrowHeight: 3.2 },
+
+  maxDt: 0.05,
+  maxPixelRatio: 2,
+};

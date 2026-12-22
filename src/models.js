@@ -1,0 +1,1440 @@
+// TODA criação de malha/modelo fica aqui (fábricas com geometrias/materiais compartilhados).
+// Os sistemas só chamam estas funções; o visual pode ser reescrito sem tocar na lógica.
+// Tema "Bichos do gelo": formas arredondadas, cores por vértice, materiais foscos. Poucas draw calls (geometrias fundidas).
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { config } from './config.js';
+
+const T = config.theme;
+
+// ---------- helpers ----------
+const matCache = new Map();
+function std(color, rough = 0.8, extra = {}) {
+  const key = color + '|' + rough + '|' + JSON.stringify(extra);
+  if (!matCache.has(key)) matCache.set(key, new THREE.MeshStandardMaterial({ color, roughness: rough, ...extra }));
+  return matCache.get(key);
+}
+/** material branco que usa as cores de vértice (cores "assadas" na geometria) */
+const vstd = (rough = 0.8, extra = {}) => std(0xffffff, rough, { vertexColors: true, ...extra });
+function mesh(geo, mat, x = 0, y = 0, z = 0, shadow = false) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.castShadow = shadow;
+  return m;
+}
+function canvas(w, h = w) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  return c;
+}
+function canvasTex(cv, opts = {}) {
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  Object.assign(t, opts);
+  return t;
+}
+const texCache = new Map();
+function cachedTex(key, make) {
+  if (!texCache.has(key)) texCache.set(key, make());
+  return texCache.get(key);
+}
+let seedV = 11;
+const rnd = () => (seedV = (seedV * 16807) % 2147483647) / 2147483647;
+
+const _c = new THREE.Color(), _k = new THREE.Color();
+/** Transforma (escala→rotação→translação) e pinta a geometria (cor fixa ou função (x,y,z,Color)). Sempre devolve não-indexada. */
+function bake(geo, color, o = {}) {
+  const g = geo.index ? geo.toNonIndexed() : geo.clone();
+  if (o.sx !== undefined || o.sy !== undefined || o.sz !== undefined) g.scale(o.sx ?? 1, o.sy ?? 1, o.sz ?? 1);
+  if (o.rx) g.rotateX(o.rx);
+  if (o.ry) g.rotateY(o.ry);
+  if (o.rz) g.rotateZ(o.rz);
+  if (o.x || o.y || o.z) g.translate(o.x || 0, o.y || 0, o.z || 0);
+  const pos = g.attributes.position, n = pos.count, col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    if (typeof color === 'function') color(pos.getX(i), pos.getY(i), pos.getZ(i), _c); else _c.set(color);
+    col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+const merge = list => mergeGeometries(list, false);
+const clamp01 = v => Math.max(0, Math.min(1, v));
+// atalhos de formas
+const ball = (r, c, o, ws = 10, hs = 8) => bake(new THREE.SphereGeometry(r, ws, hs), c, o);
+const dome = (r, c, o, ws = 12, hs = 5) => bake(new THREE.SphereGeometry(r, ws, hs, 0, Math.PI * 2, 0, Math.PI / 2), c, o);
+const cyl = (rt, rb, h, c, o, seg = 10) => bake(new THREE.CylinderGeometry(rt, rb, h, seg), c, o);
+const cone = (r, h, c, o, seg = 8) => bake(new THREE.ConeGeometry(r, h, seg), c, o);
+const capsule = (r, l, c, o, cs = 3, rs = 8) => bake(new THREE.CapsuleGeometry(r, l, cs, rs), c, o);
+const torus = (r, t, c, o, rs = 6, ts = 16) => bake(new THREE.TorusGeometry(r, t, rs, ts), c, o);
+const rbox = (w, h, d, c, o, r = 0.04, s = 1) => bake(new RoundedBoxGeometry(w, h, d, s, r), c, o);
+const INK = '#1b2233';
+
+// ---------- ícones 2D (canvas) ----------
+const OUT = '#14264a';
+function fishShape(g, cx, cy, s, raw) {
+  cx -= s * 0.18;
+  const P = raw
+    ? { top: '#3f8ea8', mid: '#b5e2e4', bot: '#f0fbfb', tail: '#4aa3b8', fin: '#39869f', stripe: null }
+    : { top: '#d9552a', mid: '#ff9440', bot: '#ffcd74', tail: '#e9682a', fin: '#c4461a', stripe: '#a83a12' };
+  g.save(); g.lineJoin = 'round'; g.lineWidth = s * 0.08; g.strokeStyle = OUT;
+  // cauda
+  g.beginPath(); g.moveTo(cx + s * 0.45, cy); g.lineTo(cx + s * 1.02, cy - s * 0.46); g.quadraticCurveTo(cx + s * 0.86, cy, cx + s * 1.02, cy + s * 0.46); g.closePath();
+  g.fillStyle = P.tail; g.fill(); g.stroke();
+  // nadadeira dorsal
+  g.beginPath(); g.moveTo(cx - s * 0.1, cy - s * 0.3); g.quadraticCurveTo(cx + s * 0.1, cy - s * 0.62, cx + s * 0.35, cy - s * 0.28); g.closePath();
+  g.fillStyle = P.fin; g.fill(); g.stroke();
+  // corpo
+  const gr = g.createLinearGradient(0, cy - s * 0.38, 0, cy + s * 0.38);
+  gr.addColorStop(0, P.top); gr.addColorStop(0.5, P.mid); gr.addColorStop(1, P.bot);
+  g.beginPath(); g.ellipse(cx, cy, s * 0.66, s * 0.38, 0, 0, Math.PI * 2);
+  g.fillStyle = gr; g.fill();
+  if (P.stripe) {
+    g.save(); g.clip(); g.strokeStyle = P.stripe; g.globalAlpha = 0.6; g.lineWidth = s * 0.1; g.lineCap = 'round';
+    for (const o of [-0.1, 0.1, 0.3]) { g.beginPath(); g.moveTo(cx + s * (o + 0.12), cy - s * 0.4); g.lineTo(cx + s * (o - 0.1), cy + s * 0.4); g.stroke(); }
+    g.restore();
+  }
+  g.beginPath(); g.ellipse(cx, cy, s * 0.66, s * 0.38, 0, 0, Math.PI * 2); g.stroke();
+  // brilho + guelra + olho
+  g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(cx + s * 0.05, cy - s * 0.2, s * 0.3, s * 0.07, -0.05, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(20,38,74,.55)'; g.lineWidth = s * 0.05; g.beginPath(); g.arc(cx - s * 0.2, cy, s * 0.26, -1.0, 1.0); g.stroke();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(cx - s * 0.42, cy - s * 0.06, s * 0.1, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#10202e'; g.beginPath(); g.arc(cx - s * 0.44, cy - s * 0.06, s * 0.055, 0, Math.PI * 2); g.fill();
+  g.restore();
+}
+const rawIcon = (g, cx, cy, s) => fishShape(g, cx, cy, s, true);
+const cookedIcon = (g, cx, cy, s) => fishShape(g, cx, cy, s, false);
+
+const disc = (g, x, y, r, fill, line = OUT, lw = r * 0.16) => {
+  g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = fill; g.fill();
+  if (line) { g.lineWidth = lw; g.strokeStyle = line; g.stroke(); }
+};
+/** Moeda do jogo: ouro com um floco de neve cunhado. */
+function coinShape(g, cx, cy, r) {
+  g.save(); g.lineCap = 'round';
+  disc(g, cx, cy, r, T.coin.gold, T.coin.rim, r * 0.18);
+  disc(g, cx, cy, r * 0.68, T.coin.gold, T.coin.shine, r * 0.1);
+  g.strokeStyle = T.coin.rim; g.lineWidth = r * 0.14;
+  for (let i = 0; i < 3; i++) {
+    const a = i * Math.PI / 3 + Math.PI / 2, dx = Math.cos(a) * r * 0.44, dy = Math.sin(a) * r * 0.44;
+    g.beginPath(); g.moveTo(cx - dx, cy - dy); g.lineTo(cx + dx, cy + dy); g.stroke();
+  }
+  g.restore();
+}
+let coinURL = null;
+/** Ícone da moeda como data URL (HUD e textos flutuantes). */
+export function coinIcon() {
+  if (!coinURL) { const cv = canvas(64), g = cv.getContext('2d'); coinShape(g, 32, 32, 28); coinURL = cv.toDataURL(); }
+  return coinURL;
+}
+function moneyIcon(g, cx, cy, s) { coinShape(g, cx - s * 0.42, cy + s * 0.28, s * 0.52); coinShape(g, cx + s * 0.42, cy + s * 0.2, s * 0.52); coinShape(g, cx, cy - s * 0.28, s * 0.6); }
+function slab(g, x, y, w, h, c, line = OUT) {
+  g.save(); g.lineWidth = Math.max(2, h * 0.14); g.strokeStyle = line; g.fillStyle = c;
+  g.beginPath(); g.roundRect(x, y, w, h, h * 0.4); g.fill(); g.stroke();
+  g.fillStyle = 'rgba(255,255,255,.4)'; g.beginPath(); g.roundRect(x + h * 0.25, y + h * 0.12, w - h * 0.5, h * 0.22, h * 0.1); g.fill();
+  g.restore();
+}
+function stackIcon(g, cx, cy, s) {   // cesto de vime com peixes (mais carga)
+  fishShape(g, cx - s * 0.25, cy - s * 0.42, s * 0.62, true);
+  fishShape(g, cx + s * 0.3, cy - s * 0.2, s * 0.62, false);
+  g.save(); g.lineJoin = 'round'; g.lineWidth = s * 0.09; g.strokeStyle = OUT;
+  g.fillStyle = '#d8a15c'; g.beginPath(); g.moveTo(cx - s * 0.82, cy); g.lineTo(cx + s * 0.82, cy); g.lineTo(cx + s * 0.58, cy + s * 0.75); g.lineTo(cx - s * 0.58, cy + s * 0.75); g.closePath(); g.fill(); g.stroke();
+  g.strokeStyle = '#8a5a2c'; g.lineWidth = s * 0.06;
+  for (const o of [-0.4, 0, 0.4]) { g.beginPath(); g.moveTo(cx + s * o, cy + s * 0.08); g.lineTo(cx + s * o * 0.75, cy + s * 0.68); g.stroke(); }
+  g.restore();
+}
+function chevronIcon(g, cx, cy, s) {   // raio (velocidade) com riscos de vento
+  g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
+  g.strokeStyle = '#e8fbff'; g.lineWidth = s * 0.14;
+  for (const [y, x0, x1] of [[-0.35, -0.95, -0.45], [0.05, -1.05, -0.4], [0.45, -0.85, -0.45]]) { g.beginPath(); g.moveTo(cx + s * x0, cy + s * y); g.lineTo(cx + s * x1, cy + s * y); g.stroke(); }
+  g.beginPath();
+  [[0.3, -0.85], [-0.25, 0.1], [0.15, 0.1], [-0.05, 0.85], [0.75, -0.2], [0.3, -0.2], [0.7, -0.85]].forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](cx + s * x, cy + s * y));
+  g.closePath(); g.fillStyle = '#ffd04a'; g.fill(); g.lineWidth = s * 0.11; g.strokeStyle = OUT; g.stroke();
+  g.restore();
+}
+function walrusFace(g, cx, cy, s) {
+  g.save(); g.lineCap = 'round';
+  disc(g, cx, cy, s * 0.72, T.walrus.hide);
+  g.fillStyle = T.walrus.tusk; g.strokeStyle = OUT; g.lineWidth = s * 0.07;
+  for (const k of [-1, 1]) { g.beginPath(); g.moveTo(cx + k * s * 0.1, cy + s * 0.35); g.lineTo(cx + k * s * 0.42, cy + s * 0.35); g.lineTo(cx + k * s * 0.24, cy + s * 0.98); g.closePath(); g.fill(); g.stroke(); }
+  for (const k of [-1, 1]) disc(g, cx + k * s * 0.27, cy + s * 0.22, s * 0.32, T.walrus.muzzle, OUT, s * 0.07);
+  disc(g, cx, cy + s * 0.02, s * 0.12, INK, null);
+  for (const k of [-1, 1]) { disc(g, cx + k * s * 0.28, cy - s * 0.24, s * 0.09, INK, null); for (const d of [0.16, 0.3]) disc(g, cx + k * s * d, cy + s * (0.16 + d * 0.3), s * 0.028, '#6a4038', null); }
+  g.restore();
+}
+function chefIcon(g, cx, cy, s) {
+  walrusFace(g, cx, cy + s * 0.08, s);
+  g.save(); g.lineWidth = s * 0.08; g.strokeStyle = OUT; g.fillStyle = T.walrus.cap;
+  g.beginPath(); g.ellipse(cx, cy - s * 0.66, s * 0.56, s * 0.3, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.fillStyle = '#fff'; g.beginPath(); g.roundRect(cx - s * 0.44, cy - s * 0.6, s * 0.88, s * 0.2, s * 0.08); g.fill(); g.stroke();
+  g.restore();
+}
+function ovenIcon(g, cx, cy, s) {   // forno-iglu
+  g.save(); g.lineJoin = 'round'; g.strokeStyle = OUT; g.lineWidth = s * 0.09;
+  g.fillStyle = '#b9c4d4'; g.fillRect(cx + s * 0.32, cy - s * 0.85, s * 0.26, s * 0.5); g.strokeRect(cx + s * 0.32, cy - s * 0.85, s * 0.26, s * 0.5);
+  g.fillStyle = '#dbe6f2'; g.beginPath(); g.arc(cx, cy + s * 0.5, s * 0.92, Math.PI, 0); g.closePath(); g.fill(); g.stroke();
+  g.lineWidth = s * 0.05; g.strokeStyle = '#7d8ca6';
+  for (const r of [0.66, 0.42]) { g.beginPath(); g.arc(cx, cy + s * 0.5, s * r, Math.PI, 0); g.stroke(); }
+  g.lineWidth = s * 0.09; g.strokeStyle = OUT;
+  g.fillStyle = '#ff7a2e'; g.beginPath(); g.arc(cx, cy + s * 0.5, s * 0.4, Math.PI, 0); g.closePath(); g.fill(); g.stroke();
+  g.fillStyle = '#ffd45c'; g.beginPath(); g.arc(cx, cy + s * 0.5, s * 0.2, Math.PI, 0); g.fill();
+  g.restore();
+}
+function beltIcon(g, cx, cy, s) {
+  slab(g, cx - s * 0.95, cy - s * 0.3, s * 1.9, s * 0.56, '#2a86b8');
+  for (const x of [-0.6, 0, 0.6]) disc(g, cx + s * x, cy + s * 0.44, s * 0.17, '#ff8a3d', OUT, s * 0.07);
+  fishShape(g, cx + s * 0.05, cy - s * 0.56, s * 0.55, true);
+  g.save(); g.strokeStyle = '#fff'; g.lineWidth = s * 0.11; g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const o of [-0.45, 0.05, 0.55]) { g.beginPath(); g.moveTo(cx + s * (o - 0.12), cy - s * 0.16); g.lineTo(cx + s * (o + 0.04), cy - s * 0.02); g.lineTo(cx + s * (o - 0.12), cy + s * 0.12); g.stroke(); }
+  g.restore();
+}
+function animalHead(g, x, y, r, kind) {
+  if (kind === 'bear') { for (const k of [-1, 1]) disc(g, x + k * r * 0.72, y - r * 0.72, r * 0.36, T.customer.bear); }
+  const fill = kind === 'bear' ? T.customer.bear : kind === 'seal' ? T.customer.seal : T.customer.penguin;
+  disc(g, x, y, r, fill);
+  if (kind === 'penguin') {
+    for (const k of [-1, 1]) disc(g, x + k * r * 0.3, y, r * 0.42, T.customer.penguinBelly, null);
+    g.fillStyle = T.penguin.beak; g.beginPath(); g.moveTo(x - r * 0.24, y + r * 0.22); g.lineTo(x + r * 0.24, y + r * 0.22); g.lineTo(x, y + r * 0.6); g.fill();
+  } else {
+    disc(g, x, y + r * 0.34, r * 0.42, kind === 'seal' ? T.customer.sealLight : T.customer.bearLight, null);
+    disc(g, x, y + r * 0.2, r * 0.14, INK, null);
+  }
+  for (const k of [-1, 1]) disc(g, x + k * r * 0.32, y - r * 0.12, r * 0.11, INK, null);
+}
+function crowdIcon(g, cx, cy, s) {
+  g.save();
+  animalHead(g, cx - s * 0.6, cy - s * 0.15, s * 0.44, 'penguin');
+  animalHead(g, cx + s * 0.6, cy - s * 0.15, s * 0.44, 'seal');
+  animalHead(g, cx, cy + s * 0.22, s * 0.56, 'bear');
+  g.restore();
+}
+function xIcon(g, cx, cy, s) {   // expandir: quatro setas para fora
+  g.save(); g.translate(cx, cy); g.lineJoin = 'round';
+  for (let i = 0; i < 4; i++) {
+    g.save(); g.rotate(Math.PI / 4 + i * Math.PI / 2);
+    g.beginPath();
+    [[0.2, -0.13], [0.6, -0.13], [0.6, -0.36], [1.05, 0], [0.6, 0.36], [0.6, 0.13], [0.2, 0.13]].forEach(([x, y], k) => g[k ? 'lineTo' : 'moveTo'](s * x, s * y));
+    g.closePath(); g.fillStyle = '#8ff0e4'; g.fill(); g.lineWidth = s * 0.09; g.strokeStyle = OUT; g.stroke(); g.restore();
+  }
+  disc(g, 0, 0, s * 0.2, '#fff');
+  g.restore();
+}
+function rodIcon(g, cx, cy, s) {   // vara de pescar com peixe no anzol
+  g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const [col, lw] of [[OUT, s * 0.2], ['#ffb066', s * 0.11]]) { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(cx - s * 0.8, cy + s * 0.7); g.quadraticCurveTo(cx - s * 0.2, cy - s * 0.5, cx + s * 0.5, cy - s * 0.8); g.stroke(); }
+  g.strokeStyle = '#fff'; g.lineWidth = s * 0.05; g.beginPath(); g.moveTo(cx + s * 0.5, cy - s * 0.8); g.lineTo(cx + s * 0.5, cy + s * 0.05); g.stroke();
+  g.restore();
+  fishShape(g, cx + s * 0.45, cy + s * 0.32, s * 0.7, true);
+}
+function helperIcon(g, cx, cy, s) {   // lontra ajudante
+  g.save();
+  for (const k of [-1, 1]) disc(g, cx + k * s * 0.55, cy - s * 0.52, s * 0.2, T.otter.fur);
+  disc(g, cx, cy, s * 0.72, T.otter.fur);
+  g.fillStyle = T.otter.face; g.beginPath(); g.ellipse(cx, cy + s * 0.26, s * 0.52, s * 0.38, 0, 0, Math.PI * 2); g.fill();
+  disc(g, cx, cy + s * 0.1, s * 0.13, INK, null);
+  for (const k of [-1, 1]) disc(g, cx + k * s * 0.28, cy - s * 0.18, s * 0.09, INK, null);
+  g.strokeStyle = INK; g.lineWidth = s * 0.04; g.lineCap = 'round';
+  for (const k of [-1, 1]) for (const d of [0.22, 0.38]) { g.beginPath(); g.moveTo(cx + k * s * 0.22, cy + s * d); g.lineTo(cx + k * s * 0.75, cy + s * (d - 0.04)); g.stroke(); }
+  g.restore();
+  fishShape(g, cx + s * 0.55, cy + s * 0.65, s * 0.5, true);
+}
+const ICONS = { raw: rawIcon, cooked: cookedIcon, money: moneyIcon, stack: stackIcon, chevron: chevronIcon, chef: chefIcon, oven: ovenIcon, belt: beltIcon, crowd: crowdIcon, x: xIcon, rod: rodIcon, helper: helperIcon };
+
+// ---------- peixes ----------
+// deitado (lado largo para cima), cabeça em +z, cauda em -z, ~1.1 de comprimento, ~0.4 de largura.
+function buildFish(raw) {
+  const prof = [[0, 0.42], [0.07, 0.4], [0.15, 0.33], [0.19, 0.22], [0.2, 0.06], [0.17, -0.1], [0.11, -0.22], [0.06, -0.3], [0, -0.33]].map(([r, y]) => new THREE.Vector2(r, y));
+  const body = new THREE.LatheGeometry(prof, 8).rotateX(Math.PI / 2);
+  const tailG = new THREE.BufferGeometry();
+  const A = [0, 0, -0.28], B = [0.23, 0, -0.64], C = [0, 0, -0.5], D = [-0.23, 0, -0.64];
+  tailG.setAttribute('position', new THREE.Float32BufferAttribute([...A, ...B, ...C, ...A, ...C, ...D], 3));
+  tailG.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(18).fill(0).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  tailG.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(12).fill(0), 2));
+  const col = raw
+    ? (x, y, z, c) => {
+      const t = clamp01(Math.abs(x) / 0.2);
+      c.set('#b5dfe2');
+      if (x > 0) c.lerp(_k.set('#3f8ea8'), Math.pow(t, 1.1)); else c.lerp(_k.set('#eefafa'), Math.pow(t, 1.1) * 0.9);
+      if (z < -0.2) c.lerp(_k.set('#4a9db4'), 0.6);
+    }
+    : (x, y, z, c) => {
+      const t = clamp01(Math.abs(x) / 0.2);
+      c.set('#f78a35');
+      if (x > 0) c.lerp(_k.set('#c4461a'), t * 0.8); else c.lerp(_k.set('#ffc665'), t * 0.8);
+      if (Math.sin((z + x * 1.3) * 24) > 0.55) c.lerp(_k.set('#8e2f0a'), 0.5);
+      if (z < -0.2) c.set('#e5662a');
+    };
+  return merge([
+    bake(body, col, { sy: 0.5 }),
+    bake(tailG, raw ? '#4a9db4' : '#e5662a'),
+    ball(0.032, '#10202e', { x: 0.06, y: 0.08, z: 0.3 }, 5, 4),
+  ]);
+}
+const rawFishGeo = buildFish(true), cookedFishGeo = buildFish(false);
+const fishExtra = { side: THREE.DoubleSide, metalness: 0.12 };
+const rawFishMat = vstd(0.4, { ...fishExtra, emissive: 0x10262a, emissiveIntensity: 0.6 });
+const cookedFishMat = vstd(0.55, { ...fishExtra, emissive: 0x3a1505, emissiveIntensity: 0.5 });
+
+/** Peixe cru (Mesh, azul-petróleo prateado). Comprimento ao longo de z. */
+export function makeRawFish() { const m = new THREE.Mesh(rawFishGeo, rawFishMat); m.userData.kind = 'raw'; return m; }
+/** Peixe cozido (Mesh, laranja listrado). */
+export function makeCookedFish() { const m = new THREE.Mesh(cookedFishGeo, cookedFishMat); m.userData.kind = 'cooked'; return m; }
+/** InstancedMesh de peixes ('raw'|'cooked') para pilhas em plataformas/bandeja. count=0 inicial. */
+export function makeFishInstances(kind, max) {
+  const im = new THREE.InstancedMesh(kind === 'raw' ? rawFishGeo : cookedFishGeo, kind === 'raw' ? rawFishMat : cookedFishMat, max);
+  im.count = 0; im.frustumCulled = false;
+  return im;
+}
+
+// ---------- personagens (frente = +z, pés em y=0) ----------
+const eyes = (y, z, dx, r = 0.04) => [-1, 1].flatMap(s => [
+  ball(r, INK, { x: s * dx, y, z }, 6, 5),
+  ball(r * 0.36, '#ffffff', { x: s * dx + r * 0.3, y: y + r * 0.35, z: z + r * 0.85 }, 4, 3),
+]);
+
+/** Jogador, o pinguim pescador: { group, body } (body gira/balança; a pilha é filha de body). */
+export function makePlayer() {
+  const group = new THREE.Group(), body = new THREE.Group();
+  group.add(body);
+  const P = T.penguin;
+  const parts = [
+    ball(0.33, P.coat, { sy: 1.4, sz: 0.9, y: 0.56 }, 16, 12),                           // corpo em ovo
+    ball(0.27, P.belly, { sx: 0.94, sy: 1.3, sz: 0.6, y: 0.53, z: 0.17 }, 14, 10),       // barriga clara
+    ball(0.26, P.coat, { y: 1.07 }, 16, 12),                                             // cabeça
+    ...[-1, 1].map(s => ball(0.13, P.belly, { sz: 0.55, x: s * 0.09, y: 1.07, z: 0.19 }, 10, 8)),   // máscara em coração
+    ...eyes(1.11, 0.27, 0.09),
+    cone(0.085, 0.19, P.beak, { sy: 1, sz: 0.62, rx: Math.PI / 2, y: 1.0, z: 0.32 }),
+    ...[-1, 1].map(s => ball(0.045, P.cheek, { sz: 0.4, x: s * 0.175, y: 1.01, z: 0.215 }, 6, 5)),
+    dome(0.265, P.beanie, { sy: 0.9, y: 1.19, z: -0.01 }),                                // gorro
+    torus(0.248, 0.045, P.band, { rx: Math.PI / 2, y: 1.2, z: -0.01 }, 6, 18),
+    ball(0.085, '#fff6e6', { y: 1.46, z: -0.02 }, 8, 6),                                  // pompom
+    torus(0.262, 0.068, P.scarf, { rx: Math.PI / 2, y: 0.85, z: 0.01 }, 7, 18),           // cachecol
+    rbox(0.13, 0.3, 0.06, P.scarf, { rz: 0.18, x: 0.17, y: 0.68, z: 0.31 }, 0.025),
+    rbox(0.14, 0.05, 0.065, '#fff6e6', { rz: 0.18, x: 0.19, y: 0.57, z: 0.315 }, 0.02),
+  ];
+  for (const s of [-1, 1]) {
+    parts.push(
+      capsule(0.09, 0.3, P.coat, { sx: 0.5, rz: s * 0.45, x: s * 0.36, y: 0.6, z: 0.02 }),  // asa
+      ball(0.11, P.foot, { sy: 0.4, sz: 1.45, x: s * 0.14, y: 0.05, z: 0.11 }, 10, 6),       // pé
+    );
+  }
+  body.add(mesh(merge(parts), vstd(0.72), 0, 0, 0, true));
+  return { group, body };
+}
+
+/** Chef, a morsa de avental: { group, body, arm (pivô p/ balançar a pá), hand (âncora do peixe carregado) }. */
+export function makeChef() {
+  const group = new THREE.Group(), body = new THREE.Group();
+  group.add(body);
+  const W = T.walrus;
+  const parts = [
+    ball(0.4, W.hide, { sy: 1.15, sz: 0.88, y: 0.49 }, 16, 12),
+    rbox(0.46, 0.42, 0.07, W.apron, { y: 0.4, z: 0.34 }, 0.03),                              // avental
+    rbox(0.24, 0.15, 0.04, W.pocket, { y: 0.31, z: 0.385 }, 0.02),
+    torus(0.31, 0.03, W.apron, { rx: Math.PI / 2, y: 0.74 }, 5, 18),                        // alça
+    ball(0.28, W.hide, { y: 1.05 }, 14, 10),
+    ...[-1, 1].map(s => ball(0.135, W.muzzle, { sz: 0.8, x: s * 0.11, y: 0.97, z: 0.23 }, 12, 8)),   // focinho
+    ball(0.055, INK, { sy: 0.75, y: 1.06, z: 0.33 }, 8, 6),
+    ...[-1, 1].map(s => cone(0.038, 0.27, W.tusk, { rx: Math.PI, rz: s * 0.08, x: s * 0.085, y: 0.77, z: 0.31 }, 7)),   // presas
+    ...eyes(1.16, 0.245, 0.11, 0.035),
+    ...[-1, 1].map(s => capsule(0.028, 0.07, '#6a4038', { rz: Math.PI / 2 - s * 0.25, x: s * 0.12, y: 1.24, z: 0.23 }, 2, 5)),   // sobrancelhas
+    cyl(0.19, 0.2, 0.11, '#fff6e6', { y: 1.32 }, 14),                                        // boina de cozinheiro
+    ball(0.25, W.cap, { sy: 0.45, x: 0.03, y: 1.42 }, 14, 8),
+    ball(0.05, '#fff6e6', { x: 0.03, y: 1.53 }, 6, 5),
+    capsule(0.095, 0.24, W.hide, { sx: 0.6, rz: -0.45, x: -0.43, y: 0.52 }),                  // nadadeira parada
+    ...[-1, 1].map(s => ball(0.15, '#7d504a', { sy: 0.4, sz: 1.25, x: s * 0.24, y: 0.06, z: 0.14 }, 10, 6)),
+  ];
+  for (const s of [-1, 1]) for (let k = 0; k < 3; k++)   // bigodes
+    parts.push(cyl(0.007, 0.007, 0.22, W.whisker, { rz: Math.PI / 2 + s * (0.12 - k * 0.22), x: s * 0.27, y: 0.99 - k * 0.035, z: 0.3 }, 4));
+  body.add(mesh(merge(parts), vstd(0.8), 0, 0, 0, true));
+  // nadadeira direita com a frigideira (pivô)
+  const arm = new THREE.Group();
+  arm.position.set(0.38, 0.75, 0);
+  const armParts = [
+    capsule(0.095, 0.3, W.hide, { sy: 1, rx: Math.PI / 2, z: 0.2 }),
+    ball(0.11, W.hide, { sy: 0.7, z: 0.42 }, 8, 6),
+    rbox(0.055, 0.045, 0.4, '#c98a4e', { z: 0.62 }, 0.015),
+    cyl(0.26, 0.23, 0.06, '#35496e', { x: -0.07, z: 0.98 }, 16),
+    torus(0.25, 0.032, '#ff8a5b', { rx: Math.PI / 2, x: -0.07, y: 0.035, z: 0.98 }, 5, 16),
+  ];
+  arm.add(mesh(merge(armParts), vstd(0.55, { metalness: 0.15 }), 0, 0, 0, true));
+  const hand = new THREE.Object3D(); hand.position.set(0.3, 0.84, 0.98);
+  body.add(arm, hand);
+  return { group, body, arm, hand };
+}
+
+/** Partes fundidas de uma lontra ajudante (cauda baixa para não atravessar a pilha). `hat` = partes do chapéu. */
+function otterParts(vest, hat = []) {
+  const O = T.otter;
+  const parts = [
+    capsule(0.23, 0.34, O.fur, { y: 0.5 }, 4, 10),
+    ball(0.19, O.face, { sx: 0.85, sy: 1.45, sz: 0.55, y: 0.48, z: 0.16 }, 10, 8),
+    bake(new THREE.CylinderGeometry(0.248, 0.255, 0.3, 14, 1, true, 0.55, Math.PI * 2 - 1.1), vest, { y: 0.53 }),   // colete
+    ball(0.22, O.fur, { sx: 1.1, sy: 0.95, y: 1.03 }, 14, 10),
+    ball(0.125, O.face, { sx: 1.25, sy: 0.8, sz: 0.8, y: 0.97, z: 0.17 }, 10, 8),
+    ball(0.045, INK, { sy: 0.75, y: 1.02, z: 0.275 }, 6, 5),
+    ...eyes(1.09, 0.195, 0.09, 0.032),
+    ...[-1, 1].map(s => ball(0.065, O.tail, { sz: 0.6, x: s * 0.19, y: 1.19 }, 8, 6)),
+    cyl(0.06, 0.13, 0.56, O.tail, { rx: 1.25, y: 0.17, z: -0.34 }, 8),                        // cauda
+    ball(0.062, O.tail, { y: 0.08, z: -0.6 }, 6, 5),
+    ...hat,
+  ];
+  for (const s of [-1, 1]) {
+    parts.push(
+      capsule(0.07, 0.2, O.fur, { rx: Math.PI / 2 - 0.5, x: s * 0.25, y: 0.58, z: 0.13 }, 2, 6),
+      ball(0.075, O.tail, { x: s * 0.25, y: 0.5, z: 0.27 }, 8, 6),
+      ball(0.1, O.tail, { sy: 0.5, sz: 1.5, x: s * 0.13, y: 0.05, z: 0.08 }, 8, 6),
+    );
+    for (let k = 0; k < 2; k++) parts.push(cyl(0.005, 0.005, 0.17, '#fff6e6', { rz: Math.PI / 2 + s * (0.1 - k * 0.24), x: s * 0.19, y: 0.975 - k * 0.028, z: 0.24 }, 4));
+  }
+  return parts;
+}
+
+/** Carregador (lontra de colete coral); os peixes crus ficam nas costas (InstancedMesh, 1 draw). { group, body, setCarry(n) } */
+export function makeHelper() {
+  const group = new THREE.Group(), body = new THREE.Group();
+  group.add(body);
+  const c = T.otter.vestCarrier;
+  const cap = [dome(0.19, c, { sy: 0.75, y: 1.17 }), rbox(0.2, 0.035, 0.14, c, { y: 1.19, z: 0.2 }, 0.012)];
+  body.add(mesh(merge(otterParts(c, cap)), vstd(0.75), 0, 0, 0, true));
+  const pile = makeFishInstances('raw', 12);
+  body.add(pile);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(0.8, 0.8, 0.8), p = new THREE.Vector3();
+  return { group, body, setCarry(n) {
+    for (let i = 0; i < n; i++) {
+      e.set(0, Math.PI / 2 + (i % 2 ? 0.2 : -0.14) + Math.sin(i * 2.3) * 0.08, 0); q.setFromEuler(e);
+      pile.setMatrixAt(i, m.compose(p.set(0, 0.5 + i * 0.13, -0.46), q, s));
+    }
+    pile.count = n; pile.instanceMatrix.needsUpdate = true;
+  } };
+}
+
+/** Pescador (lontra de chapéu) com vara. { group, body, rod (pivô p/ animar), bob (boia, p/ animar) }. Frente = +z. */
+export function makeFisher() {
+  const group = new THREE.Group(), body = new THREE.Group();
+  group.add(body);
+  const h = T.otter.hat;
+  const hat = [cyl(0.34, 0.36, 0.04, h, { y: 1.21 }, 16), cyl(0.14, 0.2, 0.17, h, { y: 1.3 }, 12), torus(0.19, 0.028, T.otter.vestFisher, { rx: Math.PI / 2, y: 1.25 }, 5, 14)];
+  body.add(mesh(merge(otterParts(T.otter.vestFisher, hat)), vstd(0.75), 0, 0, 0, true));
+  const rod = new THREE.Group(); rod.position.set(0.3, 0.55, 0.3); rod.rotation.x = -0.75;
+  rod.add(mesh(cyl(0.025, 0.045, 2.3, '#c98a4e', { rx: Math.PI / 2, z: 1.0 }, 6), vstd(0.8)));
+  // linha + boia ficam na vertical a partir da ponta da vara (grupo próprio, não herda a inclinação)
+  const bob = new THREE.Group(); bob.position.set(0.3, 2.0, 1.87);
+  bob.add(mesh(cyl(0.008, 0.008, 1.1, '#ffffff', { y: -0.55 }, 4), vstd(0.8)),
+          mesh(new THREE.SphereGeometry(0.07, 8, 6), std(0xff5a6e, 0.5), 0, -1.1, 0));
+  body.add(rod, bob);
+  return { group, body, rod, bob };
+}
+
+// ---------- clientes: pinguins, focas e ursos instanciados ----------
+// 3 InstancedMesh (uma por bicho) + sombra = 4 draw calls. O cachecol é tingido por instância (atributo `tint`);
+// a coroa do VIP faz parte da malha do urso e fica recolhida nos demais (atributos `crown` + `aVip`).
+function tagged(geo, tint = 0, crown = 0) {
+  const n = geo.attributes.position.count;
+  geo.setAttribute('tint', new THREE.BufferAttribute(new Float32Array(n).fill(tint), 1));
+  geo.setAttribute('crown', new THREE.BufferAttribute(new Float32Array(n).fill(crown), 1));
+  return geo;
+}
+const cEyes = (y, z, dx) => [-1, 1].map(s => bake(new THREE.OctahedronGeometry(0.038), INK, { x: s * dx, y, z }));
+const scarf = () => [
+  tagged(torus(0.215, 0.066, '#ffffff', { rx: Math.PI / 2, y: 0.77 }, 4, 10), 1),
+  tagged(bake(new THREE.BoxGeometry(0.11, 0.24, 0.05), '#ffffff', { rz: 0.2, x: 0.13, y: 0.63, z: 0.27 }), 1),
+];
+function penguinGeo() {
+  const C = T.customer, P = T.penguin;
+  return merge([
+    ...[
+      ball(0.28, C.penguin, { sy: 1.35, sz: 0.9, y: 0.45 }, 9, 7),
+      ball(0.22, C.penguinBelly, { sy: 1.3, sz: 0.55, y: 0.44, z: 0.16 }, 8, 6),
+      ball(0.22, C.penguin, { y: 0.98 }, 9, 7),
+      ...[-1, 1].map(s => ball(0.1, C.penguinBelly, { sz: 0.5, x: s * 0.075, y: 0.98, z: 0.175 }, 6, 4)),
+      ...cEyes(1.01, 0.225, 0.075),
+      cone(0.07, 0.15, P.beak, { sz: 0.65, rx: Math.PI / 2, y: 0.92, z: 0.27 }, 5),
+      ...[-1, 1].map(s => ball(0.09, C.penguin, { sx: 0.45, sy: 2.1, rz: s * 0.4, x: s * 0.29, y: 0.5 }, 5, 4)),
+      ...[-1, 1].map(s => ball(0.09, P.foot, { sy: 0.45, sz: 1.5, x: s * 0.12, y: 0.04, z: 0.09 }, 5, 4)),
+    ].map(g => tagged(g)),
+    ...scarf(),
+  ]);
+}
+function sealGeo() {
+  const C = T.customer;
+  return merge([
+    ...[
+      ball(0.31, C.seal, { sy: 1.25, sz: 0.95, y: 0.38 }, 9, 7),
+      ball(0.22, C.sealLight, { sy: 1.3, sz: 0.55, y: 0.38, z: 0.19 }, 8, 6),
+      ball(0.235, C.seal, { y: 0.97 }, 10, 8),
+      ...[-1, 1].map(s => ball(0.085, C.sealLight, { x: s * 0.07, y: 0.92, z: 0.2 }, 7, 5)),
+      bake(new THREE.OctahedronGeometry(0.045), INK, { y: 0.965, z: 0.285 }),
+      ...cEyes(1.05, 0.215, 0.095),
+      ...[[-0.11, 1.15, 0.13], [0.04, 1.19, 0.08], [0.13, 1.1, 0.14]].map(([x, y, z]) => bake(new THREE.OctahedronGeometry(0.032), '#6c7f96', { x, y, z })),
+      ...[-1, 1].map(s => ball(0.11, C.seal, { sx: 0.5, sy: 1.6, rz: s * 0.95, x: s * 0.32, y: 0.34, z: 0.1 }, 5, 4)),
+      ...[-1, 1].map(s => ball(0.12, '#8598ae', { sy: 0.35, sz: 1.5, ry: s * 0.6, x: s * 0.15, y: 0.05, z: -0.3 }, 6, 4)),
+    ].map(g => tagged(g)),
+    ...scarf(),
+  ]);
+}
+function bearGeo() {
+  const C = T.customer;
+  return merge([
+    ...[
+      capsule(0.27, 0.2, C.bear, { y: 0.47 }, 2, 9),
+      ball(0.19, C.bearLight, { sy: 1.2, sz: 0.55, y: 0.45, z: 0.21 }, 7, 5),
+      ball(0.235, C.bear, { y: 0.99 }, 10, 7),
+      ball(0.11, C.bearLight, { sy: 0.8, y: 0.93, z: 0.19 }, 8, 6),
+      bake(new THREE.OctahedronGeometry(0.05), INK, { y: 0.97, z: 0.3 }),
+      ...cEyes(1.05, 0.215, 0.09),
+      ...[-1, 1].map(s => ball(0.085, C.bear, { sz: 0.6, x: s * 0.17, y: 1.18 }, 7, 5)),
+      ...[-1, 1].map(s => ball(0.11, C.bear, { sx: 0.7, sy: 1.8, rz: s * 0.3, x: s * 0.3, y: 0.52, z: 0.04 }, 5, 4)),
+      ...[-1, 1].map(s => ball(0.12, C.bear, { sy: 0.6, sz: 1.35, x: s * 0.14, y: 0.07, z: 0.06 }, 6, 4)),
+    ].map(g => tagged(g)),
+    ...scarf(),
+    // coroa (só no VIP)
+    tagged(bake(new THREE.CylinderGeometry(0.15, 0.135, 0.09, 10, 1, true), C.crown, { y: 1.25 }), 0, 1),
+    tagged(torus(0.14, 0.022, C.crown, { rx: Math.PI / 2, y: 1.21 }, 3, 10), 0, 1),
+    ...[0, 1, 2, 3, 4].map(i => { const a = i * Math.PI * 2 / 5; return tagged(cone(0.05, 0.14, C.crown, { x: Math.sin(a) * 0.14, y: 1.36, z: Math.cos(a) * 0.14 }, 4), 0, 1); }),
+  ]);
+}
+function animalMaterial() {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float tint;\nattribute float crown;\nattribute float aVip;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\n  vColor.rgb = color.rgb * mix(vec3(1.0), instanceColor.rgb, tint);\n#endif')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed *= 1.0 - step(0.5, crown) * (1.0 - step(0.5, aVip));');
+  };
+  return mat;
+}
+let blobTex = null;
+function getBlobTex() {
+  if (!blobTex) {
+    const cv = canvas(64), g = cv.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+    gr.addColorStop(0, 'rgba(20,40,70,.5)'); gr.addColorStop(0.6, 'rgba(20,40,70,.22)'); gr.addColorStop(1, 'rgba(20,40,70,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    blobTex = canvasTex(cv);
+  }
+  return blobTex;
+}
+/** @returns {{group, meshes, variants, setCount(n), set(i,x,z,hop,rotY,scale,roll), setVariant(i,v,palette,vip)}} */
+export function makeCustomerInstanced(count) {
+  const group = new THREE.Group(), mat = animalMaterial();
+  const species = [penguinGeo(), sealGeo(), bearGeo()].map(geo => {
+    geo.setAttribute('aVip', new THREE.InstancedBufferAttribute(new Float32Array(count), 1));
+    const im = new THREE.InstancedMesh(geo, mat, count);
+    im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
+    im.count = 0; im.frustumCulled = false; im.castShadow = false;
+    group.add(im);
+    return im;
+  });
+  const BEAR = 2;
+  const shadow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: getBlobTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, toneMapped: false }), count);
+  shadow.count = 0; shadow.frustumCulled = false; shadow.renderOrder = 1;
+  group.add(shadow);
+
+  // dados por cliente (índice lógico); setCount distribui cada um na malha do seu bicho
+  const mats = new Float32Array(count * 16), cols = new Float32Array(count * 3), kind = new Uint8Array(count), isVip = new Uint8Array(count);
+  const used = [0, 0, 0];
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
+  const qr = new THREE.Quaternion(), qz = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1);
+  return {
+    group, meshes: [...species, shadow], variants: 12,
+    setCount(n) {
+      used.fill(0);
+      for (let i = 0; i < n; i++) {
+        const s = kind[i], k = used[s]++, im = species[s];
+        const a = im.instanceMatrix.array, b = im.instanceColor.array;
+        for (let j = 0; j < 16; j++) a[k * 16 + j] = mats[i * 16 + j];
+        for (let j = 0; j < 3; j++) b[k * 3 + j] = cols[i * 3 + j];
+        im.geometry.attributes.aVip.array[k] = isVip[i];
+      }
+      species.forEach((im, s) => {
+        im.count = used[s];
+        im.instanceMatrix.needsUpdate = im.instanceColor.needsUpdate = im.geometry.attributes.aVip.needsUpdate = true;
+      });
+      shadow.count = n; shadow.instanceMatrix.needsUpdate = true;
+    },
+    set(i, x, z, hop = 0, rotY = 0, scale = 1, roll = 0) {
+      q.setFromAxisAngle(Y, rotY); sc.setScalar(scale);
+      qr.copy(q).multiply(qz.setFromAxisAngle(Z, roll));   // balanço do passo (a sombra não inclina)
+      m.compose(pos.set(x, hop, z), qr, sc).toArray(mats, i * 16);
+      shadow.setMatrixAt(i, m.compose(pos.set(x, 0.025, z), q, sc));
+    },
+    /** cor do cachecol = fila (palette); VIP = urso de coroa com cachecol dourado (config.vip.color) */
+    setVariant(i, v, palette = 0, vip = null) {
+      const pal = T.scarves[palette % T.scarves.length];
+      kind[i] = vip ? BEAR : v % 3;
+      isVip[i] = vip ? 1 : 0;
+      col.set(vip ? vip.color : pal[(v >> 2) % pal.length]).toArray(cols, i * 3);
+    },
+  };
+}
+
+// ---------- estações ----------
+/** Buraco de pesca redondo no gelo: água escura, peixes rondando e borda de neve.
+ *  { group, w, d, setAlert(level), setFill(k) }. Centro na origem do grupo. */
+export function makeTank(w, d, fishCount = 160) {
+  const group = new THREE.Group(), oval = new THREE.Group();
+  oval.scale.z = d / w;
+  group.add(oval);
+  const R = w / 2;
+  const water = bake(new THREE.CircleGeometry(R * 0.88, 48).rotateX(-Math.PI / 2),
+    (x, y, z, c) => { c.set('#06203a').lerp(_k.set('#13577a'), clamp01(Math.hypot(x, z) / (R * 0.88)) ** 2); });
+  oval.add(mesh(water, vstd(0.18, { metalness: 0.25 }), 0, 0.04, 0));
+  const rim = [torus(R * 0.865, 0.085, '#8fdcea', { rx: Math.PI / 2, y: 0.07 }, 5, 40)];
+  for (let i = 0; i < 34; i++) {
+    const a = i / 34 * Math.PI * 2, r = R * (0.955 + (i % 3) * 0.018), sz = 0.22 + ((i * 7) % 5) * 0.028;
+    rim.push(bake(new THREE.IcosahedronGeometry(sz, 1), i % 4 ? '#f4fbff' : '#d6ecfa', { sy: 0.55, x: Math.cos(a) * r, y: 0.07, z: Math.sin(a) * r }));
+  }
+  oval.add(mesh(merge(rim), vstd(0.85), 0, 0, 0, false));
+  // peixes rondando à flor d'água
+  const n = Math.round(fishCount / 2);
+  const fish = new THREE.InstancedMesh(rawFishGeo, rawFishMat, n);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * R * 0.68, depth = rnd();
+    p.set(Math.cos(a) * r, 0.02 + depth * 0.09, Math.sin(a) * r);
+    q.setFromAxisAngle(Y, Math.atan2(p.z, -p.x) + (rnd() - 0.5) * 0.7);
+    fish.setMatrixAt(i, m.compose(p, q, s.setScalar(0.62 + rnd() * 0.24)));
+    const b = 0.45 + depth * 0.65;
+    fish.setColorAt(i, c.setRGB(b * 0.85, b, b * 1.05));
+  }
+  fish.frustumCulled = false;
+  fish.onBeforeRender = () => { fish.rotation.y = performance.now() * 0.00012; fish.updateMatrixWorld(); };
+  oval.add(fish);
+  // anel de alerta (só entra no desenho quando pisca)
+  const am = new THREE.MeshBasicMaterial({ color: 0xff4a5e, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+  const alert = mesh(new THREE.RingGeometry(R * 0.82, R * 1.02, 48).rotateX(-Math.PI / 2), am, 0, 0.24, 0);
+  alert.visible = false; alert.renderOrder = 2;
+  oval.add(alert);
+  return { group, w, d,
+    setAlert(level) { alert.visible = level > 0.01; am.opacity = level * 0.85; },
+    setFill(k) { const c2 = Math.round(n * clamp01(k)); if (fish.count !== c2) fish.count = c2; } };
+}
+
+/** Rótulo "n/max" (Sprite) para pairar sobre o buraco de pesca. { sprite, set(n, max, low) } */
+export function makeTankLabel() {
+  const cv = canvas(256, 96), g = cv.getContext('2d'), tex = canvasTex(cv);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, toneMapped: false }));
+  sprite.scale.set(2.4, 0.9, 1); sprite.renderOrder = 10;
+  let last = '';
+  return { sprite, set(n, max, low = false) {
+    const key = n + '/' + max + low;
+    if (key === last) return; last = key;
+    g.clearRect(0, 0, 256, 96);
+    g.save(); g.shadowColor = 'rgba(0,0,0,.4)'; g.shadowBlur = 8; g.shadowOffsetY = 4;
+    g.fillStyle = low ? '#cf3d63' : '#14264a'; g.beginPath(); g.roundRect(14, 14, 228, 68, 30); g.fill(); g.restore();
+    g.strokeStyle = low ? '#ffc0ce' : '#6fe0d6'; g.lineWidth = 5; g.beginPath(); g.roundRect(14, 14, 228, 68, 30); g.stroke();
+    rawIcon(g, 70, 48, 38);
+    g.font = '900 40px Arial Black, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.lineWidth = 8; g.strokeStyle = low ? '#5a0f22' : '#0b1830'; g.strokeText(`${n}/${max}`, 156, 50);
+    g.fillStyle = '#fff'; g.fillText(`${n}/${max}`, 156, 50);
+    tex.needsUpdate = true;
+  } };
+}
+
+let glowTex = null;
+function getGlowTex() {
+  if (!glowTex) {
+    const cv = canvas(128), g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 2, 64, 64, 62);
+    gr.addColorStop(0, 'rgba(255,200,110,1)'); gr.addColorStop(0.35, 'rgba(255,120,30,.55)'); gr.addColorStop(1, 'rgba(255,80,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    glowTex = canvasTex(cv);
+  }
+  return glowTex;
+}
+
+/** Fogueira em buraco de pedras com brasas, toras, chamas animadas e grelha. { group, tick(time, level 0..1) }. */
+export function makeFirePit() {
+  const group = new THREE.Group();
+  const parts = [];
+  const shades = ['#7c879c', '#929db2', '#69748a', '#a7b1c4'];
+  for (let i = 0; i < 11; i++) {
+    const a = i / 11 * Math.PI * 2 + 0.2, r = 0.62 + (i % 2) * 0.05, sz = 0.15 + (i * 7 % 3) * 0.035;
+    parts.push(bake(new THREE.IcosahedronGeometry(sz, 0), shades[i % 4], { sy: 0.7, ry: i, x: Math.cos(a) * r, y: 0.11, z: Math.sin(a) * r }));
+    if (i % 3 === 0) parts.push(dome(sz * 0.8, '#f4fbff', { sy: 0.5, x: Math.cos(a) * r, y: 0.11 + sz * 0.5, z: Math.sin(a) * r }, 7, 3));
+  }
+  // toras cruzadas + grelha
+  for (let i = 0; i < 3; i++) {
+    parts.push(cyl(0.07, 0.08, 0.85, (x, y, z, c) => c.set(Math.abs(y) > 0.38 ? '#1d1512' : '#6a4228'), { rz: Math.PI / 2 - 0.15, ry: i * 1.05 + 0.3, y: 0.14 + (i % 2) * 0.05 }, 6));
+  }
+  parts.push(
+    bake(new THREE.BoxGeometry(1.6, 0.06, 0.08), '#24395c', { y: 0.66 }),
+    bake(new THREE.BoxGeometry(0.07, 0.6, 0.07), '#24395c', { x: -0.7, y: 0.33 }),
+    bake(new THREE.BoxGeometry(0.07, 0.6, 0.07), '#24395c', { x: 0.7, y: 0.33 }),
+  );
+  group.add(mesh(merge(parts), vstd(0.9), 0, 0, 0, true));
+  group.add(mesh(new THREE.CircleGeometry(0.58, 14).rotateX(-Math.PI / 2), std(0x2a1410, 1, { emissive: 0xff5a14, emissiveIntensity: 1.3 }), 0, 0.045, 0));
+  const emb = [];
+  for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.15 + (i % 4) * 0.12; emb.push(bake(new THREE.BoxGeometry(0.1, 0.06, 0.1), i % 2 ? '#ffb23a' : '#ff6a1a', { ry: i, x: Math.cos(a) * r, y: 0.08, z: Math.sin(a) * r })); }
+  group.add(mesh(merge(emb), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })));
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: getGlowTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, opacity: 0.6 }));
+  glow.position.y = 0.07; glow.renderOrder = 3;
+  group.add(glow);
+  const fm = (c, o = 0.92) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, toneMapped: false, depthWrite: false });
+  const f0 = mesh(new THREE.ConeGeometry(0.34, 0.8, 7), fm(0xe8421a, 0.85), 0, 0.4, 0);
+  const f1 = mesh(new THREE.ConeGeometry(0.26, 0.7, 7), fm(0xff8a1f), 0, 0.4, 0);
+  const f2 = mesh(new THREE.ConeGeometry(0.16, 0.5, 6), fm(0xffd45c), 0.1, 0.3, 0.05);
+  const f3 = mesh(new THREE.ConeGeometry(0.08, 0.3, 5), fm(0xfff3b0), -0.08, 0.2, -0.04);
+  group.add(f0, f1, f2, f3);
+  return {
+    group,
+    tick(time, level = 0) {
+      const k = 0.85 + level * 0.6, fl = 1 + Math.sin(time * 14) * 0.12, fl2 = 1 + Math.sin(time * 19 + 1) * 0.15;
+      f0.scale.set(k * 1.05, k * fl2, k * 1.05); f0.position.y = 0.12 + 0.4 * k * fl2;
+      f1.scale.set(k, k * fl, k); f1.position.y = 0.12 + 0.35 * k * fl; f1.rotation.y = time * 2;
+      f2.scale.set(k, k * (2 - fl), k); f2.position.y = 0.1 + 0.25 * k * (2 - fl);
+      f3.scale.set(k, k * fl2, k); f3.position.y = 0.08 + 0.15 * k * fl2;
+      glow.material.opacity = 0.45 + level * 0.35 + Math.sin(time * 9) * 0.05;
+    },
+  };
+}
+
+let crateIconTex = null, stallCount = 0;
+/** Barraca de entrega: caixote raso de madeira clara com toldo listrado nos fundos (cor da fila).
+ *  { group, w, d, h, setAlert } */
+export function makeCrate(w = 2.0, d = 1.4, h = 0.45, color = T.scarves[stallCount++ % T.scarves.length][0]) {
+  const t = 0.1, fy = 0.06, wood = ['#efd3a6', '#e6c38f', '#f4dcb4', '#e9c998'];
+  const bx = (bw, bh, bd, x, y, z, c) => rbox(bw, bh, bd, c, { x, y, z }, 0.025);
+  const parts = [bx(w, 0.08, d, 0, fy + 0.04, 0, '#c9a06c')];
+  for (let i = 0; i < 4; i++) parts.push(bx(w * 0.97, 0.01, d / 4 - 0.02, 0, fy + 0.085, -d / 2 + (i + 0.5) * d / 4, wood[i]));   // tábuas do fundo
+  const sh = (h - fy) / 2;
+  for (let k = 0; k < 2; k++) {
+    const y = fy + sh * (k + 0.5), front = k ? '#fff6e6' : color;
+    parts.push(bx(w, sh - 0.01, t, 0, y, -d / 2 + t / 2, wood[k]), bx(w, sh - 0.01, t, 0, y, d / 2 - t / 2, front),
+      bx(t, sh - 0.01, d, -w / 2 + t / 2, y, 0, wood[k + 1]), bx(t, sh - 0.01, d, w / 2 - t / 2, y, 0, wood[(k + 3) % 4]));
+  }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    parts.push(bx(0.16, h - fy + 0.02, 0.16, sx * (w / 2 - 0.08), fy + (h - fy) / 2, sz * (d / 2 - 0.08), '#b98a55'), bx(0.15, fy, 0.15, sx * (w / 2 - 0.1), fy / 2, sz * (d / 2 - 0.1), '#8a6238'));
+  }
+  // postes e toldo ficam ao fundo (-z) para não esconder os peixes da câmera
+  const back = -d / 2 - 0.13;
+  for (const sx of [-1, 1]) parts.push(cyl(0.055, 0.065, 1.7, '#8a6238', { x: sx * (w / 2 - 0.06), y: 0.85, z: back }, 7));
+  const stripes = 7, sw = (w + 0.3) / stripes, ay = 1.68, az = back - 0.16, tilt = 0.42;
+  for (let i = 0; i < stripes; i++) {
+    const x = -(w + 0.3) / 2 + (i + 0.5) * sw, c = i % 2 ? '#fff6e6' : color;
+    parts.push(rbox(sw + 0.005, 0.07, 0.74, c, { rx: tilt, x, y: ay, z: az }, 0.02));
+    parts.push(bake(new THREE.CylinderGeometry(sw / 2, sw / 2, 0.05, 8, 1, false, -Math.PI / 2, Math.PI), c, { rx: Math.PI / 2, x, y: ay - 0.16, z: az + 0.34 }));   // barrado
+  }
+  parts.push(capsule(0.08, w + 0.2, '#f4fbff', { rz: Math.PI / 2, y: ay + 0.19, z: az - 0.33 }, 3, 7));   // neve no alto do toldo
+  const group = new THREE.Group();
+  const cm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, emissive: 0xff1010, emissiveIntensity: 0 });
+  group.add(mesh(merge(parts), cm, 0, 0, 0, true));
+  if (!crateIconTex) {
+    const cv = canvas(128), g = cv.getContext('2d');
+    disc(g, 64, 64, 58, '#14264a', '#ffffff', 7);
+    cookedIcon(g, 68, 64, 44);
+    crateIconTex = canvasTex(cv);
+  }
+  const decal = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.44), new THREE.MeshBasicMaterial({ map: crateIconTex, transparent: true, toneMapped: false }));
+  decal.position.set(0, fy + sh + 0.02, d / 2 + 0.008);
+  group.add(decal);
+  /** pisca vermelho: level 0..1 */
+  return { group, w, d, h, setAlert(level) { cm.emissiveIntensity = level * 0.9; } };
+}
+
+/** Bancada de madeira clara com friso laranja e pés azuis, onde caem os peixes crus. { group, w, d, h, setAlert(0..1) }. Topo em y=h. */
+export function makeTable(w = 2.6, d = 1.6, h = 0.45) {
+  const wood = ['#f6dcae', '#efd09c', '#f9e2ba', '#f2d6a4', '#eacb96'], tt = 0.08, rim = 0.05, rw = 0.09;
+  const bx = (bw, bh, bd, x, y, z, c) => rbox(bw, bh, bd, c, { x, y, z }, 0.02);
+  const parts = [];
+  const nb = 5, bd = d / nb;
+  for (let i = 0; i < nb; i++) parts.push(bx(w, tt, bd - 0.015, 0, h - tt / 2, -d / 2 + (i + 0.5) * bd, wood[i]));   // tábuas do tampo
+  parts.push(bx(w, rim, rw, 0, h + rim / 2 - 0.01, -d / 2 + rw / 2, '#ff8a3d'), bx(w, rim, rw, 0, h + rim / 2 - 0.01, d / 2 - rw / 2, '#ff8a3d'),
+    bx(rw, rim, d - 2 * rw, -w / 2 + rw / 2, h + rim / 2 - 0.01, 0, '#2a86b8'), bx(rw, rim, d - 2 * rw, w / 2 - rw / 2, h + rim / 2 - 0.01, 0, '#2a86b8'));   // friso
+  parts.push(bx(w - 0.3, 0.07, 0.07, 0, h - tt - 0.04, d / 2 - 0.2, '#2a86b8'), bx(w - 0.3, 0.07, 0.07, 0, h - tt - 0.04, -d / 2 + 0.2, '#2a86b8'));   // travessas
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) parts.push(cyl(0.085, 0.11, h - tt, '#2a86b8', { x: sx * (w / 2 - 0.16), y: (h - tt) / 2, z: sz * (d / 2 - 0.16) }));   // pés
+  const group = new THREE.Group();
+  const tm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, emissive: 0xff1010, emissiveIntensity: 0 });
+  group.add(mesh(merge(parts), tm, 0, 0, 0, true));
+  return { group, w, d, h, setAlert(level) { tm.emissiveIntensity = level * 0.9; } };
+}
+
+/** Ladrilho redondo de gelo no chão, com ícone, número e rótulo.
+ *  style 'blue' | 'gray' (compra) | 'red' (setStyle troca depois). Devolve { group, size, setText, setLabel, setStyle }. */
+export function makePad(icon, text = '', style = 'blue', size = 2.2, label = '') {
+  const S = 256, cv = canvas(S), g = cv.getContext('2d');
+  const tex = canvasTex(cv);
+  const group = new THREE.Group();
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
+  plane.position.y = 0.03;
+  group.add(plane);
+  const PAL = {
+    blue: { fill: '#1d9fb0', hi: '#4fd0d4', edge: '#dcfbff', num: '#ffffff', numLine: '#0a3f52' },
+    gray: { fill: '#1d3158', hi: '#3a5c8c', edge: '#cdeeff', num: '#ffd85a', numLine: '#0b1830' },
+    red: { fill: '#cf3d63', hi: '#f06d88', edge: '#ffd5de', num: '#ffffff', numLine: '#5a0f22' },
+  };
+  let txt = text;
+  function draw() {
+    const pal = PAL[style], C = S / 2;
+    g.clearRect(0, 0, S, S);
+    g.save(); g.shadowColor = 'rgba(10,30,60,.45)'; g.shadowBlur = 12; g.shadowOffsetY = 6;
+    disc(g, C, C - 3, 119, pal.edge, null); g.restore();
+    const gr = g.createRadialGradient(C - 30, C - 50, 10, C, C, 118); gr.addColorStop(0, pal.hi); gr.addColorStop(1, pal.fill);
+    disc(g, C, C - 3, 108, gr, null);
+    // lascas de gelo na borda
+    g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = 4; g.lineCap = 'round';
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3 + 0.3;
+      g.beginPath(); g.moveTo(C + Math.cos(a) * 107, C - 3 + Math.sin(a) * 107); g.lineTo(C + Math.cos(a + 0.12) * 86, C - 3 + Math.sin(a + 0.12) * 86); g.stroke();
+    }
+    g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 7; g.beginPath(); g.arc(C, C - 3, 98, Math.PI * 1.1, Math.PI * 1.35); g.stroke();
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    const ic = ICONS[icon];
+    if (label) {   // faixa na largura toda do ladrilho: o nome fica legível mesmo pequeno
+      g.font = '900 34px Arial, sans-serif';
+      const px = Math.min(34, Math.floor(34 * 222 / g.measureText(label).width));
+      g.font = `900 ${px}px Arial, sans-serif`;
+      const bw = g.measureText(label).width + 24;
+      g.fillStyle = 'rgba(8,20,44,.9)'; g.beginPath(); g.roundRect(C - bw / 2, 34, bw, 44, 18); g.fill();
+      g.fillStyle = '#fff'; g.fillText(label, C, 58);
+    }
+    if (txt !== '') {
+      ic?.(g, C, label ? 115 : 100, 40);
+      g.font = '900 60px Arial Black, Arial, sans-serif';
+      const str = String(txt), tw = g.measureText(str).width, x0 = C - (tw + 48) / 2;
+      coinShape(g, x0 + 21, 187, 21);
+      g.lineWidth = 11; g.strokeStyle = pal.numLine; g.textAlign = 'left';
+      g.strokeText(str, x0 + 48, 189); g.fillStyle = pal.num; g.fillText(str, x0 + 48, 189);
+    } else ic?.(g, C, C + (label ? 14 : -2), label ? 62 : 76);
+    tex.needsUpdate = true;
+  }
+  draw();
+  return { group, size, setText(t) { txt = t; draw(); }, setLabel(l) { label = l; draw(); }, setStyle(st) { if (st !== style) { style = st; draw(); } } };
+}
+
+/** Forno-iglu de pedra com boca de fogo, chaminé e cata-vento que gira cozinhando. { group, valve, tick(time, level) } (frente = +z). */
+export function makeOven() {
+  const group = new THREE.Group();
+  const stones = ['#aab6ca', '#c3cddc', '#97a3ba', '#b6c1d3'];
+  const parts = [
+    cyl(0.93, 0.98, 0.14, '#6d7890', { y: 0.07 }, 20),
+    dome(0.76, '#3a4258', { y: 0.12 }, 18, 6),                       // miolo escuro (rejunte)
+  ];
+  let k = 0;
+  [[0.14, 14], [0.38, 12], [0.6, 10], [0.8, 6]].forEach(([y, n], row) => {
+    const r = Math.sqrt(Math.max(0.05, 0.86 * 0.86 - y * y)) - 0.06, tilt = -Math.asin(y / 0.9);
+    for (let i = 0; i < n; i++) {
+      const a = (i + (row % 2) * 0.5) / n * Math.PI * 2;
+      if (row < 2 && Math.cos(a) > 0.8) continue;   // abre a boca do forno
+      const g = new RoundedBoxGeometry(Math.PI * 2 * r / n * 0.93, 0.23, 0.17, 1, 0.05);
+      g.rotateX(tilt); g.translate(0, y + 0.1, r); g.rotateY(a);
+      parts.push(bake(g, stones[k++ % stones.length]));
+    }
+  });
+  parts.push(
+    ball(0.44, '#f4fbff', { sy: 0.34, y: 0.98 }, 14, 8),             // neve no topo
+    torus(0.43, 0.11, '#c3cddc', { z: 0.76, y: 0.18 }, 6, 20),       // arco da boca (metade de baixo fica na base)
+    rbox(0.98, 0.1, 0.22, '#6d7890', { y: 0.15, z: 0.82 }, 0.03),
+    cyl(0.12, 0.15, 0.75, '#8b97ae', { x: 0.45, y: 1.05, z: -0.25 }, 9),
+    cyl(0.17, 0.17, 0.08, '#ff8a5b', { x: 0.45, y: 1.45, z: -0.25 }, 9),
+    cyl(0.025, 0.025, 0.3, '#24395c', { x: 0.45, y: 1.62, z: -0.25 }, 5),
+  );
+  group.add(mesh(merge(parts), vstd(0.85), 0, 0, 0, true));
+  const fm = new THREE.MeshBasicMaterial({ color: 0xff8a1f, toneMapped: false });
+  const fire = mesh(new THREE.CircleGeometry(0.36, 18, 0, Math.PI), fm, 0, 0.2, 0.775);
+  group.add(fire);
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.4), new THREE.MeshBasicMaterial({ map: getGlowTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, opacity: 0.55 }));
+  glow.position.set(0, 0.36, 0.95); glow.renderOrder = 3;
+  group.add(glow);
+  const valve = new THREE.Group(); valve.position.set(0.45, 1.8, -0.22);
+  const vparts = [
+    ...[0, 1, 2, 3].map(i => { const a = i * Math.PI / 2; return ball(0.13, i % 2 ? '#ffd04a' : '#1f9c94', { sx: 1.5, sy: 0.6, sz: 0.25, rz: a, x: Math.cos(a) * 0.19, y: Math.sin(a) * 0.19 }, 8, 6); }),
+    ball(0.07, '#ff8a5b', { z: 0.03 }, 8, 6),
+  ];
+  valve.add(mesh(merge(vparts), vstd(0.5), 0, 0, 0, true));
+  group.add(valve);
+  return {
+    group, valve,
+    tick(time, level = 0) {   // level: 1 cozinhando, 0 aceso, -1 apagado (sem lenha)
+      const on = level > 0, off = level < 0;
+      valve.rotation.z = on ? time * 4 : valve.rotation.z;
+      fm.color.setHex(off ? 0x1c2130 : on ? 0xffb02f : 0xe0701a);
+      fire.scale.y = 1 + (on ? Math.sin(time * 18) * 0.08 : 0);
+      glow.material.opacity = off ? 0 : (on ? 0.75 : 0.45) + Math.sin(time * 8) * 0.05;
+    },
+  };
+}
+
+/** Esteira ao longo de `path` [{x,z}...]. { group, setStyle('blue'|'hazard' = rápida), scroll(offset), length, pointAt(s,out) }. */
+export function makeConveyor(path, width = 1.3, lift = 0) {
+  const group = new THREE.Group();
+  const mkTex = (fast) => cachedTex('belt' + fast, () => {
+    const cv = canvas(128), g = cv.getContext('2d');
+    g.fillStyle = fast ? '#f57c35' : '#2a86b8'; g.fillRect(0, 0, 128, 128);
+    g.fillStyle = fast ? '#14264a' : '#a7eef0'; g.fillRect(0, 0, 128, 11); g.fillRect(0, 117, 128, 11);
+    g.fillStyle = 'rgba(255,255,255,.14)'; for (let x = 0; x < 128; x += 32) g.fillRect(x, 11, 4, 106);   // gomos
+    g.strokeStyle = fast ? '#fff6e6' : '#d8fbfb'; g.lineWidth = 9; g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const x of fast ? [26, 74] : [50]) { g.beginPath(); g.moveTo(x, 40); g.lineTo(x + 24, 64); g.lineTo(x, 88); g.stroke(); }
+    return canvasTex(cv, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
+  });
+  const segs = [], pts = path.map(p => new THREE.Vector3(p.x, 0, p.z));
+  let length = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1], len = a.distanceTo(b);
+    const mat = new THREE.MeshBasicMaterial({ map: mkTex(false).clone(), toneMapped: false });
+    mat.map.needsUpdate = true; mat.map.repeat.set(len / width, 1);
+    const m = new THREE.Mesh(new RoundedBoxGeometry(len, 0.1, width, 2, 0.04), mat);
+    m.position.set((a.x + b.x) / 2, 0.06 + lift, (a.z + b.z) / 2);
+    m.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
+    group.add(m); segs.push({ m, len, a, b }); length += len;
+  }
+  if (lift > 0) {   // esteira elevada: pés a cada ~2 u
+    const legs = [], leg = (x, z) => legs.push(cyl(0.07, 0.1, lift, '#24395c', { x, y: lift / 2, z }, 7));
+    for (const sg of segs) {
+      const n = Math.max(1, Math.round(sg.len / 2));
+      for (let k = 0; k <= n; k++) { const t = k / n; leg(sg.a.x + (sg.b.x - sg.a.x) * t, sg.a.z + (sg.b.z - sg.a.z) * t + width / 2 - 0.1); leg(sg.a.x + (sg.b.x - sg.a.x) * t, sg.a.z + (sg.b.z - sg.a.z) * t - width / 2 + 0.1); }
+    }
+    group.add(mesh(merge(legs), vstd(0.6), 0, 0, 0, true));
+  }
+  return {
+    group, length,
+    setStyle(st) { for (const sg of segs) { const t = mkTex(st === 'hazard').clone(); t.repeat.set(sg.len / width, 1); t.needsUpdate = true; sg.m.material.map = t; sg.m.material.needsUpdate = true; } },
+    scroll(off) { for (const sg of segs) sg.m.material.map.offset.x = -off / width; },
+    pointAt(s, out) {
+      for (const sg of segs) { if (s <= sg.len) return out.lerpVectors(sg.a, sg.b, s / sg.len); s -= sg.len; }
+      return out.copy(pts[pts.length - 1]);
+    },
+  };
+}
+
+const ICE_COLS = ['#8fdce6', '#b6ecf0', '#72c9dc', '#d4f6f6', '#9ae3e0'];
+/** Muro de gelo (blocos arredondados instanciados). { group, melt(k 0..1) } k=1 => sumiu. */
+export function makeIceWall({ x, z, w, d, h }) {
+  const group = new THREE.Group();
+  const nx = 4, nz = 3, n = nx * nz;
+  const im = new THREE.InstancedMesh(new RoundedBoxGeometry(1, 1, 1, 3, 0.18),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x17808f, emissiveIntensity: 0.35, roughness: 0.15, metalness: 0.05, transparent: true, opacity: 0.93 }), n);
+  const blocks = [], c = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const ix = i % nx, iz = Math.floor(i / nx);
+    blocks.push({ x: x - w / 2 + (ix + 0.5) * w / nx, z: z - d / 2 + (iz + 0.5) * d / nz, sx: w / nx * 1.02, sz: d / nz * 1.02, h: h * (0.7 + ((i * 7) % 5) * 0.08) });
+    im.setColorAt(i, c.set(ICE_COLS[i % ICE_COLS.length]).multiplyScalar(0.92));
+  }
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+  function melt(k) {
+    blocks.forEach((b, i) => { const hh = Math.max(0.001, b.h * (1 - k)); im.setMatrixAt(i, m.compose(p.set(b.x, hh / 2 - k * 0.3, b.z), q, sc.set(b.sx, hh, b.sz))); });
+    im.instanceMatrix.needsUpdate = true;
+  }
+  melt(0);
+  im.frustumCulled = false; group.add(im);
+  return { group, melt };
+}
+
+/** Plaquinha com o número de itens, sob o jogador. { sprite, set(n) } */
+export function makeCountBadge() {
+  const cv = canvas(160), g = cv.getContext('2d');
+  const tex = canvasTex(cv);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, toneMapped: false }));
+  sprite.scale.set(0.8, 0.8, 1); sprite.renderOrder = 10;
+  let last = -1;
+  return { sprite, set(n) {
+    if (n === last) return; last = n;
+    g.clearRect(0, 0, 160, 160);
+    g.save(); g.shadowColor = 'rgba(0,0,0,.4)'; g.shadowBlur = 8; g.shadowOffsetY = 4;
+    g.fillStyle = '#14264a'; g.beginPath(); g.roundRect(16, 38, 128, 86, 40); g.fill(); g.restore();
+    g.strokeStyle = '#6fe0d6'; g.lineWidth = 7; g.beginPath(); g.roundRect(16, 38, 128, 86, 40); g.stroke();
+    g.font = '900 62px Arial Black, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#fff'; g.fillText(String(n), 80, 84);
+    tex.needsUpdate = true;
+  } };
+}
+
+let checkMat = null;
+/** Check (Sprite) para sobre o chef. */
+export function makeCheck() {
+  if (!checkMat) {
+    const cv = canvas(128), g = cv.getContext('2d');
+    g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 8; g.shadowOffsetY = 3;
+    disc(g, 64, 62, 54, '#1f9c94', null); g.restore();
+    g.strokeStyle = '#fff'; g.lineWidth = 14; g.lineCap = 'round'; g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(36, 64); g.lineTo(56, 84); g.lineTo(92, 42); g.stroke();
+    checkMat = new THREE.SpriteMaterial({ map: canvasTex(cv), depthTest: false, transparent: true, toneMapped: false });
+  }
+  const s = new THREE.Sprite(checkMat); s.scale.set(0.7, 0.7, 1); s.renderOrder = 10;
+  return s;
+}
+
+/** InstancedMesh de partículas (faíscas, cor por instância) para flashes/explosões. */
+export function makeParticles(max) {
+  const im = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.13, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), max);
+  im.count = 0; im.frustumCulled = false;
+  return im;
+}
+
+/** Seta 3D do tutorial: aponta para baixo (ponta em y=0 do grupo), com contorno escuro. `size` = altura total. */
+export function makeArrow(color = 0xff8a5b, size = 1.1) {
+  const g = new THREE.Group();
+  const fill = new THREE.MeshBasicMaterial({ color, toneMapped: false, depthTest: false });
+  const edge = new THREE.MeshBasicMaterial({ color: 0x14264a, side: THREE.BackSide, toneMapped: false, depthTest: false });
+  // cabeça (pirâmide invertida) e haste; o contorno é uma cópia inflada em volta do próprio centro, com faces invertidas
+  const mk = k => [new THREE.ConeGeometry(0.5 * k, 0.7 * k, 4).rotateX(Math.PI).rotateY(Math.PI / 4).translate(0, 0.35, 0), new THREE.BoxGeometry(0.32 * k, 0.55 * k, 0.32 * k).translate(0, 0.98, 0)];
+  for (const geo of mk(1.28)) { const m = new THREE.Mesh(geo, edge); m.renderOrder = 19; g.add(m); }
+  for (const geo of mk(1)) { const m = new THREE.Mesh(geo, fill); m.renderOrder = 20; g.add(m); }
+  g.scale.setScalar(size / 1.25);
+  return g;
+}
+
+/** Anel de flash (Mesh unitário, escale e opacidade via material). */
+export function makeFlashRing(color = 0x4aa8ff) {
+  return new THREE.Mesh(new THREE.RingGeometry(0.7, 1, 40).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+}
+
+// ---------- moedas e marcações ----------
+let coinGeo = null;
+/** Par de moedas empilhadas (um item da pilha). */
+function getCoinGeo() {
+  if (!coinGeo) {
+    const C = T.coin, parts = [];
+    for (const [x, y, z] of [[0, 0, 0], [0.035, 0.095, -0.02]]) {
+      parts.push(
+        cyl(0.27, 0.27, 0.085, C.rim, { x, y, z }, 10),
+        bake(new THREE.CircleGeometry(0.235, 10), C.gold, { rx: -Math.PI / 2, x, y: y + 0.044, z }),
+      );
+    }
+    for (let i = 0; i < 3; i++) parts.push(bake(new THREE.PlaneGeometry(0.24, 0.045), C.shine, { rx: -Math.PI / 2, ry: i * Math.PI / 3, x: 0.035, y: 0.141 + i * 0.001, z: -0.02 }));
+    coinGeo = merge(parts);
+  }
+  return coinGeo;
+}
+const coinMat = () => vstd(0.35, { metalness: 0.35, emissive: 0x6a4500, emissiveIntensity: 0.6 });
+/** Moeda dourada (Mesh). */
+export function makeBill() { return new THREE.Mesh(getCoinGeo(), coinMat()); }
+/** InstancedMesh de moedas espalhadas no chão. */
+export function makeBillInstances(max) {
+  const im = new THREE.InstancedMesh(getCoinGeo(), coinMat(), max);
+  im.count = 0; im.frustumCulled = false;
+  return im;
+}
+
+let ringTex = null;
+/** Anel indicando zona de interação (Mesh, y=0.02, centrado na origem). */
+export function makeZoneRing(radius, color = 0xffffff) {
+  if (!ringTex) {
+    const cv = canvas(128), g = cv.getContext('2d');
+    g.fillStyle = 'rgba(255,255,255,.12)'; g.beginPath(); g.arc(64, 64, 58, 0, Math.PI * 2); g.fill();
+    g.shadowColor = '#fff'; g.shadowBlur = 8; g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 6; g.setLineDash([22, 14]);
+    g.beginPath(); g.arc(64, 64, 56, 0, Math.PI * 2); g.stroke();
+    ringTex = canvasTex(cv);
+  }
+  const s = radius * 2 * (64 / 60);
+  return new THREE.Mesh(
+    new THREE.PlaneGeometry(s, s).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: ringTex, color, transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false })
+  ).translateY(0.02);
+}
+
+// ---------- desafios ----------
+/** Barra de paciência (Sprite). set(0..1): verde-água -> amarelo -> vermelho; redesenha só quando muda 1/24. */
+export function makePatienceBar() {
+  const cv = canvas(128, 24), g = cv.getContext('2d'), tex = canvasTex(cv);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, depthTest: false, toneMapped: false }));
+  sprite.scale.set(1.15, 0.22, 1); sprite.renderOrder = 5;
+  let last = -1;
+  return { sprite, set(f) {
+    const n = Math.ceil(clamp01(f) * 24);
+    if (n === last) return;
+    last = n;
+    g.clearRect(0, 0, 128, 24);
+    g.fillStyle = 'rgba(11,24,48,.85)'; g.beginPath(); g.roundRect(0, 0, 128, 24, 12); g.fill();
+    g.fillStyle = n > 12 ? '#5fe0c0' : n > 6 ? '#ffd04a' : '#ff5a72';
+    if (n) { g.beginPath(); g.roundRect(4, 4, Math.max(12, 120 * n / 24), 16, 8); g.fill(); }
+    tex.needsUpdate = true;
+  } };
+}
+
+let logGeoCache = null;
+const getLogGeo = () => (logGeoCache ||= merge([
+  cyl(0.14, 0.14, 0.62, '#7a4a30', { rz: Math.PI / 2 }, 8),
+  ...[-1, 1].map(s => bake(new THREE.CircleGeometry(0.135, 8), '#efcb94', { ry: s * Math.PI / 2, x: s * 0.312 })),
+]));
+/** Tora carregável (Mesh, kind 'wood'). */
+export function makeLog() { const m = new THREE.Mesh(getLogGeo(), vstd(0.9)); m.userData.kind = 'wood'; return m; }
+
+/** Pilha de toras (fonte infinita) com neve por cima: geometria fundida, 1 draw. */
+export function makeWoodpile() {
+  const parts = [];
+  [[5, 0], [4, 1], [3, 2], [2, 3]].forEach(([n, layer]) => {
+    for (let i = 0; i < n; i++) parts.push(getLogGeo().clone().rotateY(Math.PI / 2).scale(1, 1, 1.8).translate((i - (n - 1) / 2) * 0.29, 0.15 + layer * 0.25, 0));
+  });
+  for (const s of [-1, 1]) parts.push(cyl(0.08, 0.1, 1.1, '#24395c', { x: s * 0.85, y: 0.55 }, 7), ball(0.11, '#f4fbff', { sy: 0.6, x: s * 0.85, y: 1.12 }, 7, 5));
+  parts.push(capsule(0.09, 0.3, '#f4fbff', { sy: 0.55, rz: Math.PI / 2, y: 1.03 }, 3, 7));
+  const group = new THREE.Group();
+  group.add(mesh(merge(parts), vstd(0.9), 0, 0, 0, true));
+  return { group };
+}
+
+/** Placa "tora N/max" sobre o forno (Sprite). set(n, max): vermelho quando vazio. */
+export function makeWoodLabel() {
+  const cv = canvas(192, 72), g = cv.getContext('2d'), tex = canvasTex(cv);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, toneMapped: false }));
+  sprite.scale.set(1.5, 0.56, 1);
+  let last = '';
+  return { sprite, set(n, max) {
+    const key = n + '/' + max;
+    if (key === last) return;
+    last = key;
+    g.clearRect(0, 0, 192, 72);
+    g.fillStyle = n < 1 ? '#cf3d63' : n <= 3 ? '#e8801f' : 'rgba(20,38,74,.85)'; g.beginPath(); g.roundRect(4, 4, 184, 64, 26); g.fill();
+    g.fillStyle = '#9a6240'; g.beginPath(); g.roundRect(18, 26, 44, 22, 11); g.fill();
+    g.fillStyle = '#efcb94'; g.beginPath(); g.ellipse(60, 37, 8, 11, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff'; g.font = '900 34px Arial Black, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(key, 128, 38);
+    tex.needsUpdate = true;
+  } };
+}
+
+/** Lenhador (lontra de colete violeta e gorro de orelhas), toras nas costas (InstancedMesh). { group, body, setCarry(n) } */
+export function makeLumberjack() {
+  const group = new THREE.Group(), body = new THREE.Group();
+  group.add(body);
+  const red = '#df3f6e';
+  const hat = [dome(0.23, red, { sy: 0.9, y: 1.14 }), ball(0.06, '#fff6e6', { y: 1.37 }, 6, 5),
+    ...[-1, 1].map(s => rbox(0.06, 0.18, 0.14, red, { x: s * 0.23, y: 1.08 }, 0.02))];
+  body.add(mesh(merge(otterParts(T.otter.vestLumber, hat)), vstd(0.75), 0, 0, 0, true));
+  const pile = new THREE.InstancedMesh(getLogGeo(), vstd(0.9), 8);
+  pile.count = 0; pile.frustumCulled = false;
+  body.add(pile);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(0.8, 0.8, 0.8), p = new THREE.Vector3();
+  return { group, body, setCarry(n) {
+    for (let i = 0; i < n; i++) pile.setMatrixAt(i, m.compose(p.set(0, 0.5 + i * 0.2, -0.46), q, s));
+    pile.count = n; pile.instanceMatrix.needsUpdate = true;
+  } };
+}
+
+// ---------- balões e emojis (Sprites, materiais em cache) ----------
+const bubbleMats = new Map();
+/** Balão: 'fish' (branco, peixe laranja) | 'alert' (vermelho, "!" + peixe cru). Sprite ~0.9. */
+export function makeBubble(icon = 'fish') {
+  const s = new THREE.Sprite(bubbleMaterial(icon));
+  s.scale.set(0.9, 0.9, 1);
+  return s;
+}
+/** Material do balão: 'fish' | 'fish2' | 'fish3' (peixe + "xN") | 'vip1'..'vip3' (dourado, estrela + peixe + "xN") | 'alert' | 'nowood' ("!" + tora). */
+export function bubbleMaterial(icon) {
+  if (!bubbleMats.has(icon)) {
+    const cv = canvas(192), g = cv.getContext('2d'), red = icon === 'alert' || icon === 'nowood', vip = icon.startsWith('vip'), n = +icon.slice(-1) || 1;
+    g.save(); g.shadowColor = 'rgba(10,30,60,.35)'; g.shadowBlur = 8; g.shadowOffsetY = 4;
+    g.fillStyle = red ? '#df3f6e' : vip ? '#ffd04a' : '#f4fdff'; g.strokeStyle = red ? '#8e1f42' : vip ? '#b97b00' : '#7fd0d6'; g.lineWidth = 6; g.lineJoin = 'round';
+    g.beginPath(); g.roundRect(12, 10, 168, 132, 62); g.fill();
+    g.beginPath(); g.moveTo(68, 136); g.lineTo(96, 182); g.lineTo(124, 136); g.fill();
+    g.restore();
+    g.beginPath(); g.roundRect(12, 10, 168, 132, 62); g.stroke();
+    if (red) {
+      g.fillStyle = '#fff'; g.font = '900 96px Arial Black, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('!', 52, 80);
+      if (icon === 'alert') rawIcon(g, 118, 78, 42);
+      else {
+        g.fillStyle = '#7a4a30'; g.beginPath(); g.roundRect(78, 58, 72, 38, 19); g.fill();
+        g.fillStyle = '#efcb94'; g.beginPath(); g.ellipse(148, 77, 13, 19, 0, 0, Math.PI * 2); g.fill();
+      }
+    } else if (n > 1 || vip) {
+      cookedIcon(g, 70, 82, 50);
+      g.font = '900 54px Arial Black, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+      g.lineWidth = 9; g.strokeStyle = vip ? '#7a4a00' : '#a83a12'; g.strokeText('x' + n, 136, 84);
+      g.fillStyle = '#fff'; g.fillText('x' + n, 136, 84);
+      if (vip) starShape(g, 156, 28, 22);
+    } else cookedIcon(g, 92, 78, 62);
+    bubbleMats.set(icon, new THREE.SpriteMaterial({ map: canvasTex(cv), depthWrite: false, toneMapped: false }));
+  }
+  return bubbleMats.get(icon);
+}
+/** Estrela dourada de 5 pontas (canvas). */
+function starShape(g, cx, cy, r) {
+  g.save(); g.lineJoin = 'round'; g.lineWidth = r * 0.22; g.strokeStyle = '#a86400'; g.fillStyle = '#fff3a0';
+  g.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; g[i ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+  g.closePath(); g.fill(); g.stroke(); g.restore();
+}
+
+const emojiMats = new Map();
+// Rostos desenhados em canvas (não dependem de fonte). Chave = caractere usado em config.emojis.
+function drawFace(g, kind) {
+  const C = 80, R = 66;
+  const faces = {
+    angry: ['#ffa24a', '#e8421a'], tired: ['#ffe27a', '#f0a622'], rage: ['#ff6a55', '#c91f1f'],
+  };
+  const [c1, c2] = faces[kind];
+  g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 8; g.shadowOffsetY = 4;
+  const gr = g.createRadialGradient(C - 18, C - 24, 8, C, C, R); gr.addColorStop(0, c1); gr.addColorStop(1, c2);
+  g.fillStyle = gr; g.beginPath(); g.arc(C, C, R, 0, Math.PI * 2); g.fill(); g.restore();
+  g.strokeStyle = '#7a1a0a'; g.lineWidth = 4; g.beginPath(); g.arc(C, C, R, 0, Math.PI * 2); g.stroke();
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  const eye = (x, y) => { g.fillStyle = '#fff'; g.beginPath(); g.ellipse(x, y, 13, 15, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = '#1a1010'; g.beginPath(); g.arc(x + (x < C ? 3 : -3), y + 3, 6.5, 0, Math.PI * 2); g.fill(); };
+  g.strokeStyle = '#2a1008'; g.lineWidth = 8;
+  if (kind === 'tired') {
+    g.lineWidth = 7;
+    g.beginPath(); g.moveTo(40, 66); g.lineTo(58, 74); g.lineTo(40, 82); g.stroke();
+    g.beginPath(); g.moveTo(120, 66); g.lineTo(102, 74); g.lineTo(120, 82); g.stroke();
+    g.beginPath(); g.ellipse(80, 108, 11, 8, 0, 0, Math.PI * 2); g.fillStyle = '#7a2a12'; g.fill();
+    g.fillStyle = 'rgba(255,255,255,.95)'; g.strokeStyle = '#9fb3c8'; g.lineWidth = 3;
+    for (const [x, y, r] of [[128, 118, 12], [142, 106, 9], [140, 128, 8]]) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke(); }
+  } else {
+    eye(56, 74); eye(104, 74);
+    g.beginPath(); g.moveTo(38, 48); g.lineTo(70, 62); g.moveTo(122, 48); g.lineTo(90, 62); g.stroke();
+    if (kind === 'angry') { g.lineWidth = 7; g.beginPath(); g.arc(80, 122, 20, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); }
+    else {
+      g.fillStyle = '#2a0a0a'; g.beginPath(); g.roundRect(48, 106, 64, 28, 8); g.fill();
+      g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(58, 106); g.lineTo(58, 134); g.moveTo(80, 106); g.lineTo(80, 134); g.moveTo(102, 106); g.lineTo(102, 134); g.stroke();
+    }
+  }
+}
+/** Emoji flutuante (Sprite): 😠 raiva, 😮‍💨 cansaço, 🤬 fúria — desenhados em canvas. */
+export function makeEmoji(char = '😮‍💨') {
+  if (!emojiMats.has(char)) {
+    const cv = canvas(160), g = cv.getContext('2d');
+    if (char === '⭐') { g.save(); g.shadowColor = 'rgba(255,200,0,.9)'; g.shadowBlur = 18; starShape(g, 80, 84, 66); g.restore(); }
+    else drawFace(g, char.includes('💨') ? 'tired' : char === '🤬' ? 'rage' : 'angry');
+    emojiMats.set(char, new THREE.SpriteMaterial({ map: canvasTex(cv), depthWrite: false, toneMapped: false }));
+  }
+  const s = new THREE.Sprite(emojiMats.get(char));
+  s.scale.set(0.75, 0.75, 1);
+  return s;
+}
+
+// ---------- mundo ----------
+/** Neve em volta (com reflexo da aurora ao longe) + chão de gelo azul-esverdeado com manchas de neve. */
+export function makeGround(W) {
+  const g = new THREE.Group();
+  const R = W.restaurant;
+  const sg = new THREE.PlaneGeometry(W.sizeX + 30, W.sizeZ + 30, 45, 46).rotateX(-Math.PI / 2);
+  const sp = sg.attributes.position, sc = new Float32Array(sp.count * 3), near = new THREE.Color(0xf4f9fe), far = new THREE.Color(0xbfd3ee), cc = new THREE.Color();
+  const green = new THREE.Color(0x8fe6c8), violet = new THREE.Color(0xb9a6ee);
+  for (let i = 0; i < sp.count; i++) {
+    const x = sp.getX(i) + W.cx, z = sp.getZ(i) + W.cz;
+    const dist = Math.hypot(Math.max(0, Math.abs(x - R.x) - R.w / 2), Math.max(0, Math.abs(z - R.z) - R.d / 2));
+    cc.copy(near).lerp(far, clamp01(dist / 16)).lerp(Math.sin(x * 0.11 + z * 0.05) > 0 ? green : violet, clamp01((dist - 5) / 18) * 0.5).multiply(_k.set(W.snowColor));
+    sc[i * 3] = cc.r; sc[i * 3 + 1] = cc.g; sc[i * 3 + 2] = cc.b;
+  }
+  sg.setAttribute('color', new THREE.BufferAttribute(sc, 3));
+  const snow = new THREE.Mesh(sg, std(0xffffff, 1, { vertexColors: true }));
+  snow.position.set(W.cx, 0, W.cz); snow.receiveShadow = true;
+  const ftex = cachedTex('floor', () => {
+    const S = 1024, cv = canvas(S), x = cv.getContext('2d');
+    x.fillStyle = '#' + new THREE.Color(W.floorColor).getHexString(); x.fillRect(0, 0, S, S);
+    const spot = (px, py, r, rgb, a) => {
+      const gr = x.createRadialGradient(px, py, 0, px, py, r); gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(1, `rgba(${rgb},0)`);
+      x.fillStyle = gr; x.fillRect(px - r, py - r, r * 2, r * 2);
+    };
+    for (let i = 0; i < 90; i++) spot(rnd() * S, rnd() * S, 50 + rnd() * 130, rnd() > 0.5 ? '54,150,165' : '210,245,245', 0.1 + rnd() * 0.18);
+    // rachaduras finas no gelo
+    x.lineCap = 'round';
+    for (let i = 0; i < 34; i++) {
+      let px = rnd() * S, py = rnd() * S, a = rnd() * 6.3;
+      x.beginPath(); x.moveTo(px, py);
+      for (let k = 0; k < 5; k++) { a += (rnd() - 0.5) * 1.4; px += Math.cos(a) * 24; py += Math.sin(a) * 24; x.lineTo(px, py); }
+      x.strokeStyle = 'rgba(232,255,255,.45)'; x.lineWidth = 1.5 + rnd() * 1.5; x.stroke();
+    }
+    // manchas de neve acumulada
+    for (let i = 0; i < 46; i++) {
+      const px = rnd() * S, py = rnd() * S, r = 9 + rnd() * 24;
+      for (let k = 0; k < 6; k++) {
+        const ox = px + (rnd() - 0.5) * r * 2.4, oy = py + (rnd() - 0.5) * r * 1.5, rr = r * (0.4 + rnd() * 0.6);
+        x.fillStyle = 'rgba(240,252,255,.5)'; x.beginPath(); x.arc(ox, oy, rr, 0, Math.PI * 2); x.fill();
+      }
+    }
+    // neve encostada na mureta
+    const e = 46;
+    for (const [x0, y0, x1, y1, rx, ry, rw, rh] of [[0, 0, e, 0, 0, 0, e, S], [S, 0, S - e, 0, S - e, 0, e, S], [0, 0, 0, e, 0, 0, S, e], [0, S, 0, S - e, 0, S - e, S, e]]) {
+      const gr = x.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, 'rgba(244,251,255,.95)'); gr.addColorStop(1, 'rgba(244,251,255,0)');
+      x.fillStyle = gr; x.fillRect(rx, ry, rw, rh);
+    }
+    return canvasTex(cv);
+  });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(R.w, R.d).rotateX(-Math.PI / 2), std(0xffffff, 0.72, { map: ftex }));
+  floor.position.set(R.x, 0.01, R.z); floor.receiveShadow = true;
+  g.add(snow, floor);
+  return g;
+}
+
+/** Mureta baixa de pedra com neve (instanciada) em volta do restaurante, com portões. */
+export function makeFence(W) {
+  const R = W.restaurant;
+  const stoneG = merge([
+    bake(new THREE.DodecahedronGeometry(0.23, 0), '#ffffff', { sy: 0.85, y: 0.17 }),
+    bake(new THREE.DodecahedronGeometry(0.19, 0), '#d5d9e4', { sy: 0.8, ry: 0.9, x: 0.05, y: 0.43 }),
+    dome(0.215, '#ffffff', { sy: 0.6, x: 0.04, y: 0.54 }, 8, 3),
+  ]);
+  // pedra = branco x cor da mureta (config); a neve do topo continua branca
+  const col = stoneG.attributes.color, p0 = stoneG.attributes.position, stone = new THREE.Color(W.fenceColor);
+  for (let i = 0; i < col.count; i++) {
+    if (p0.getY(i) >= 0.539) { col.setXYZ(i, 0.93, 0.97, 1); continue; }
+    col.setXYZ(i, col.getX(i) * stone.r, col.getY(i) * stone.g, col.getZ(i) * stone.b);
+  }
+  const pts = [];
+  const seg = (x1, z1, x2, z2) => {
+    const len = Math.hypot(x2 - x1, z2 - z1), n = Math.max(1, Math.round(len / 0.34));
+    for (let i = 0; i <= n; i++) pts.push([x1 + (x2 - x1) * i / n, z1 + (z2 - z1) * i / n]);
+  };
+  const x0 = R.x - R.w / 2, x1 = R.x + R.w / 2, z0 = R.z - R.d / 2, z1 = R.z + R.d / 2, gh = W.fenceGate / 2;
+  const GE = W.fenceGateEast;
+  const GW = W.fenceGateWest;
+  seg(x0, z0, x1, z0);
+  if (GW) { seg(x0, z0, x0, GW.z - GW.w / 2); seg(x0, GW.z + GW.w / 2, x0, z1); } else seg(x0, z0, x0, z1);
+  if (GE) { seg(x1, z0, x1, GE.z - GE.w / 2); seg(x1, GE.z + GE.w / 2, x1, z1); } else seg(x1, z0, x1, z1);
+  let cx = x0;
+  for (const gx of [...W.fenceGateXs].sort((a, b) => a - b)) { seg(cx, z1, gx - gh, z1); cx = gx + gh; }
+  seg(cx, z1, x1, z1);
+  const im = new THREE.InstancedMesh(stoneG, vstd(0.9, { flatShading: true }), pts.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
+  pts.forEach(([x, z], i) => {
+    const hh = 0.9 + Math.sin(i * 0.7) * 0.08 + rnd() * 0.16;
+    im.setMatrixAt(i, m.compose(p.set(x, 0, z), q.setFromAxisAngle(Y, rnd() * 6), s.set(1, hh, 1)));
+    const b = 0.9 + rnd() * 0.16; im.setColorAt(i, c.setRGB(b, b, b * (0.98 + rnd() * 0.05)));
+  });
+  im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false;
+  const g = new THREE.Group(); g.add(im);
+  g.userData.pts = pts;   // posições das pedras (makeDecor apoia lampiões/bandeirolas nelas)
+  return g;
+}
+
+/** Decoração que acumula por nível do restaurante: lv2 lampiões na mureta, lv3 bandeirolas, lv4 faixa dourada no chão.
+ *  `pts` = fence.userData.pts. { group, setLevel(n), tick(time) } — 3 draw calls no total. */
+export function makeDecor(W, pts) {
+  const group = new THREE.Group(), R = W.restaurant;
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(1, 1, 1), c = new THREE.Color();
+  // lampiões: poste + globo quente, um a cada 3 pedras (lv2); a cada 2 no lv3+
+  const lan = pts.map((pt, i) => ({ pt, i }));
+  const lanterns = new THREE.InstancedMesh(merge([
+    cyl(0.035, 0.045, 0.5, '#24395c', { y: 0.86 }, 6),
+    ball(0.15, '#ffd98a', { y: 1.22 }, 8, 6), cone(0.13, 0.12, '#24395c', { y: 1.41 }, 8),
+  ]), new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false }), lan.length);
+  lanterns.frustumCulled = false; lanterns.count = 0;
+  const lanternIdx = (every) => lan.filter(o => o.i % every === 0);
+  // bandeirolas: triângulos pendurados em arco ao longo do fundo e das laterais (lv3)
+  const flagPts = [], FL = [...T.scarves.map(s2 => s2[0]), '#fff6e6'];
+  const x0 = R.x - R.w / 2, x1 = R.x + R.w / 2, z0 = R.z - R.d / 2, z1 = R.z + R.d / 2;
+  const line = (ax, az, bx, bz) => { const n = Math.round(Math.hypot(bx - ax, bz - az) / 0.9); for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; flagPts.push([ax + (bx - ax) * t, az + (bz - az) * t, Math.sin(t * Math.PI * 6) * 0.1, Math.atan2(bz - az, bx - ax)]); } };
+  line(x0, z0 + 0.05, x1, z0 + 0.05); line(x0 + 0.05, z0, x0 + 0.05, z1); line(x1 - 0.05, z0, x1 - 0.05, z1);
+  const flagGeo = bake(new THREE.ConeGeometry(0.22, 0.42, 3), '#ffffff', { rx: Math.PI, y: 0.2 });
+  const flags = new THREE.InstancedMesh(flagGeo, std(0xffffff, 0.8, { side: THREE.DoubleSide }), flagPts.length);
+  flagPts.forEach(([x, z, dy, ang], i) => { flags.setMatrixAt(i, m.compose(p.set(x, 1.1 + dy, z), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -ang), s)); flags.setColorAt(i, c.set(FL[i % FL.length])); });
+  flags.frustumCulled = false; flags.visible = false;
+  // faixa dourada no chão (lv4): moldura retangular fina junto à mureta
+  const sh = new THREE.Shape(), hole = new THREE.Path(), a = 0.55, b = 1.25;
+  sh.moveTo(R.x - R.w / 2 + a, R.z - R.d / 2 + a); sh.lineTo(R.x + R.w / 2 - a, R.z - R.d / 2 + a); sh.lineTo(R.x + R.w / 2 - a, R.z + R.d / 2 - a); sh.lineTo(R.x - R.w / 2 + a, R.z + R.d / 2 - a); sh.closePath();
+  hole.moveTo(R.x - R.w / 2 + b, R.z - R.d / 2 + b); hole.lineTo(R.x - R.w / 2 + b, R.z + R.d / 2 - b); hole.lineTo(R.x + R.w / 2 - b, R.z + R.d / 2 - b); hole.lineTo(R.x + R.w / 2 - b, R.z - R.d / 2 + b); hole.closePath();
+  sh.holes.push(hole);
+  const stripe = new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffcb3d, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, toneMapped: false }));
+  stripe.position.y = 0.02; stripe.visible = false;
+  group.add(lanterns, flags, stripe);
+  // lv5: passadeira interna; lv6: estrelas douradas sobre a mureta
+  const c1 = 1.45, c2 = 1.85, sh2 = new THREE.Shape(), ho2 = new THREE.Path();
+  const rect = (path, d, rev) => {
+    const pts2 = [[x0 + d, z0 + d], [x1 - d, z0 + d], [x1 - d, z1 - d], [x0 + d, z1 - d]];
+    if (rev) pts2.reverse();
+    pts2.forEach(([x, z], i) => (i ? path.lineTo(x, z) : path.moveTo(x, z))); path.closePath();
+  };
+  rect(sh2, c1); rect(ho2, c2, true); sh2.holes.push(ho2);
+  const carpet = new THREE.Mesh(new THREE.ShapeGeometry(sh2).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7d55d0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, toneMapped: false }));
+  carpet.position.y = 0.022; carpet.visible = false;
+  const crown = lan.filter(o => o.i % 4 === 1);
+  const stars = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.22), new THREE.MeshBasicMaterial({ color: 0xffe27a, toneMapped: false }), crown.length);
+  crown.forEach((o, k) => stars.setMatrixAt(k, m.compose(p.set(o.pt[0], 1.15, o.pt[1]), q.identity(), s)));
+  stars.frustumCulled = false; stars.visible = false;
+  group.add(carpet, stars);
+  let pop = 1;
+  function setLevel(n) {
+    const idx = n >= 3 ? lanternIdx(2) : n >= 2 ? lanternIdx(3) : [];
+    idx.forEach((o, k) => { lanterns.setMatrixAt(k, m.compose(p.set(o.pt[0], 0, o.pt[1]), q.identity(), s)); lanterns.setColorAt(k, c.setRGB(1, 1, 1)); });
+    lanterns.count = idx.length; lanterns.instanceMatrix.needsUpdate = true; if (lanterns.instanceColor) lanterns.instanceColor.needsUpdate = true;
+    flags.visible = n >= 3; stripe.visible = n >= 4; carpet.visible = n >= 5; stars.visible = n >= 6; pop = 0;
+  }
+  return { group, setLevel, tick(dt) { if (pop < 1) { pop = Math.min(1, pop + dt / 0.6); const k = 1 + Math.sin(pop * Math.PI) * 0.35; group.scale.set(1, k, 1); } else if (group.scale.y !== 1) group.scale.set(1, 1, 1); } };
+}
+
+/** Iglu de blocos (geometria fundida), entrada virada para +z, raio ~1. */
+function iglooGeo() {
+  const parts = [dome(0.93, '#8fa6c8', {}, 12, 5)];
+  let k = 0;
+  [[0.14, 13], [0.4, 12], [0.63, 10], [0.82, 7], [0.95, 3]].forEach(([y, n], row) => {
+    const r = Math.sqrt(Math.max(0.04, 1 - y * y)) - 0.03;
+    for (let i = 0; i < n; i++) {
+      const a = (i + (row % 2) * 0.5) / n * Math.PI * 2;
+      const g = new THREE.BoxGeometry(Math.PI * 2 * r / n * 0.92, 0.23, 0.14);
+      g.rotateX(-Math.asin(y)); g.translate(0, y, r); g.rotateY(a);
+      parts.push(bake(g, ['#f6fbff', '#e4f0fc', '#d6e8fa'][k++ % 3]));
+    }
+  });
+  parts.push(
+    bake(new THREE.CylinderGeometry(0.42, 0.42, 0.7, 10, 1, false, Math.PI / 2, Math.PI), '#e4f0fc', { rx: -Math.PI / 2, z: 1.05 }),   // túnel
+    bake(new THREE.CircleGeometry(0.29, 10, 0, Math.PI), '#25324f', { z: 1.41 }),
+    torus(0.36, 0.075, '#ffffff', { z: 1.4 }, 5, 14),
+  );
+  return merge(parts);
+}
+
+/** Iglus ao fundo, pinheiros, cristais de gelo e montinhos de neve em volta do restaurante. */
+export function makeScenery(W) {
+  const R = W.restaurant, g = new THREE.Group();
+  const ring = 3.5;
+  const x0 = R.x - R.w / 2 - ring, x1 = R.x + R.w / 2 + ring, z0 = R.z - R.d / 2 - ring, z1 = R.z + R.d / 2 + ring;
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
+  const scatter = (geo, mat, list, fn) => {
+    const im = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach((it, i) => { const [x, z, sc, ry = i, y = 0] = fn(it, i); im.setMatrixAt(i, m.compose(p.set(x, y, z), q.setFromAxisAngle(Y, ry), s.setScalar(sc))); });
+    im.frustumCulled = false; g.add(im);
+    return im;
+  };
+  // pinheiros: duas fileiras ao fundo e uma nas laterais e na frente
+  const pts = [];
+  for (let x = x0; x <= x1; x += 3.6) { pts.push([x + ((x * 7) % 2), z0 - 0.4]); pts.push([x + 1.5, z1 + 2 + Math.abs((x * 3) % 2)]); }
+  for (let z = z0 + 3; z < z1; z += 4) { pts.push([x0 - Math.abs((z * 5) % 2), z]); pts.push([x1 + Math.abs((z * 5) % 2), z]); }
+  const tier = (r, hgt, y) => [
+    cone(r, hgt, '#1f6a70', { y }, 9),
+    cone(r * 0.62, hgt * 0.48, '#e9f7ff', { y: y + hgt * 0.29 }, 9),
+  ];
+  const pine = merge([cyl(0.14, 0.2, 0.6, '#5d4434', { y: 0.3 }, 6), ...tier(0.95, 1.5, 1.25), ...tier(0.74, 1.3, 2.05), ...tier(0.5, 1.15, 2.85)]);
+  const trees = scatter(pine, vstd(0.9), pts, ([x, z], i) => [x, z, 0.8 + ((i * 37) % 5) * 0.13]);
+  pts.forEach((_, i) => { const b = 0.86 + ((i * 13) % 5) * 0.06; trees.setColorAt(i, c.setRGB(b, b, b)); });
+  // iglus: arco ao fundo e alguns nas laterais, entradas voltadas para o restaurante
+  const igloos = [
+    [-19, z0 - 4.5, 2.2], [-11.5, z0 - 3.2, 1.8], [-4.5, z0 - 5, 2.6], [3.5, z0 - 3.4, 1.9], [11, z0 - 5, 2.5], [19, z0 - 3.6, 2],
+    [-8, z0 - 9.5, 2.1], [6, z0 - 10, 2.3],
+    [x0 - 4, -14, 2], [x0 - 4.5, -1, 1.7], [x1 + 4, -9, 2.1], [x1 + 4.5, 5, 1.8],
+  ];
+  scatter(iglooGeo(), vstd(0.85), igloos, ([x, z, sc]) => [x, z, sc, Math.atan2(R.x - x, R.z - z) * 0.8]);
+  // cristais de gelo em touceiras
+  const shard = (r, h, x, z, rz, col) => bake(new THREE.OctahedronGeometry(r, 0), col, { sy: h / r, rz, x, y: h * 0.62, z });
+  const crystal = merge([shard(0.28, 1.15, 0, 0, 0.05, '#a6f4ee'), shard(0.2, 0.75, 0.36, 0.1, -0.4, '#74d8e8'), shard(0.17, 0.6, -0.32, 0.16, 0.45, '#b9b4f6')]);
+  const spots = [];
+  for (let i = 0; i < 26; i++) {
+    const side = i % 4, t = (i * 0.381966) % 1, off = 1.3 + ((i * 31) % 5) * 0.55;
+    if (side === 0) spots.push([R.x - R.w / 2 + t * R.w, R.z - R.d / 2 - off]);
+    else if (side === 1) spots.push([R.x - R.w / 2 - off, R.z - R.d / 2 + t * R.d]);
+    else if (side === 2) spots.push([R.x + R.w / 2 + off, R.z - R.d / 2 + t * R.d]);
+    else spots.push([R.x - R.w / 2 + t * R.w, R.z + R.d / 2 + off]);
+  }
+  scatter(crystal, vstd(0.15, { flatShading: true, emissive: 0x1d6f86, emissiveIntensity: 0.55 }), spots, ([x, z], i) => [x, z, 0.7 + ((i * 17) % 5) * 0.2]);
+  // montinhos de neve fora da mureta
+  const mpts = [];
+  for (let i = 0; i < 34; i++) {
+    const side = i % 4, t = (i * 0.618) % 1;
+    const off = 1.8 + ((i * 29) % 7) * 0.6;
+    if (side === 0) mpts.push([x0 + ring + t * (R.w + 2) - 1, z0 + ring - off]);
+    else if (side === 1) mpts.push([x0 + ring - off, z0 + ring + t * (R.d + 2)]);
+    else if (side === 2) mpts.push([x1 - ring + off, z0 + ring + t * (R.d + 2)]);
+    else mpts.push([x0 + ring + t * (R.w + 2), z1 - ring + off + 0.5]);
+  }
+  const moundG = new THREE.SphereGeometry(1, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.4, 0.42, 1);
+  scatter(moundG, std(0xf2f8ff, 1), mpts, ([x, z], i) => [x, z, 0.7 + ((i * 17) % 6) * 0.3, i, -0.02]);
+  return g;
+}
+
+/** Hemisfério azulado + sol suave com sombra PCFSoft cobrindo o restaurante. */
+export function makeLights(W) {
+  const g = new THREE.Group(), R = W.restaurant;
+  g.add(new THREE.HemisphereLight(0xd8f0ff, 0x9fa8d0, 1.35));
+  const sun = new THREE.DirectionalLight(0xfff0dc, 2.1);
+  sun.position.set(R.x + 10, 22, R.z + 8);
+  sun.target.position.set(R.x, 0, R.z);
+  sun.castShadow = true;
+  const small = Math.max(window.innerWidth, window.innerHeight) < 900;
+  sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
+  const half = Math.max(R.w, R.d) / 2 + 3, sc = sun.shadow.camera;
+  sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 1; sc.far = 70;
+  sun.shadow.radius = 4; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02;
+  g.add(sun, sun.target);
+  return g;
+}

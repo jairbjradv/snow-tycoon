@@ -1,0 +1,102 @@
+import { config } from './config.js';
+import { kitchen } from './stations.js';
+import * as pads from './pads.js';
+import * as audio from './audio.js';
+import { tut } from './tutorial.js';
+import { wood } from './firewood.js';
+
+// Progresso em localStorage (chave versionada). Salva a cada config.save.interval s e em visibilitychange/pagehide.
+// Restaura: dinheiro, renda total, pads (via pads.restore, silencioso), nível, estoques da cozinha, posição e som.
+// ?reset na URL apaga o save. Botão discreto "novo jogo" (2 toques para confirmar).
+const S = config.save;
+let ctx = null, timer = 0, resetting = false, btn = null, armT = null;
+
+export function snapshot() {
+  const { state, player } = ctx, p = player.group.position;
+  return {
+    v: S.version, t: Date.now(),
+    money: state.money, totalEarned: state.totalEarned, level: state.level,
+    pads: pads.boughtIds(), padProgress: pads.progress(),
+    kitchen: { raw: kitchen.rawStock, cooked: kitchen.cooked, trays: kitchen.trays.map(t => t.stock), tank: kitchen.tankStock },
+    player: { x: p.x, z: p.z },
+    muted: audio.isMuted(), tutorialDone: tut.done,
+    // campos dos desafios: opcionais (saves antigos usam os padrões), por isso a versão continua 1
+    reputation: state.reputation, wood: wood.fuel, repeat: pads.repeatState(), tips: Object.keys(state.tips),
+  };
+}
+
+export function save() {
+  if (resetting || !ctx) return false;
+  try { localStorage.setItem(S.key, JSON.stringify(snapshot())); return true; } catch (e) { return false; }
+}
+
+export function clearSave() { resetting = true; try { localStorage.removeItem(S.key); } catch (e) { /* sem storage */ } }
+
+function read() {
+  try {
+    const d = JSON.parse(localStorage.getItem(S.key) || 'null');
+    return d && d.v === S.version ? d : null;   // versão diferente = ignora
+  } catch (e) { return null; }
+}
+
+const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
+
+export function restore(d) {
+  const { state, player } = ctx;
+  pads.restore(Array.isArray(d.pads) ? d.pads : [], d.padProgress);
+  pads.restoreRepeat(d.repeat);   // depois dos pads fixos (aplica os multiplicadores por cima)
+  state.reputation = Math.min(5, Math.max(1, num(d.reputation, config.patience.repStart)));
+  if (Array.isArray(d.wood)) d.wood.forEach((v, i) => { if (i < wood.fuel.length && Number.isFinite(v)) wood.fuel[i] = Math.min(config.wood.max, Math.max(0, v)); });
+  if (Array.isArray(d.tips)) d.tips.forEach(id => { state.tips[id] = true; });
+  state.money = Math.max(0, num(d.money)); state.totalEarned = Math.max(0, num(d.totalEarned));
+  const L = config.levels; let lv = 1;
+  while (lv < L.length && state.totalEarned >= L[lv]) lv++;
+  state.level = lv; state.levelMul = 1 + config.levelPriceBonus * (lv - 1);
+  state.emit('levelRestored', { level: lv });
+  const k = d.kitchen || {};
+  kitchen.rawStock = Math.max(0, Math.floor(num(k.raw))); kitchen.cooked = Math.max(0, Math.floor(num(k.cooked)));
+  (k.trays || []).forEach((s, i) => { if (kitchen.trays[i]) kitchen.trays[i].stock = Math.max(0, Math.floor(num(s))); });
+  if (Number.isFinite(k.tank)) kitchen.tankStock = Math.min(config.tank.stockMax, Math.max(0, k.tank));
+  if (d.player && Number.isFinite(d.player.x) && Number.isFinite(d.player.z)) player.group.position.set(d.player.x, 0, d.player.z);
+  if (typeof d.muted === 'boolean') audio.setMuted(d.muted);
+  if (d.tutorialDone) tut.done = true;
+  state.emit('moneyChanged', state.money);
+}
+
+function resetButton() {
+  btn = document.createElement('button');
+  btn.textContent = '↺';
+  btn.title = 'Novo jogo';
+  const rest = 'opacity:.4;background:rgba(20,40,60,.5);color:#fff;width:44px;height:44px;font-size:22px;';
+  btn.style.cssText = `position:absolute;right:10px;bottom:calc(env(safe-area-inset-bottom) + 10px);border-radius:50%;border:1px solid rgba(255,255,255,.5);padding:0;pointer-events:auto;cursor:pointer;${rest}`;
+  btn.addEventListener('pointerdown', e => e.stopPropagation());   // não inicia o joystick
+  btn.addEventListener('click', () => {
+    if (!armT) {   // 1º toque: arma a confirmação por 3 s
+      btn.textContent = 'Apagar?'; btn.style.cssText += ';width:auto;padding:0 14px;border-radius:22px;font-size:15px;font-weight:800;opacity:1;background:#c0392b;';
+      armT = setTimeout(() => { armT = null; btn.textContent = '↺'; btn.style.cssText += ';width:44px;padding:0;border-radius:50%;font-size:22px;opacity:.4;background:rgba(20,40,60,.5);'; }, 3000);
+    } else { clearTimeout(armT); clearSave(); location.reload(); }   // 2º toque: confirma
+  });
+  document.getElementById('hud').appendChild(btn);
+}
+
+export function init(c) {
+  ctx = c;
+  const q = new URLSearchParams(location.search);
+  if (q.has('reset')) {
+    clearSave(); resetting = false;
+    try { localStorage.removeItem(S.key); } catch (e) { /* sem storage */ }
+    q.delete('reset');
+    history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+  }
+  const d = read();
+  if (d) { restore(d); c.loaded = true; }
+  resetButton();
+  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+  window.addEventListener('pagehide', save);
+  window.__save = { save, snapshot, restore, clearSave, read };
+}
+
+export function update(dt) {
+  timer += dt;
+  if (timer >= S.interval) { timer = 0; save(); }
+}
