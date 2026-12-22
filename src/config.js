@@ -142,6 +142,7 @@ export const config = {
 
   // toasts mostrados só na 1ª vez que cada desafio aparece
   tips: {
+    pace: 'Cada nível comprado encarece um pouco os outros: escolha bem!',
     patience: 'Clientes têm paciência! Atenda antes da barra zerar para ganhar estrelas.',
     wood: 'O forno queima lenha! Pegue toras na pilha e leve até ele.',
     spoil: 'Peixe cozido parado estraga! Leve logo às barracas.',
@@ -256,7 +257,9 @@ export const config = {
 
   // Preço do nível L -> L+1 = base * upgradeGrowth^L (ou costs[L]). As tabelas têm o valor do nível 0 até o máximo.
   // need[n] = o que falta para poder comprar o nível n: ['buys', total de níveis] ou [id, nível de outra melhoria]
-  upgradeGrowth: 1.55,
+  upgradeGrowth: 1.35,    // preço do nível seguinte de uma mesma melhoria
+  // ritmo: multiplicador de TODOS os preços pelo total de níveis comprados [níveis, x] (interpolado; além do último, segue a curva)
+  pace: [[0, 1], [12, 4], [24, 9], [36, 13], [48, 16], [60, 22], [90, 38]],
   upgrades: [
     { id: 'carga', slot: 0, icon: 'stack', label: 'CARGA', base: 140,
       carry: [10, 13, 16, 18, 20, 22, 24, 26, 28, 30, 33], interval: [0.15, 0.138, 0.127, 0.117, 0.108, 0.1, 0.092, 0.085, 0.078, 0.072, 0.066],
@@ -281,7 +284,7 @@ export const config = {
     { id: 'caixa', slot: 6, icon: 'register', label: 'CAIXA', base: 450,
       intervals: [10, 8.5, 7, 5.8, 5, 4.2, 3.5, 2.9, 2.4, 2], need: { 1: [['buys', 6]] },
       text: (u, n) => `Recolhe os baús sozinha a cada ${dec(u.intervals[n - 1])} s.` },
-    { id: 'chef2', slot: 7, icon: 'chef', label: '2º CHEF', costs: [2500], need: { 1: [['forno', 3]] },
+    { id: 'chef2', slot: 7, icon: 'chef', label: '2º CHEF', costs: [700], need: { 1: [['forno', 3]] },
       text: () => 'Mais um cozinheiro: dobra o preparo.' },
 
     { id: 'pescador', slot: 8, icon: 'rod', label: 'PESCADOR', base: 500, need: { 1: [['pesca', 2]] },
@@ -293,12 +296,12 @@ export const config = {
     { id: 'lenhador', slot: 10, icon: 'helper', label: 'LENHADOR', base: 400, need: { 1: [['forno', 1]] },
       cap: [0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14], speed: [0, 3.2, 3.5, 3.8, 4.1, 4.4, 4.7, 5, 5.3, 5.6, 6],
       text: (u, n) => `${n === 1 ? 'Contrata: ' : ''}leva ${u.cap[n]} toras por viagem ao forno.` },
-    { id: 'esteira', slot: 11, icon: 'belt', label: 'ESTEIRA', costs: [900, 5000], need: { 1: [['buys', 4]], 2: [['buys', 22]] },
+    { id: 'esteira', slot: 11, icon: 'belt', label: 'ESTEIRA', costs: [350, 900], need: { 1: [['buys', 4]], 2: [['buys', 22]] },
       text: (u, n) => (n === 1 ? 'O peixe cru vai sozinho ao chef.' : 'Esteira de peixe cru mais de 2x mais rápida.') },
 
-    { id: 'servir', slot: 13, icon: 'belt', label: 'SERVIR', costs: [2500, 10000], need: { 1: [['buys', 14]], 2: [['buys', 36]] },
+    { id: 'servir', slot: 13, icon: 'belt', label: 'SERVIR', costs: [700, 1500], need: { 1: [['buys', 14]], 2: [['buys', 36]] },
       text: (u, n) => (n === 1 ? 'O cozido vai sozinho às barracas.' : 'Esteiras de servir 2x mais rápidas.') },
-    { id: 'fila', slot: 14, icon: 'x', label: 'NOVA FILA', costs: [2000, 14000], need: { 1: [['clientes', 2]], 2: [['clientes', 5]] },
+    { id: 'fila', slot: 14, icon: 'x', label: 'NOVA FILA', costs: [650, 1700], need: { 1: [['clientes', 2]], 2: [['clientes', 5]] },
       text: (u, n) => `Abre a ${n + 2}ª fila: chegam 25% mais clientes.` },
   ],
 
@@ -461,7 +464,7 @@ export const config = {
       window: 180,          // s da média de renda recente
       factor: 0.1,          // fração da renda recente enquanto está fora
       minSeconds: 60,
-      maxSeconds: 7200,     // teto de 2 h
+      maxSeconds: 1800,     // teto de 30 min (= 3 min de renda jogando): voltar não compra uma leva de melhorias
     },
     daily: {
       rewards: [100, 150, 220, 320, 450, 650, 1000],

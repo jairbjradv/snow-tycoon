@@ -10,14 +10,15 @@ import * as THREE from 'three';
 // Ladrilhos das melhorias: todos à vista, um por melhoria, em grade. Parado em cima paga o próximo nível;
 // depois de comprar é preciso sair e voltar. Perto de um ladrilho aparece o cartão com a frase do efeito.
 const payRate = cost => Math.max(config.padPayRate, cost / config.padPayTime);
-const pads = [];   // { def, pad, pos, left, lv, acc, pop, dwell, hold, locked }
+const pads = [];   // { def, pad, pos, paid, left, lv, acc, pop, dwell, hold, locked }
 let st = null, card = null, cardKey = '';
 let payAcc = 0;    // $ pagos que ainda não completaram a nota do topo da torre
 
 const price = p => (up.maxed(p.def) ? 0 : up.cost(p.def));
-// quanto falta: o nível mudou (ou carregou um save) -> preço cheio do próximo
+// quanto falta = preço de agora (sobe a cada compra) - o que já foi pago; nível novo zera o pago
 function sync(p) {
-  if (p.lv !== up.lv(p.def.id)) { p.lv = up.lv(p.def.id); p.left = price(p); p.acc = 0; }
+  if (p.lv !== up.lv(p.def.id)) { p.lv = up.lv(p.def.id); p.paid = 0; p.acc = 0; }
+  p.left = up.maxed(p.def) ? 0 : Math.max(1, price(p) - p.paid);
 }
 
 function draw(p) {
@@ -37,6 +38,7 @@ function buy(p) {
   sync(p);
   p.pop = 0; p.hold = true;
   st.emit('padBought', { id: d.id, lv: p.lv, max: p.lv >= up.maxLv(d), label: d.label, pos: p.pos, unlock, travel: !could && canMove(st) });
+  if (st.buys >= 2) st.tip('pace');   // uma vez só
   if (st.band > band) st.emit('tip', { text: config.demand.tip });
   for (const o of closed) if (o !== p && !up.lock(o.def)) st.emit('tip', { text: `Liberado: ${o.def.label}!` });
 }
@@ -47,7 +49,7 @@ export const open = () => pads.filter(p => !up.maxed(p.def) && !up.lock(p.def)).
 export const current = () => open().sort((a, b) => a.left - b.left)[0] ?? null;
 
 /** save: o que já foi pago do próximo nível de cada melhoria, com o preço da época */
-export const snapshot = () => Object.fromEntries(pads.filter(p => !up.maxed(p.def) && p.left < up.cost(p.def)).map(p => [p.def.id, [p.left, up.cost(p.def)]]));
+export const snapshot = () => Object.fromEntries(pads.filter(p => !up.maxed(p.def) && p.paid > 0).map(p => [p.def.id, [p.left, p.left + p.paid]]));
 
 /** restaura níveis (save novo) ou converte um save antigo; devolve { refund, free } */
 export function restore(d) {
@@ -63,7 +65,7 @@ export function restore(d) {
     p.lv = -1; sync(p);
     const [left, cost] = d.falta?.[p.def.id] ?? [];
     // o que já foi pago continua pago, mesmo se o preço mudou
-    if (cost > left && left > 0) p.left = Math.max(1, p.left - (cost - left));
+    if (cost > left && left > 0) { p.paid = cost - left; sync(p); }
     draw(p);
   }
   for (const id of Object.keys(st.unlocked)) st.emit('padRestored', { id });
@@ -78,7 +80,7 @@ export function init(ctx) {
     const pad = makePad(def.icon, '', 'gray', config.padSize, def.label), pos = config.padSlots[def.slot];
     pad.group.position.set(pos.x, 0, pos.z);
     scene.add(pad.group);
-    const p = { def, pad, pos, left: 0, lv: -1, acc: 0, pop: -1, dwell: 0, hold: false, locked: false };
+    const p = { def, pad, pos, paid: 0, left: 0, lv: -1, acc: 0, pop: -1, dwell: 0, hold: false, locked: false };
     sync(p); draw(p); pads.push(p);
   }
   st.on('countryPaid', () => up.apply(st));   // lembrança nova (carga, passo)
@@ -94,7 +96,7 @@ function pay(p, rate, dt, player, state) {
   p.acc += rate * dt;
   const v = Math.min(Math.floor(p.acc), p.left, Math.floor(state.money));
   if (v < 1) return;
-  p.acc -= v; p.left -= v;
+  p.acc -= v; p.left -= v; p.paid += v;
   state.addMoney(-v);
   // cada nota da torre nas costas voa até o ladrilho quando seu valor é pago; a torre encolhe
   const stack = player.stack;

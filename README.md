@@ -25,6 +25,7 @@ Buraco de pesca → ladrilho CRU → chef (fogueira/forno-iglu) → ladrilho COZ
 ## Melhorias (`config.upgrades`, `src/upgrades.js`)
 - Com 10 níveis: carga, velocidade, pesca, forno, clientes, preço, caixa e os ajudantes pescador, carregador e lenhador (nível 1 contrata).
 - Só desbloqueio: 2º chef (1 nível), esteira (2), servir (2), nova fila (2). Bloqueadas aparecem apagadas com o requisito.
+- Preços: `base × upgradeGrowth^nível × pace(total de níveis)` (`config.pace`): cada compra encarece as outras, para uma bolada não comprar várias de uma vez. Renda com o jogo fechado limitada a 30 min.
 - Demanda (`config.demand`): clientes chegam mais rápido e pedem mais conforme o total de níveis comprados (nunca pelo tempo); fila limitada a `queueCap`.
 - Gargalo atual no canto inferior direito (`src/gargalo.js`).
 - Viagem liberada com `config.travel.levels` (60) níveis. Save antigo vira níveis equivalentes.
@@ -72,7 +73,7 @@ filas (`crowds`), custo/efeito das melhorias (`upgrades`), chuva final (`rain`),
 - Eventos curtos (Nevasca, Hora Dourada, Cardume): `src/events.js` · clientes raros e álbum: `src/album.js`
 - Antes de cada commit: `python versionar.py` (versiona os módulos no `index.html` para o celular não misturar arquivos em cache)
 
-## Pendências conhecidas (bot: 1ª compra ~30 s, viagem ~16 min, renda ~26k/min aos 25 min; até ~115 draws)
+## Pendências conhecidas (bot: 1ª compra ~30–40 s, 60 níveis ~64 min; jogador estimado ~80 min; até ~115 draws)
 - Sem tela de fim além da chuva de moedas. Save não guarda a pilha carregada nas costas nem moedas no chão.
 - Filas são InstancedMesh simples (sem animação de braços); a passagem da mureta é só visual.
 - FPS real em celular não medido.

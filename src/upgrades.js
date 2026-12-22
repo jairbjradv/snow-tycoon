@@ -16,9 +16,17 @@ export const allMaxed = () => config.upgrades.every(maxed);
 export const buys = () => config.upgrades.reduce((a, d) => a + lv(d.id), 0);
 
 const nice = v => { const p = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1); return Math.round(v / p) * p; };
-/** preço do próximo nível (vilas seguintes cobram mais, pouco no começo e muito no fim) */
-export function cost(d, level = lv(d.id)) {
-  const base = d.costs ? d.costs[Math.min(level, d.costs.length - 1)] : d.base * config.upgradeGrowth ** level;
+/** ritmo: cada nível comprado encarece todas as melhorias, para uma bolada não comprar uma dúzia de uma vez */
+export function pace(n) {
+  const P = config.pace;
+  let i = 0;
+  while (i < P.length - 2 && n >= P[i + 1][0]) i++;
+  const [a, va] = P[i], [b, vb] = P[i + 1];
+  return va * (vb / va) ** ((n - a) / (b - a));
+}
+/** preço do próximo nível com `n` níveis já comprados (vilas seguintes cobram mais, pouco no começo e muito no fim) */
+export function cost(d, level = lv(d.id), n = buys()) {
+  const base = (d.costs ? d.costs[Math.min(level, d.costs.length - 1)] : d.base * config.upgradeGrowth ** level) * pace(n);
   const [a, b] = costRange();
   return nice(base * (a + (b - a) * Math.min(1, level / Math.max(1, maxLv(d) - 1))));
 }
