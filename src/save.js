@@ -4,6 +4,7 @@ import * as pads from './pads.js';
 import * as audio from './audio.js';
 import { tut } from './tutorial.js';
 import { wood } from './firewood.js';
+import * as retention from './retention.js';
 
 // Progresso em localStorage (chave versionada). Salva a cada config.save.interval s e em visibilitychange/pagehide.
 // Restaura: dinheiro, renda total, pads (via pads.restore, silencioso), nível, estoques da cozinha, posição e som.
@@ -14,7 +15,7 @@ let ctx = null, timer = 0, resetting = false, btn = null, armT = null;
 export function snapshot() {
   const { state, player } = ctx, p = player.group.position;
   return {
-    v: S.version, t: Date.now(),
+    v: S.version, t: retention.seenAt(),
     money: state.money, totalEarned: state.totalEarned, level: state.level,
     pads: pads.boughtIds(), padProgress: pads.progress(),
     kitchen: { raw: kitchen.rawStock, cooked: kitchen.cooked, trays: kitchen.trays.map(t => t.stock), tank: kitchen.tankStock },
@@ -22,6 +23,7 @@ export function snapshot() {
     muted: audio.isMuted(), tutorialDone: tut.done,
     // campos dos desafios: opcionais (saves antigos usam os padrões), por isso a versão continua 1
     reputation: state.reputation, wood: wood.fuel, repeat: pads.repeatState(), tips: Object.keys(state.tips),
+    volta: retention.snapshot(),
   };
 }
 
@@ -61,6 +63,7 @@ export function restore(d) {
   if (d.player && Number.isFinite(d.player.x) && Number.isFinite(d.player.z)) player.group.position.set(d.player.x, 0, d.player.z);
   if (typeof d.muted === 'boolean') audio.setMuted(d.muted);
   if (d.tutorialDone) tut.done = true;
+  retention.restore(d.volta, d.t);
   state.emit('moneyChanged', state.money);
 }
 

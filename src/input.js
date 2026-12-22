@@ -6,7 +6,13 @@ export const input = { x: 0, z: 0, active: false };
 
 const keys = new Set();
 let joy = null; // { id, ox, oy, dx, dy }
-let base, knob;
+let base, knob, blocked = false;
+
+// painel aberto (panels.js): solta o joystick e ignora teclado
+export function setBlocked(b) {
+  blocked = b;
+  if (b && joy) { joy = null; base.style.display = knob.style.display = 'none'; }
+}
 
 function makeEl(size, css) {
   const e = document.createElement('div');
@@ -67,6 +73,7 @@ export function update() {
   const len = Math.hypot(x, z);
   if (len < config.input.deadzone) { x = z = 0; }
   else if (len > 1) { x /= len; z /= len; }
+  if (blocked) x = z = 0;
   input.x = x; input.z = z;
   input.active = x !== 0 || z !== 0;
 }

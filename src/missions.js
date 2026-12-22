@@ -51,7 +51,8 @@ export function init({ state }) {
   window.__mission = { mission, start: t => start(state, t) };
 }
 
-export function update(dt, { state }) {
+export function update(dt, { state, modal }) {
+  if (modal) return;   // painel aberto: o tempo da missão não corre
   time += dt;
   while (served.length && served[0] < time - 60) served.shift();
   while (sales.length && sales[0] < time - 60) sales.shift();

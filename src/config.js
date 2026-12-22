@@ -301,6 +301,33 @@ export const config = {
     floatText: { size: 40, rise: 90, time: 1000 },   // "+$": px, subida (px) e duração (ms)
     sparkN: 6, splashN: 5,  // faíscas verdes por nota / respingos azuis por peixe
   },
+  // ---- Motivos para voltar (retention.js / panels.js) ----
+  retention: {
+    openDelay: 2,           // s de jogo antes de abrir sozinho o painel de volta / prêmio diário
+    goals: {
+      slots: 3,
+      rewardGrow: 0.6,      // recompensa x (1 + rewardGrow*(nível-1))
+      // need = base x (1 + grow*(nível-1)), arredondado
+      types: {
+        serve:   { text: 'Sirva {n} peixes',    base: 25,  grow: 0.6, reward: 90 },
+        orders:  { text: 'Faça {n} vendas',      base: 15,  grow: 0.5, reward: 100 },
+        coins:   { text: 'Recolha {n} moedas',   base: 250, grow: 1.5, reward: 80 },
+        cook:    { text: 'Cozinhe {n} peixes',   base: 20,  grow: 0.6, reward: 80 },
+        upgrade: { text: 'Compre {n} melhoria{s}', base: 1, grow: 0.3, reward: 150 },
+      },
+    },
+    away: {
+      helpers: ['lenhador', 'pescador', 'carregador', 'carregador2'],   // sem nenhum, não há ganho fora
+      window: 180,          // s da média de renda recente
+      factor: 0.1,          // fração da renda recente enquanto está fora
+      minSeconds: 60,
+      maxSeconds: 7200,     // teto de 2 h
+    },
+    daily: {
+      rewards: [100, 150, 220, 320, 450, 650, 1000],
+      grow: 0.4,            // prêmio x (1 + grow*(nível-1))
+    },
+  },
   save: { key: 'snowTycoon.save.v1', version: 1, interval: 5,
     // custos da versão anterior: só para converter o pagamento parcial de um save antigo (save sem `cost`)
     oldCosts: { carry: 65, speed: 90, chef2: 140, pesca: 90, oven: 200, belt: 260, lenhador: 190, queue1: 220, expand: 280, pescador: 150, hazard: 300, serve: 360, price: 340, carregador: 200, queue2: 300, pesca2: 180, serve2: 420, carregador2: 280, expand2: 300 },
