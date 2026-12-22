@@ -3,3 +3,4 @@ ref/
 DESIGN*.md
 __pycache__/
 .ruff_cache/
+.claude/

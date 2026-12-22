@@ -1,3 +1,4 @@
+import { fmt } from './state.js';
 import * as THREE from 'three';
 import { config } from './config.js';
 import { makeParticles, makeFlashRing, makeBillInstances, makeEmoji, coinIcon } from './models.js';
@@ -142,7 +143,7 @@ export function init(ctx) {
     ringAt(e.pos.x, e.pos.z, 0xffd23a);
     const st = stars.find(o => o.t < 0) || stars[0];
     st.t = 0; st.x = e.pos.x; st.z = e.pos.z; st.s.visible = true;
-    popText(e.pos.x, 2.4, e.pos.z, 'VIP +', { color: '#ffd23a', stroke: '#7a4a00', size: F.floatText.size + 6, coin: e.amount });
+    popText(e.pos.x, 2.4, e.pos.z, 'VIP +', { color: '#ffd23a', stroke: '#7a4a00', size: F.floatText.size + 6, coin: fmt(e.amount) });
   });
 }
 

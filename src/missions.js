@@ -1,5 +1,6 @@
 import { config } from './config.js';
 import { crowds, patienceOn, promoteVip } from './customers.js';
+import { fmt } from './state.js';
 
 // Missões com tempo, uma por vez: { type, goal, have, time, left, reward }. hud.js desenha o cartão.
 // Tipos: 'serve' (peixes), 'orders' (pedidos completos), 'vip' (VIPs atendidos), 'keep' (não perder clientes).
@@ -31,7 +32,7 @@ function start(state, type) {
 
 function end(state, ok) {
   const m = mission.cur;
-  mission.cur = null; mission.wait = M.gap; mission.flash = 3; mission.result = ok ? `Missão cumprida! +${m.reward} moedas` : 'Missão falhou';
+  mission.cur = null; mission.wait = M.gap; mission.flash = 3; mission.result = ok ? `Missão cumprida! +${fmt(m.reward)} moedas` : 'Missão falhou';
   if (ok) state.addMoney(m.reward);
   state.emit('missionEnd', { ok, reward: m.reward });
 }

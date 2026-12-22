@@ -57,7 +57,7 @@ filas (`crowds`), custo/efeito dos pads (`pads`), chuva final (`rain`), cores do
 - `vendor/three/` three.js (licença MIT) usado pela página publicada · `serve.py` servidor local sem cache
 - Antes de cada commit: `python versionar.py` (versiona os módulos no `index.html` para o celular não misturar arquivos em cache)
 
-## Pendências conhecidas (bot: 1ª compra ~35 s, total ~9,8 min; tudo comprado ~135 draws, ~305k tris)
+## Pendências conhecidas (bot: 1ª compra ~46 s, pads fixos ~35 min; tudo comprado ~135 draws, ~305k tris)
 - Sem tela de fim além da chuva de moedas. Save não guarda a pilha carregada nas costas nem moedas no chão.
 - Filas são InstancedMesh simples (sem animação de braços); a passagem da mureta é só visual.
 - FPS real em celular não medido.

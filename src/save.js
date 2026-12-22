@@ -51,6 +51,7 @@ export function restore(d) {
   state.money = Math.max(0, num(d.money)); state.totalEarned = Math.max(0, num(d.totalEarned));
   const L = config.levels; let lv = 1;
   while (lv < L.length && state.totalEarned >= L[lv]) lv++;
+  lv = Math.max(lv, Math.min(L.length, Math.floor(num(d.level, 1))));   // limiares mudaram: o nível salvo não cai
   state.level = lv; state.levelMul = 1 + config.levelPriceBonus * (lv - 1);
   state.emit('levelRestored', { level: lv });
   const k = d.kitchen || {};

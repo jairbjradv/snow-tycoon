@@ -2,12 +2,26 @@
 const g = window.__game, { config, state, player, input } = g;
 const K = (await import('/src/stations.js')).kitchen;
 const Wd = (await import('/src/firewood.js')).wood;
-const Cm = await import('/src/customers.js'), Mo = await import('/src/money.js');
+const Cm = await import('/src/customers.js'), Mo = await import('/src/money.js'), P = await import('/src/pads.js');
 const log = []; let simT = 0;
 state.on('padBought', e => log.push({ t: +simT.toFixed(1), id: e.id }));
+// Alvo de compra: o pad da sequência ou, com tudo comprado, o repetível em que falta menos.
+// Como uma pessoa: junta moedas e só vai pagar quando dá para quitar ou quando já tem um bom maço.
+let goal = null, pay = false, away = null;   // away: repetível recém-comprado (precisa sair de cima antes de voltar)
+function paying(bills) {
+  const cur = P.progress(), rep = P.repeatState();
+  const def = cur ? config.pads.find(d => d.id === cur.id)
+    : config.repeat.filter(d => d.max == null || rep[d.id].lv < d.max).sort((a, b) => rep[a.id].left - rep[b.id].left)[0];
+  const next = def && { key: def.id + (cur ? '' : rep[def.id].lv), pos: def.pos, left: cur ? cur.left : rep[def.id].left };
+  if (goal && next && goal.key !== next.key) { pay = false; if (!cur) away = goal.pos; }
+  goal = next;
+  if (away && Math.hypot(player.group.position.x - away.x, player.group.position.z - away.z) > config.padRadius + 0.3) away = null;
+  if (!goal || state.money < 1) return (pay = false);
+  if (state.money >= goal.left || bills >= 20) pay = true;
+  return pay && !away;
+}
 const bot = { update() {
   const s = player.stack, p = player.group.position, cap = state.carryCap;
-  const nextPad = config.pads.find(d => !state.unlocked[d.id]);
   const at = (x, z, r = 1.0) => Math.hypot(p.x - x, p.z - z) < r;
   const cp = config.cookedPad, rp = config.rawPad, tz = config.tank.zone;
   const act = config.crowds.map((c, i) => ({ c, i })).filter(o => o.c.active);
@@ -19,7 +33,7 @@ const bot = { update() {
   const raw = s.count('raw'), cooked = s.count('cooked'), money = s.count('money'), logs = s.count('wood');   // pilhas independentes
   if (logs > 0) { const f = config.chef.fires[Math.max(0, full)]; tgt = { x: f.x, z: f.z + config.wood.zoneDz }; if (logs >= Math.min(cap, 12)) bot.loading = false; if (bot.loading) tgt = config.wood.pile; }
   else if (low >= 0) { bot.loading = true; tgt = config.wood.pile; }
-  else if (money > 0 && nextPad && state.money >= 1) tgt = nextPad.pos;
+  else if (paying(money)) tgt = goal.pos;
   else if (floorVal >= 18 && money < config.moneyCap) tgt = Mo.bills.filter(b => b.arrived).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0] || tz;
   else if (cooked > 0 && !(at(cp.x, cp.z, 1.4) && cooked < cap && K.cooked > 0)) tgt = tray;
   else if (K.cooked > 0 && cooked < cap) tgt = cp;

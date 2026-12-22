@@ -72,7 +72,7 @@ export const config = {
 
   // ---- Pedidos (peixes por cliente) e VIP ----
   // byLevel[n-1] = pesos [1, 2, 3 peixes]; bonus = multiplicador do total por tamanho do pedido
-  orders: { byLevel: [[70, 22, 8], [60, 28, 12], [50, 33, 17], [40, 37, 23], [32, 40, 28], [25, 42, 33]], bonus: [1, 1.1, 1.25] },
+  orders: { byLevel: [[70, 22, 8], [60, 28, 12], [50, 33, 17], [40, 37, 23], [32, 40, 28], [25, 42, 33]], bonus: [1, 1.2, 1.5] },
   vip: { chance: 0.04, mult: 5, color: 0xffc800, hatColor: 0xfff0a0, scale: 1.12 },
 
   // ---- Tema "Bichos do gelo": cores próprias dos personagens e do cenário (malhas em models.js) ----
@@ -93,13 +93,13 @@ export const config = {
   },
 
   // ---- Nível do restaurante: renda acumulada (state.totalEarned) -> nível; cada nível +% no preço e decoração ----
-  levels: [0, 500, 1500, 3200, 6500, 12000],
-  levelPriceBonus: 0.1,
+  levels: [0, 1000, 4500, 12000, 27000, 60000],
+  levelPriceBonus: 0.15,
 
   // ---- Desafio 1: paciência do 1º de cada fila + reputação (1..5 estrelas) ----
   patience: {
     unlockPads: 3,          // nº de pads comprados para os clientes passarem a ter paciência
-    start: 45, perLevel: 3, perPad: 0.7, min: 18,   // s = max(min, start - perLevel*(nível-1) - perPad*(pads-unlockPads))
+    start: 130, perLevel: 5, perPad: 0.7, min: 60,   // s = max(min, start - perLevel*(nível-1) - perPad*(pads-unlockPads))
     fastFrac: 0.5,          // atendido usando até esta fração da paciência = "rápido"
     repStart: 3, gainFast: 0.04, gainOk: 0.01, loss: 0.3,   // estrelas por pedido / por cliente que desiste
     priceMul: [0.8, 0.9, 1.0, 1.15, 1.3],            // preço de venda com 1..5 estrelas (interpolado)
@@ -121,25 +121,24 @@ export const config = {
   // ---- Desafio 4: missões com tempo ----
   missions: {
     unlockPads: 4, firstDelay: 12, gap: 25,
-    reward: { base: 80, perLevel: 90 },
-    serve: { time: 60, factor: 0.9, min: 10, max: 60 },   // meta = peixes servidos no último minuto * factor
-    orders: { time: 60, factor: 0.9, min: 6, max: 30 },
+    reward: { base: 200, perLevel: 250 },
+    serve: { time: 60, factor: 0.8, min: 8, max: 60 },   // meta = peixes servidos no último minuto * factor
+    orders: { time: 60, factor: 0.8, min: 4, max: 30 },
     vip: { time: 90, count: 3 },                          // promove clientes das filas a VIP
     keep: { time: 90 },
   },
 
   // ---- Melhorias repetíveis (aparecem depois de comprar todos os pads); custo = base * growth^nível ----
   repeat: [
-    { id: 'r_speed', icon: 'chevron', label: 'VELOCIDADE', pos: { x: -7.5, z: -17.5 }, base: 250, growth: 1.6, max: 6,
+    { id: 'r_speed', icon: 'chevron', label: 'VELOCIDADE', pos: { x: -7.5, z: -17.5 }, base: 7000, growth: 1.6, max: 6,
       effect: { mul: { 'state.speedMul': 1.05 } } },
-    { id: 'r_carry', icon: 'stack', label: 'CARGA +2', pos: { x: -4.5, z: -17.5 }, base: 250, growth: 1.55, max: 8,
+    { id: 'r_carry', icon: 'stack', label: 'CARGA +2', pos: { x: -4.5, z: -17.5 }, base: 6000, growth: 1.5, max: 8,
       effect: { add: { 'state.carryCap': 2 } } },
-    { id: 'r_oven', icon: 'oven', label: 'FORNO', pos: { x: -1.5, z: -17.5 }, base: 300, growth: 1.6, max: 6,
+    { id: 'r_oven', icon: 'oven', label: 'FORNO', pos: { x: -1.5, z: -17.5 }, base: 8000, growth: 1.6, max: 6,
       effect: { mul: { 'config.cookTime': 0.9 }, add: { 'config.wood.max': 2 } } },
-    { id: 'r_price', icon: 'money', label: 'PREÇO +8%', pos: { x: 1.5, z: -17.5 }, base: 400, growth: 1.45,
+    { id: 'r_price', icon: 'money', label: 'PREÇO +8%', pos: { x: 1.5, z: -17.5 }, base: 9000, growth: 1.35,
       effect: { mul: { 'config.salePrice': 1.08 } } },
   ],
-  repeatPayTime: 8,         // s para pagar um repetível caro (nunca abaixo de padPayRate)
 
   // toasts mostrados só na 1ª vez que cada desafio aparece
   tips: {
@@ -216,16 +215,17 @@ export const config = {
   rowSpacing: 1.0, colSpacing: 1.15,
   // filas vivas: jitter = desalinhamento por cliente; waveDelay = s de atraso por posição (avanço em onda);
   // os frontCount primeiros andam a headSpeed (mantém o ritmo de venda), o resto devagar (até 2x se ficar para trás)
-  queue: { jitter: 0.12, waveDelay: 0.09, stepSpeed: 1.5, headSpeed: 3.4, frontCount: 2, walkSpeed: 2.8, exitSpeed: 2.8,
-           stepFreq: 9, hop: 0.09, roll: 0.09, swayFreq: 1.6, sway: 0.03,
+  queue: { jitter: 0.12, waveDelay: 0.2, stepSpeed: 1.0, headSpeed: 2.2, frontCount: 2, walkSpeed: 2.2, exitSpeed: 2.2,
+           stepFreq: 7.5, hop: 0.09, roll: 0.09, swayFreq: 1.6, sway: 0.03,
            fishY: 0.66, fishFwd: 0.36, fishScale: 0.75 },   // peixe nas mãos de quem sai (x config.scale.customer)
-  customerSpawnInterval: 1.4,   // por multidão
-  maxQueue: 18,             // por multidão; pads 'queue1'/'queue2' sobem até 30 visíveis
-  queueStart: 10,           // clientes já na fila ao iniciar (por multidão)
+  customerSpawnInterval: 4,     // s entre chegadas no mapa todo (cada multidão espera isto x nº de multidões abertas)
+  spawnJitter: 0.25,            // variação aleatória do intervalo (+-25%)
+  maxQueue: 6,              // por multidão; pads 'queue1'/'queue2' sobem até 14
+  queueStart: 4,            // clientes já na fila ao iniciar (por multidão)
   serveTime: 0.35,          // s entre atendimentos quando há peixe na bandeja
-  salePrice: 9,
+  salePrice: 14,
   bubbleCount: 5,           // balões de peixe nos primeiros N de cada fila
-  emojiSlots: [1, 4, 8],    // posições da fila que reagem com a fila sem peixe
+  emojiSlots: [1, 3, 5],    // posições da fila que reagem com a fila sem peixe
   emojis: ['😠', '😮‍💨', '🤬'],
   impatientTime: 4,         // s sem peixe até aparecerem emojis
   alertTime: 1.5,           // s sem peixe até a bandeja piscar vermelho
@@ -241,37 +241,38 @@ export const config = {
   // ---- Plataformas de compra (cinza), em sequência ----
   padSize: 1.8,
   padRadius: 1.2,           // distância do centro para estar "em cima" da plataforma
-  padPayRate: 25,           // $ debitados por segundo (1 em 1)
+  padPayRate: 25,           // $ debitados por segundo (mínimo)
+  padPayTime: 4,            // s no máximo para quitar um pad caro (nunca abaixo de padPayRate)
   // effect: add / mul / round / clamp / chefs; chaves 'state.x' ou 'config.x'. Ids 'oven','belt','hazard','expand' têm lógica própria.
   pads: [
-    { id: 'carry',  icon: 'stack',   label: 'CARGA +6',   pos: { x: -9, z: -17.5 }, cost: 65,
+    { id: 'carry',  icon: 'stack',   label: 'CARGA +6',   pos: { x: -9, z: -17.5 }, cost: 300,
       effect: { add: { 'state.carryCap': 6 } } },
-    { id: 'speed',  icon: 'chevron', label: 'VELOCIDADE', pos: { x: -6, z: -17.5 }, cost: 90,
+    { id: 'speed',  icon: 'chevron', label: 'VELOCIDADE', pos: { x: -6, z: -17.5 }, cost: 400,
       effect: { mul: { 'state.speedMul': 1.2 } } },
-    { id: 'chef2',  icon: 'chef',    label: '2º CHEF',   pos: { x: -3, z: -17.5 }, cost: 140,
+    { id: 'chef2',  icon: 'chef',    label: '2º CHEF',   pos: { x: -3, z: -17.5 }, cost: 500,
       effect: { chefs: 1 } },
-    { id: 'pesca',  icon: 'rod',     label: 'PESCA x2',   pos: { x: -12, z: -17.5 }, cost: 90,
+    { id: 'pesca',  icon: 'rod',     label: 'PESCA x2',   pos: { x: -12, z: -17.5 }, cost: 650,
       effect: { mul: { 'state.regenMul': 2 } } },
-    { id: 'oven',   icon: 'oven',    label: 'FORNO',      pos: { x: 0,  z: -17.5 }, cost: 200,
+    { id: 'oven',   icon: 'oven',    label: 'FORNO',      pos: { x: 0,  z: -17.5 }, cost: 800,
       effect: { mul: { 'config.cookTime': 0.55 } } },
-    { id: 'belt',   icon: 'belt',    label: 'ESTEIRA',    pos: { x: 3,  z: -17.5 }, cost: 260, effect: {} },
-    { id: 'lenhador', icon: 'helper', label: 'LENHADOR',  pos: { x: -6, z: -15.4 }, cost: 190, effect: {} },
-    { id: 'queue1', icon: 'crowd',   label: 'CLIENTES',   pos: { x: -9, z: -20.2 }, cost: 220,
-      effect: { add: { 'config.maxQueue': 6 }, mul: { 'config.customerSpawnInterval': 0.8 } } },
-    { id: 'expand', icon: 'x',       label: 'EXPANDIR',   pos: { x: -6, z: -20.2 }, cost: 280, effect: { crowd: 2 } },
-    { id: 'pescador', icon: 'rod',   label: 'PESCADOR',   pos: { x: -12, z: -20.2 }, cost: 150, effect: {} },
-    { id: 'hazard', icon: 'belt',    label: 'ESTEIRA+',   pos: { x: -3, z: -20.2 }, cost: 300, effect: {} },
-    { id: 'serve',  icon: 'belt',    label: 'ESTEIRA SERVIR', pos: { x: -15, z: -17.5 }, cost: 360, effect: {} },
-    { id: 'price',  icon: 'money',   label: 'PREÇO x1.5', pos: { x: 0,  z: -20.2 }, cost: 340,
+    { id: 'belt',   icon: 'belt',    label: 'ESTEIRA',    pos: { x: 3,  z: -17.5 }, cost: 1200, effect: {} },
+    { id: 'lenhador', icon: 'helper', label: 'LENHADOR',  pos: { x: -6, z: -15.4 }, cost: 1500, effect: {} },
+    { id: 'queue1', icon: 'crowd',   label: 'CLIENTES',   pos: { x: -9, z: -20.2 }, cost: 1900,
+      effect: { add: { 'config.maxQueue': 4 }, mul: { 'config.customerSpawnInterval': 0.75 } } },
+    { id: 'expand', icon: 'x',       label: 'EXPANDIR',   pos: { x: -6, z: -20.2 }, cost: 2400, effect: { crowd: 2 } },
+    { id: 'pescador', icon: 'rod',   label: 'PESCADOR',   pos: { x: -12, z: -20.2 }, cost: 3000, effect: {} },
+    { id: 'hazard', icon: 'belt',    label: 'ESTEIRA+',   pos: { x: -3, z: -20.2 }, cost: 3600, effect: {} },
+    { id: 'serve',  icon: 'belt',    label: 'ESTEIRA SERVIR', pos: { x: -15, z: -17.5 }, cost: 4300, effect: {} },
+    { id: 'price',  icon: 'money',   label: 'PREÇO x1.5', pos: { x: 0,  z: -20.2 }, cost: 5200,
       effect: { mul: { 'config.salePrice': 1.5 }, round: ['config.salePrice'] } },
-    { id: 'carregador', icon: 'helper', label: 'CARREGADOR', pos: { x: -15, z: -20.2 }, cost: 200, effect: {} },
-    { id: 'queue2', icon: 'crowd',   label: 'FILA MAIOR', pos: { x: 3,  z: -20.2 }, cost: 300,
-      effect: { add: { 'config.maxQueue': 6 }, mul: { 'config.customerSpawnInterval': 0.9 } } },
-    { id: 'pesca2', icon: 'rod',     label: 'PESCA x1.6', pos: { x: -12, z: -15 }, cost: 180,
+    { id: 'carregador', icon: 'helper', label: 'CARREGADOR', pos: { x: -15, z: -20.2 }, cost: 6200, effect: {} },
+    { id: 'queue2', icon: 'crowd',   label: 'FILA MAIOR', pos: { x: 3,  z: -20.2 }, cost: 7300,
+      effect: { add: { 'config.maxQueue': 4 }, mul: { 'config.customerSpawnInterval': 0.75 } } },
+    { id: 'pesca2', icon: 'rod',     label: 'PESCA x1.6', pos: { x: -12, z: -15 }, cost: 8500,
       effect: { mul: { 'state.regenMul': 1.6 } } },
-    { id: 'serve2', icon: 'belt',    label: 'SERVIR+',    pos: { x: -15, z: -15 }, cost: 420, effect: {} },
-    { id: 'carregador2', icon: 'helper', label: 'CARREGADOR 2', pos: { x: -9, z: -15 }, cost: 280, effect: {} },
-    { id: 'expand2', icon: 'x',      label: 'EXPANDIR 2', pos: { x: 6,  z: -20.2 }, cost: 300, effect: { crowd: 3 } },   // abre a 4ª multidão (oeste)
+    { id: 'serve2', icon: 'belt',    label: 'SERVIR+',    pos: { x: -15, z: -15 }, cost: 9800, effect: {} },
+    { id: 'carregador2', icon: 'helper', label: 'CARREGADOR 2', pos: { x: -9, z: -15 }, cost: 11500, effect: {} },
+    { id: 'expand2', icon: 'x',      label: 'EXPANDIR 2', pos: { x: 6,  z: -20.2 }, cost: 13000, effect: { crowd: 3 } },   // abre a 4ª multidão (oeste)
   ],
 
   // payoff final: chuva de notas ao comprar o último pad (e aos 5 min de jogo)
@@ -300,7 +301,10 @@ export const config = {
     floatText: { size: 40, rise: 90, time: 1000 },   // "+$": px, subida (px) e duração (ms)
     sparkN: 6, splashN: 5,  // faíscas verdes por nota / respingos azuis por peixe
   },
-  save: { key: 'snowTycoon.save.v1', version: 1, interval: 5 },
+  save: { key: 'snowTycoon.save.v1', version: 1, interval: 5,
+    // custos da versão anterior: só para converter o pagamento parcial de um save antigo (save sem `cost`)
+    oldCosts: { carry: 65, speed: 90, chef2: 140, pesca: 90, oven: 200, belt: 260, lenhador: 190, queue1: 220, expand: 280, pescador: 150, hazard: 300, serve: 360, price: 340, carregador: 200, queue2: 300, pesca2: 180, serve2: 420, carregador2: 280, expand2: 300 },
+    oldRepeat: { r_speed: [250, 1.6], r_carry: [250, 1.55], r_oven: [300, 1.6], r_price: [400, 1.45] } },   // [base, growth]
   tutorial: { arrowColor: 0xff8a5b, arrowSize: 1.5, arrowHeight: 3.2 },
 
   maxDt: 0.05,

@@ -3,6 +3,7 @@ import { priceMul, patienceOn } from './customers.js';
 import { mission, missionText } from './missions.js';
 import { spoil } from './spoil.js';
 import { coinIcon } from './models.js';
+import { fmt } from './state.js';
 
 // Painel: barra superior em 2 linhas (som/dinheiro/nível e estrelas/missão/pilha), pilha de avisos embaixo,
 // toasts no centro e tela de título. No retrato a barra fica acima do canvas (world.js), sem cobrir o cenário.
@@ -59,7 +60,7 @@ function updateChallenges(dt, { state }) {
   if (key !== lastMis) {
     lastMis = key;
     misEl.style.visibility = key ? 'visible' : 'hidden';
-    if (m) misEl.innerHTML = `<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${missionText(m)}</div><div style="height:6px;margin:3px 0;border-radius:4px;background:#cfe0ea;overflow:hidden"><div style="height:100%;width:${Math.round(100 * m.have / m.goal)}%;background:#1f9c94"></div></div><div style="display:flex;justify-content:space-between;white-space:nowrap;font-size:11px"><span>${m.have}/${m.goal}</span><span style="color:${m.left < 10 ? '#cf3d63' : '#14264a'}">${Math.ceil(m.left)}s</span><span style="color:#8a5a00">${coin(13)}${m.reward}</span></div>`;
+    if (m) misEl.innerHTML = `<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${missionText(m)}</div><div style="height:6px;margin:3px 0;border-radius:4px;background:#cfe0ea;overflow:hidden"><div style="height:100%;width:${Math.round(100 * m.have / m.goal)}%;background:#1f9c94"></div></div><div style="display:flex;justify-content:space-between;white-space:nowrap;font-size:11px"><span>${m.have}/${m.goal}</span><span style="color:${m.left < 10 ? '#cf3d63' : '#14264a'}">${Math.ceil(m.left)}s</span><span style="color:#8a5a00">${coin(13)}${fmt(m.reward)}</span></div>`;
     else misEl.innerHTML = `<div style="display:flex;height:100%;align-items:center;justify-content:center;text-align:center">${key}</div>`;
   }
   const warn = spoil.warn ? 'block' : 'none';
@@ -161,13 +162,13 @@ function renderPile({ player, state }) {
     : `<div>${label}</div><div style="font-size:15px">${txt}</div>`;
 }
 
-function render(v) { moneyTxt.textContent = Math.floor(v); }
+function render(v) { moneyTxt.textContent = fmt(v); }
 
 export function update(dt, ctx) {
   renderPile(ctx);
   updateChallenges(dt, ctx);
   const { state } = ctx, L = config.levels, lv = state.level, lo = L[lv - 1], hi = L[lv];
-  const pct = hi == null ? 100 : Math.round(Math.min(1, (state.totalEarned - lo) / (hi - lo)) * 100);
+  const pct = hi == null ? 100 : Math.round(Math.max(0, Math.min(1, (state.totalEarned - lo) / (hi - lo))) * 100);
   const key = lv + ':' + pct;
   if (key !== lastLv) { lastLv = key; lvTxt.textContent = hi == null ? `NV ${lv} ★` : `NV ${lv}`; lvBar.style.width = pct + '%'; }
 }

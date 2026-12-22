@@ -3,6 +3,7 @@ import { config } from './config.js';
 import { makeBill, makeBillInstances } from './models.js';
 import { fly } from './stations.js';
 import { popText } from './fx.js';
+import { fmt } from './state.js';
 
 const F = config.floorBills;
 export const bills = [];    // notas no chão: { x, z, rot, value, from, t, arrived }
@@ -27,7 +28,7 @@ export function init(ctx) {
 // "+moedas" flutuante (DOM) sobre o jogador
 function floatText(player, amount) {
   const p = player.group.position;
-  popText(p.x, 2.6, p.z, '+', { coin: amount });   // pool de textos em fx.js (sem criar DOM por evento)
+  popText(p.x, 2.6, p.z, '+', { coin: fmt(amount) });   // pool de textos em fx.js (sem criar DOM por evento)
 }
 
 export function update(dt, ctx) {

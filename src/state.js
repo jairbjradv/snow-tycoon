@@ -2,6 +2,13 @@ import { config } from './config.js';
 
 const listeners = {};
 
+/** valor curto para pads e HUD: 950, "1,2k", "13k". `round` = Math.ceil para o que falta pagar (nunca mostra a menos) */
+export function fmt(n, round = Math.floor) {
+  n = round(n);
+  if (n < 1000) return String(n);
+  return `${String(round(n / 100) / 10).replace('.', ',')}k`;
+}
+
 export const state = {
   money: 0,
   carryCap: config.carryCap,

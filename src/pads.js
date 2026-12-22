@@ -1,8 +1,10 @@
 import { config } from './config.js';
 import { makePad } from './models.js';
 import { fly } from './stations.js';
+import { fmt } from './state.js';
 import * as THREE from 'three';
 
+const payRate = cost => Math.max(config.padPayRate, cost / config.padPayTime);
 const POP_TIME = 0.35;
 const pads = [];   // { def, pad, left, acc, pop, done }
 let cur = 0;       // índice da próxima plataforma (progressão: uma por vez)
@@ -39,11 +41,11 @@ function buy(p, silent = false) {
 
 // ---- melhorias repetíveis (config.repeat): aparecem quando todos os pads fixos foram comprados ----
 const reps = [];   // { def, pad, lv, left, acc, pop, hold }
-const repCost = (def, lv) => Math.round(def.base * def.growth ** lv / 10) * 10;
+const repCost = (def, lv) => Math.round(def.base * def.growth ** lv / 100) * 100;
 const maxed = r => r.def.max != null && r.lv >= r.def.max;
 function refreshRep(r) {
   r.pad.setLabel(`${r.def.label} ${maxed(r) ? 'MAX' : 'Nv' + (r.lv + 1)}`);
-  r.pad.setText(maxed(r) ? '' : Math.ceil(r.left));
+  r.pad.setText(maxed(r) ? '' : fmt(r.left, Math.ceil));
 }
 function buyRep(r, silent = false) {
   applyEffect(r.def.effect);
@@ -51,28 +53,35 @@ function buyRep(r, silent = false) {
   refreshRep(r);
   if (!silent) { r.pop = 0; r.hold = true; st.emit('padBought', { id: r.def.id, label: r.def.label, pos: r.def.pos, repeat: true }); }
 }
+// o que já foi pago continua pago, mesmo se o preço mudou: devolve quanto falta do preço atual
+function carry(cost, oldCost, left) {
+  const paid = oldCost - left;
+  return paid > 0 && paid < cost ? cost - paid : cost;
+}
 /** níveis e valor restante de cada repetível (save) */
-export const repeatState = () => Object.fromEntries(reps.map(r => [r.def.id, { lv: r.lv, left: r.left }]));
+export const repeatState = () => Object.fromEntries(reps.map(r => [r.def.id, { lv: r.lv, left: r.left, cost: repCost(r.def, r.lv) }]));
 export function restoreRepeat(data) {
   for (const r of reps) {
     const d = data?.[r.def.id];
     if (!d) continue;
     const lv = Math.min(Math.floor(d.lv) || 0, r.def.max ?? 200);
     while (r.lv < lv) buyRep(r, true);
-    if (d.left > 0 && d.left <= r.left) { r.left = d.left; refreshRep(r); }
+    const [base, growth] = config.save.oldRepeat[r.def.id];   // save sem `cost`: preço da versão anterior
+    const left = carry(r.left, d.cost ?? Math.round(base * growth ** lv / 10) * 10, d.left);
+    if (left < r.left) { r.left = left; refreshRep(r); }
   }
 }
 
 /** ids dos pads comprados (na ordem de config.pads) */
 export const boughtIds = () => pads.filter(p => p.done).map(p => p.def.id);
-/** pad atual (ainda não comprado): id e quanto falta pagar */
-export const progress = () => (pads[cur] ? { id: pads[cur].def.id, left: pads[cur].left } : null);
+/** pad atual (ainda não comprado): id, quanto falta pagar e o preço */
+export const progress = () => (pads[cur] ? { id: pads[cur].def.id, left: pads[cur].left, cost: pads[cur].def.cost } : null);
 /** reaplica pads comprados sem cobrar e sem animação; `left` = restante do pad atual */
 export function restore(ids, cur2) {
   for (const p of pads) if (ids.includes(p.def.id) && !p.done) buy(p, true);
   // por id (não só o atual): um pad novo inserido no meio da sequência não apaga o que já foi pago
   const c = cur2 && pads.find(p => p.def.id === cur2.id);
-  if (c && !c.done && cur2.left > 0 && cur2.left <= c.def.cost) { c.left = cur2.left; c.pad.setText(Math.ceil(c.left)); }
+  if (c && !c.done && cur2.left > 0) { c.left = carry(c.def.cost, cur2.cost ?? config.save.oldCosts[c.def.id], cur2.left); c.pad.setText(fmt(c.left, Math.ceil)); }
 }
 /** próximo pad a comprar: { def } ou null (tutorial) */
 export const current = () => (pads[cur] && !pads[cur].done ? pads[cur] : null);
@@ -81,7 +90,7 @@ export function init(ctx) {
   const { scene, state } = ctx;
   st = state;
   for (const def of config.pads) {
-    const pad = makePad(def.icon || 'money', def.cost, 'gray', config.padSize, def.label);
+    const pad = makePad(def.icon || 'money', fmt(def.cost), 'gray', config.padSize, def.label);
     pad.group.position.set(def.pos.x, 0, def.pos.z);
     pad.group.visible = false;
     scene.add(pad.group);
@@ -89,7 +98,7 @@ export function init(ctx) {
   }
   if (pads[0]) pads[0].pad.group.visible = true;
   for (const def of config.repeat) {
-    const pad = makePad(def.icon, def.base, 'gray', config.padSize, def.label);
+    const pad = makePad(def.icon, fmt(def.base), 'gray', config.padSize, def.label);
     pad.group.position.set(def.pos.x, 0, def.pos.z);
     pad.group.visible = false;
     scene.add(pad.group);
@@ -102,21 +111,21 @@ export function init(ctx) {
 function pay(p, rate, dt, player, state) {
   if (state.money < 1) { p.acc = 0; return false; }   // sem dinheiro: não acumula débito
   p.acc += rate * dt;
-  let changed = false;
-  while (p.acc >= 1 && p.left > 0 && state.money >= 1) {
-    p.acc -= 1; const v = Math.min(1, p.left); p.left -= v; changed = true;
-    state.addMoney(-v);
-    // cada nota da torre nas costas voa até o pad quando seu valor é pago; a torre encolhe
-    const stack = player.stack;
-    if (stack.count('money') > 0 && ++payAcc >= stack.top('money').userData.value) {
-      payAcc -= stack.top('money').userData.value;
-      const from = stack.top('money').getWorldPosition(new THREE.Vector3());
-      const bill = stack.pop('money');
-      bill.scale.setScalar(config.moneyScale);
-      fly(bill, from, new THREE.Vector3(p.def.pos.x, 0.3, p.def.pos.z), () => {}, config.payFlyTime, 1.0);
-    }
+  const v = Math.min(Math.floor(p.acc), p.left, Math.floor(state.money));
+  if (v < 1) return false;
+  p.acc -= v; p.left -= v;
+  state.addMoney(-v);
+  // cada nota da torre nas costas voa até o pad quando seu valor é pago; a torre encolhe
+  const stack = player.stack;
+  if (stack.count('money') > 0) payAcc += v;
+  while (stack.count('money') > 0 && payAcc >= stack.top('money').userData.value) {
+    payAcc -= stack.top('money').userData.value;
+    const from = stack.top('money').getWorldPosition(new THREE.Vector3());
+    const bill = stack.pop('money');
+    bill.scale.setScalar(config.moneyScale);
+    fly(bill, from, new THREE.Vector3(p.def.pos.x, 0.3, p.def.pos.z), () => {}, config.payFlyTime, 1.0);
   }
-  return changed;
+  return true;
 }
 
 function updateReps(dt, player, state) {
@@ -134,7 +143,7 @@ function updateReps(dt, player, state) {
     const on = Math.hypot(pp.x - r.def.pos.x, pp.z - r.def.pos.z) < config.padRadius;
     if (!on) { r.hold = false; continue; }
     if (r.hold || maxed(r)) continue;   // depois de comprar, é preciso sair e voltar
-    if (pay(r, Math.max(config.padPayRate, repCost(r.def, r.lv) / config.repeatPayTime), dt, player, state)) r.pad.setText(Math.ceil(r.left));
+    if (pay(r, payRate(repCost(r.def, r.lv)), dt, player, state)) r.pad.setText(fmt(r.left, Math.ceil));
     if (r.left <= 0) buyRep(r);
   }
 }
@@ -159,6 +168,6 @@ export function update(dt, ctx) {
   const p = pads[cur];
   if (!p || p.done || !p.pad.group.visible) return;
   if (Math.hypot(pp.x - p.def.pos.x, pp.z - p.def.pos.z) >= config.padRadius) return;
-  if (pay(p, config.padPayRate, dt, player, state)) p.pad.setText(Math.ceil(p.left));
+  if (pay(p, payRate(p.def.cost), dt, player, state)) p.pad.setText(fmt(p.left, Math.ceil));
   if (p.left <= 0) buy(p);
 }

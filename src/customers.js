@@ -57,6 +57,9 @@ function target(c, out) {
   return out;
 }
 
+// intervalo até a próxima chegada: o total do mapa não cresce com mais multidões abertas
+const spawnDelay = () => config.customerSpawnInterval * config.crowds.filter(c => c.active).length * (1 + (Math.random() * 2 - 1) * config.spawnJitter);
+
 function spawn(cr, atSlot) {
   const { order, vip } = rollOrder();
   const c = { cr, x: 0, z: 0, state: 'queue', qi: cr.queue.length, variant: Math.floor(Math.random() * 12), phase: Math.random() * 6, moving: false, ry: Math.PI, order, left: order, vip,
@@ -109,11 +112,12 @@ function queueMove(c, dt) {
 
 function updateCrowd(cr, dt, state) {
   if (!cr.cfg.active) return;
-  if (!cr.started) { cr.started = true; for (let i = 0; i < config.queueStart; i++) spawn(cr, true); }
+  if (!cr.started) { cr.started = true; for (let i = 0; i < config.queueStart; i++) spawn(cr, true); cr.next = spawnDelay(); cr.spawnT = cr.next * (cr.i % 2) / 2; }
   const q = cr.queue, tray = kitchen.trays[cr.i];
 
-  cr.spawnT += dt;
-  if (cr.spawnT >= config.customerSpawnInterval && q.length < crowdCap(cr) && customers.length < CAP) { cr.spawnT = 0; spawn(cr, false); }
+  // fila cheia não acumula tempo: depois de uma venda não entra rajada
+  if (q.length < crowdCap(cr) && customers.length < CAP) cr.spawnT += dt;
+  if (cr.spawnT >= cr.next) { cr.spawnT = 0; cr.next = spawnDelay(); spawn(cr, false); }
   q.forEach((c, i) => { c.qi = i; });
 
   // atendimento: um cliente por peixe cozido na bandeja desta multidão
