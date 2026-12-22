@@ -11,6 +11,7 @@ import * as albumMod from './album.js';
 import { watchVersion } from './update.js';
 import { cleanName } from './ranking.js';
 import { village, preview, nextStop, starsFor, canMove, isOpen } from './village.js';
+import * as log from './log.js';
 
 // Progresso em localStorage (chave versionada). Salva a cada config.save.interval s e em visibilitychange/pagehide.
 // Restaura: dinheiro, renda total, pads (via pads.restore, silencioso), nível, estoques da cozinha, posição e som.
@@ -37,14 +38,18 @@ export function snapshot() {
     cofre: village.vault, apelido: state.nick, tempo: Math.floor(state.played),   // ranking (opcionais)
     pais: village.id, giro: village.lap, selos: village.stamps,   // destino, volta da rota e carimbos do passaporte
     compras: village.owned, pago: village.paid, marcos: village.marks, gasto: village.spent,   // países comprados, pagamento parcial e marcos
+    reg: log.snapshot(),   // registro de ritmo (opcional)
   };
 }
 
 /** Prestígio: grava um save zerado no próximo destino (ficam álbum, metas, sequência diária, dicas e som) e recarrega. */
 export function moveVillage() {
   if (preview || resetting || !ctx || !canMove(ctx.state) || !isOpen(nextStop().id)) return false;
-  const d = snapshot(), to = nextStop();
+  const to = nextStop();
+  log.add('>' + to.id);
+  const d = snapshot();
   const next = {
+    reg: d.reg,
     v: S.version, t: Date.now(), village: village.n + 1, stars: village.stars + starsFor(ctx.state.totalEarned),
     pais: to.id, giro: to.lap, selos: [...new Set([...village.stamps, to.id])],
     compras: d.compras, pago: d.pago, marcos: d.marcos,
@@ -101,6 +106,7 @@ export function restore(d) {
   if (typeof d.muted === 'boolean') audio.setMuted(d.muted);
   if (d.tutorialDone) tut.done = true;
   retention.restore(d.volta, d.t);
+  log.restore(d.reg, d.t);
   albumMod.restore(d.album, d.avatar);
   if (Number.isFinite(d.eventWait)) ev.wait = Math.max(20, d.eventWait);
   state.emit('moneyChanged', state.money);

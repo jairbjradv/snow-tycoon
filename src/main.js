@@ -24,12 +24,13 @@ import * as panels from './panels.js';
 import * as events from './events.js';
 import * as village from './village.js';
 import * as perf from './perf.js';
+import * as log from './log.js';
 
 // village antes do mundo (ajusta o config conforme a vila do save antes de qualquer malha ou preço); input segue em 1º.
 // stations (cozinha/bandeja) antes de chef e customers; pads depois de money, antes de hud.
 // save depois de pads/level (restaura os pads) e antes de tutorial (que não aparece com save carregado) e hud.
 // retention depois de save (calcula a ausência com os ajudantes restaurados); panels depois de hud.
-const systems = [input, village, world, playerMod, stations, firewood, chef, helpers, serve, customers, spoil, missions, events, money, pads, level, save, retention, tutorial, fx, audio, hud, panels];
+const systems = [input, village, world, playerMod, stations, firewood, chef, helpers, serve, customers, spoil, missions, events, money, pads, level, save, log, retention, tutorial, fx, audio, hud, panels];
 
 // Ordem importa: world.init cria renderer; player.init adiciona à cena.
 const ctx = {

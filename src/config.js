@@ -397,6 +397,8 @@ export const config = {
   combo: 0, fastBonus: 0,   // regras de país (Brasil: caldo; Japão: servido depressa)
   // prévia (?pais=brasil|japao|italia|mexico): jogo de teste que não grava; começa com moedas para ver tudo
   preview: { money: 150000 },
+  // registro de ritmo (log.js, tela Admin): eventos guardados no save, s sem toque para contar "parado", toques no título para abrir
+  log: { max: 300, idle: 30, taps: 5 },
 
   // payoff final: chuva de notas ao comprar o último pad (e aos 5 min de jogo)
   rain: { count: 300, time: 3, fall: 1.3, height: 9, spreadX: 20, spreadZ: 14, atSeconds: 300 },

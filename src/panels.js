@@ -10,8 +10,9 @@ import { village, look, villageName, nextStop, preview, starsFor, priceBonus, sp
 import { start as startEvent } from './events.js';
 import { volta, goalText, goalReady, claimGoal, claimAway, daily, dailyReward, claimDaily } from './retention.js';
 import { ranking, cleanName } from './ranking.js';
+import * as log from './log.js';
 
-// Painéis em DOM (metas, volta, prêmio diário, álbum e ranking) e os botões de troféu, álbum e ranking no canto inferior esquerdo.
+// Painéis em DOM (metas, volta, prêmio diário, álbum, ranking e admin) e os botões de troféu, álbum e ranking no canto inferior esquerdo.
 // Com painel aberto: joystick bloqueado e ctx.modal = true (a missão cronometrada espera).
 const R = config.retention;
 const CSS = `
@@ -54,7 +55,13 @@ const CSS = `
 #painel .dias .hoje { background:#ffe27a; outline:3px solid #ff8a5b; }
 #painel .grande { font-size:34px; font-weight:900; color:#8a5a00; margin:8px 0; }
 #painel .nota { margin:6px 0; padding:8px; border-radius:14px; background:#e2f1f8; font-size:14px; text-align:left; }
-#painel.reset { z-index:11; }
+#painel.reset, #painel.admin { z-index:11; }
+#painel dl { display:grid; grid-template-columns:auto 1fr; gap:3px 8px; margin:8px 0; font-size:13px; text-align:left; }
+#painel dt { color:#5a6b86; }
+#painel dd { margin:0; }
+#painel li.longa { background:#ffe27a; outline:2px solid #ff8a5b; }
+#painel .admin-lista li span { white-space:normal; }
+#painel textarea { width:100%; height:180px; box-sizing:border-box; margin-top:8px; padding:6px; border-radius:12px; border:2px solid #6fe0d6; font:12px/1.3 ui-monospace,monospace; color:#14264a; user-select:text; -webkit-user-select:text; -webkit-touch-callout:default; touch-action:pan-y; }
 #hud.titulo > #painel { opacity:1 !important; }
 #painel .perigo { background:#fff; color:#b3261e; border:3px solid #b3261e; min-height:60px; margin-top:18px; }
 #painel .cancelar { min-height:68px; font-size:22px; }
@@ -81,6 +88,7 @@ const CSS = `
 
 let ctx = null, btn, albumBtn, rankBtn, vilaBtn, board = null, box = null, kind = '', key = '', wait = 0, checkDaily = true, tick = 0;
 let pick = '';   // álbum: id tocado (mostra "Usar")
+let taps = 0;    // toques no título das metas (abre o admin)
 const coin = (v, round) => `<img alt="moedas" src="${coinIcon()}" style="width:1em;height:1em;vertical-align:-0.15em;margin-right:3px">${fmt(v, round)}`;
 
 const pct = v => Math.round((v - 1) * 100);
@@ -103,7 +111,31 @@ function boardHtml() {
   return `${offline ? '<p>Ranking online indisponível: mostrando o local.</p>' : ''}<div class="nota">Você está em <b>${me.pos}º</b> com ${coin(me.pontos)}<br>${goal}<br><small>Caixa ${coin(ctx.state.money)} + cofre ${coin(village.vault)}</small></div>
 <ol>${rows.map(r => `<li class="${r.eu ? 'eu' : ''}"><b>${r.pos}º</b>${r.eu ? `<img alt="" src="${rarePortrait(avatarDef())}">` : ''}<span>${esc(r.nome)}</span>${coin(r.pontos)}</li>`).join('')}</ol>`;
 }
+// admin (só leitura): os dados do log.js
+function adminHtml() {
+  const r = log.report();
+  if (!r) return '<p>A prévia não registra o progresso.</p>';
+  const rows = r.rows.map(e => `<li class="${e.longest ? 'longa' : ''}"><span>${esc(e.name)}${e.longest ? '<br><small>maior espera</small>' : ''}</span><b>${log.time(e.t)}${e.gap == null ? '' : `<br><small>+${log.time(e.gap)}</small>`}</b></li>`).join('');
+  return `<dl>${r.info.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+${r.before ? `<div class="nota"><b>Antes da medição:</b> ${esc(r.before)}</div>` : ''}<p>Compras (tempo jogado, + desde a anterior)</p>
+${rows ? `<ol class="admin-lista">${rows}</ol>` : '<p><small>Nenhuma desde o começo da medição.</small></p>'}`;
+}
+
+// copia dentro do toque; se o navegador recusar (iOS), mostra o texto selecionado para copiar à mão
+function copy() {
+  const text = log.text(), status = box.querySelector('.copiado'), area = box.querySelector('textarea');
+  const manual = () => {
+    status.textContent = 'Toque e segure o texto para copiar.';
+    area.value = text; area.hidden = false;
+    area.focus(); area.setSelectionRange(0, text.length); area.scrollTop = 0;
+  };
+  if (!navigator.clipboard?.writeText) return manual();
+  navigator.clipboard.writeText(text).then(() => { status.textContent = '✔ Copiado'; area.hidden = true; }, manual);
+}
+
 const VIEWS = {
+  // moldura fixa (o botão não é redesenhado no meio do toque); só o miolo muda
+  admin: () => '<h3>Admin</h3><button class="larga" data-copiar>Copiar meu progresso</button><p class="copiado" role="status"></p><textarea readonly hidden aria-label="Texto do progresso"></textarea><div class="miolo"></div><button class="larga" data-fechar>Fechar</button>',
   // passaporte com a rota: o próximo destino em destaque, o resto em silhueta até ser comprado ou visitado.
   // País se compra (aos poucos); depois a viagem é confirmada: o que zera, o que fica e o bônus que se ganha
   viagem: () => {
@@ -151,6 +183,10 @@ const VIEWS = {
 function render() {
   const html = VIEWS[kind]();
   if (html !== key) { key = html; box.firstChild.innerHTML = html; }
+  if (kind === 'admin') {
+    const mid = box.querySelector('.miolo'), body = adminHtml();
+    if (mid.dataset.html !== body) { mid.dataset.html = body; mid.innerHTML = body; }
+  }
   if (kind !== 'ranking') return;
   const list = box.querySelector('input + div'), body = boardHtml();
   if (list.dataset.html !== body) { list.dataset.html = body; list.innerHTML = body; }
@@ -158,7 +194,7 @@ function render() {
 
 export function open(k) {
   close();
-  kind = k; key = ''; pick = '';
+  kind = k; key = ''; pick = ''; taps = 0;
   box = document.createElement('div');
   box.id = 'painel';
   box.className = k;
@@ -184,8 +220,10 @@ function close() {
 }
 
 function onClick(e) {
+  if (kind === 'metas' && e.target.tagName === 'H3') { if (++taps >= config.log.taps) open('admin'); return; }
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
+  if (b.dataset.copiar != null) { copy(); return; }
   if (b.dataset.calmo != null) { setReduce(!motion.reduce); render(); return; }
   if (b.dataset.ver != null) { pick = b.dataset.ver; render(); return; }
   if (b.dataset.usar != null) { setAvatar(b.dataset.usar); pick = ''; save(); render(); return; }
@@ -248,6 +286,7 @@ export function init(c) {
     document.body.appendChild(sair);
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDaily = true; });
+  if (new URLSearchParams(location.search).has('admin')) open('admin');
 }
 
 // botão de viagem (só com o restaurante completo): vira barra "pago / preço" enquanto o próximo país não é comprado
@@ -264,6 +303,7 @@ function drawTravel() {
 }
 
 export function update(dt) {
+  if (ctx.paused && kind === 'admin') render();   // ?admin no título: o passo inicial já mostrou os ladrilhos
   if (ctx.paused || !tut.done) return;   // nada por cima do título nem do tutorial
   btn.style.display = albumBtn.style.display = '';
   if (!preview) rankBtn.style.display = '';   // na prévia o dinheiro é de mentira
@@ -272,7 +312,7 @@ export function update(dt) {
   if (!preview && canMove(ctx.state)) drawTravel();
   if (box) {
     tick += dt;
-    if (tick >= (kind === 'ranking' ? 1 : 0.3)) { tick = 0; if (kind === 'ranking') refreshBoard(); else render(); }
+    if (tick >= (kind === 'ranking' || kind === 'admin' ? 1 : 0.3)) { tick = 0; if (kind === 'ranking') refreshBoard(); else render(); }
     return;
   }
   const due = !preview && checkDaily && daily().due;

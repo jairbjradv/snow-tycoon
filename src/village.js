@@ -85,7 +85,7 @@ export function pay(state, id) {
     if (m.coins) state.addMoney(Math.round(price * m.coins));
     if (m.stars) village.stars += m.stars;
   }
-  if (village.paid[id] >= price) { village.owned.push(id); keep(state, id); }
+  if (village.paid[id] >= price) { village.owned.push(id); keep(state, id); state.emit('countryPaid', { id }); }
   return hit;
 }
 /** restaurante completo (a caixa registradora é opcional: não trava a viagem nem os repetíveis) */
