@@ -47,6 +47,11 @@ let seedV = 11;
 const rnd = () => (seedV = (seedV * 16807) % 2147483647) / 2147483647;
 
 const _c = new THREE.Color(), _k = new THREE.Color();
+// relógio das animações de vértice e instante da última comemoração (compartilhados por todos os materiais)
+const CLOCK = { value: 0 }, CHEER = { value: -99 };
+const tickClock = () => (CLOCK.value = performance.now() / 1000);
+/** todos os bichos comemoram por um instante (compra, nível, raro no álbum) */
+export function celebrate() { CHEER.value = tickClock(); }
 /** Transforma (escala→rotação→translação) e pinta a geometria (cor fixa ou função (x,y,z,Color)). Sempre devolve não-indexada. */
 function bake(geo, color, o = {}) {
   const g = geo.index ? geo.toNonIndexed() : geo.clone();
@@ -84,28 +89,32 @@ function fishShape(g, cx, cy, s, raw) {
       : { top: '#3f8ea8', mid: '#b5e2e4', bot: '#f0fbfb', tail: '#4aa3b8', fin: '#39869f', stripe: null }
     : { top: '#d9552a', mid: '#ff9440', bot: '#ffcd74', tail: '#e9682a', fin: '#c4461a', stripe: '#a83a12' };
   g.save(); g.lineJoin = 'round'; g.lineWidth = s * 0.08; g.strokeStyle = OUT;
-  // cauda
-  g.beginPath(); g.moveTo(cx + s * 0.45, cy); g.lineTo(cx + s * 1.02, cy - s * 0.46); g.quadraticCurveTo(cx + s * 0.86, cy, cx + s * 1.02, cy + s * 0.46); g.closePath();
-  g.fillStyle = P.tail; g.fill(); g.stroke();
-  // nadadeira dorsal
-  g.beginPath(); g.moveTo(cx - s * 0.1, cy - s * 0.3); g.quadraticCurveTo(cx + s * 0.1, cy - s * 0.62, cx + s * 0.35, cy - s * 0.28); g.closePath();
-  g.fillStyle = P.fin; g.fill(); g.stroke();
-  // corpo
-  const gr = g.createLinearGradient(0, cy - s * 0.38, 0, cy + s * 0.38);
-  gr.addColorStop(0, P.top); gr.addColorStop(0.5, P.mid); gr.addColorStop(1, P.bot);
-  g.beginPath(); g.ellipse(cx, cy, s * 0.66, s * 0.38, 0, 0, Math.PI * 2);
-  g.fillStyle = gr; g.fill();
+  const P2 = (x, y) => [cx + s * x, cy + s * y];
+  const path = pts => { g.beginPath(); g.moveTo(...P2(...pts[0])); for (const p of pts.slice(1)) if (p.length === 4) g.quadraticCurveTo(...P2(p[0], p[1]), ...P2(p[2], p[3])); else g.lineTo(...P2(...p)); g.closePath(); };
+  const paint = c => { g.fillStyle = c; g.fill(); g.stroke(); };
+  // cauda em V, nadadeiras de cima e de baixo (atrás do corpo)
+  path([[0.4, -0.08], [1.04, -0.48], [0.9, -0.14, 0.78, 0], [0.9, 0.14, 1.04, 0.48], [0.4, 0.08]]); paint(P.tail);
+  path([[-0.18, -0.3], [0.08, -0.72, 0.34, -0.22]]); paint(P.fin);
+  path([[-0.02, 0.28], [0.12, 0.62, 0.32, 0.2]]); paint(P.fin);
+  // corpo afilado: focinho à esquerda, cintura fina antes da cauda
+  const body = () => path([[-0.72, 0.02], [-0.56, -0.38, -0.12, -0.4], [0.22, -0.4, 0.52, -0.08], [0.52, 0.08], [0.22, 0.4, -0.14, 0.39], [-0.56, 0.36, -0.72, 0.02]]);
+  const gr = g.createLinearGradient(0, cy - s * 0.4, 0, cy + s * 0.4);
+  gr.addColorStop(0, P.top); gr.addColorStop(0.45, P.mid); gr.addColorStop(0.72, P.bot); gr.addColorStop(1, P.bot);
+  body(); g.fillStyle = gr; g.fill();
   if (P.stripe) {
-    g.save(); g.clip(); g.strokeStyle = P.stripe; g.globalAlpha = 0.6; g.lineWidth = s * 0.1; g.lineCap = 'round';
-    for (const o of [-0.1, 0.1, 0.3]) { g.beginPath(); g.moveTo(cx + s * (o + 0.12), cy - s * 0.4); g.lineTo(cx + s * (o - 0.1), cy + s * 0.4); g.stroke(); }
+    g.save(); g.clip(); g.strokeStyle = P.stripe; g.globalAlpha = 0.75; g.lineWidth = s * 0.09; g.lineCap = 'round';
+    for (const o of [-0.06, 0.14, 0.34]) { g.beginPath(); g.moveTo(...P2(o + 0.1, -0.38)); g.lineTo(...P2(o - 0.08, 0.2)); g.stroke(); }
     g.restore();
   }
-  g.beginPath(); g.ellipse(cx, cy, s * 0.66, s * 0.38, 0, 0, Math.PI * 2); g.stroke();
-  // brilho + guelra + olho
-  g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(cx + s * 0.05, cy - s * 0.2, s * 0.3, s * 0.07, -0.05, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = 'rgba(20,38,74,.55)'; g.lineWidth = s * 0.05; g.beginPath(); g.arc(cx - s * 0.2, cy, s * 0.26, -1.0, 1.0); g.stroke();
-  g.fillStyle = '#fff'; g.beginPath(); g.arc(cx - s * 0.42, cy - s * 0.06, s * 0.1, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#10202e'; g.beginPath(); g.arc(cx - s * 0.44, cy - s * 0.06, s * 0.055, 0, Math.PI * 2); g.fill();
+  body(); g.stroke();
+  // brilho, guelra, nadadeira do lado, olho e boca
+  g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(...P2(0, -0.24), s * 0.26, s * 0.065, -0.04, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(20,38,74,.6)'; g.lineWidth = s * 0.055; g.lineCap = 'round'; g.beginPath(); g.arc(...P2(-0.45, 0), s * 0.27, -0.95, 0.95); g.stroke();
+  g.strokeStyle = OUT; g.lineWidth = s * 0.05; path([[-0.12, 0.03], [0.16, -0.02, 0.18, 0.2], [0, 0.2, -0.12, 0.03]]); paint(P.fin);
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(...P2(-0.44, -0.08), s * 0.13, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.fillStyle = '#10202e'; g.beginPath(); g.arc(...P2(-0.46, -0.07), s * 0.075, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(...P2(-0.43, -0.11), s * 0.028, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.moveTo(...P2(-0.7, 0.07)); g.quadraticCurveTo(...P2(-0.62, 0.13), ...P2(-0.54, 0.11)); g.stroke();
   g.restore();
 }
 const rawIcon = (g, cx, cy, s) => fishShape(g, cx, cy, s, true);
@@ -345,36 +354,79 @@ export function stampIcon(id, lit = true) {
 }
 
 // ---------- peixes ----------
-// deitado (lado largo para cima), cabeça em +z, cauda em -z, ~1.1 de comprimento, ~0.4 de largura.
+// deitado de lado (perfil para cima): dorso em +x, barriga em -x, cabeça em +z, cauda em -z, ~1.1 de comprimento.
+// perfil do corpo: [z, borda do dorso, borda da barriga, meia espessura]
+const FISH_PROF = [[0.52, 0, 0, 0], [0.46, 0.085, -0.07, 0.055], [0.36, 0.155, -0.13, 0.09], [0.22, 0.205, -0.18, 0.11], [0.05, 0.215, -0.195, 0.112],
+  [-0.11, 0.175, -0.165, 0.095], [-0.23, 0.1, -0.1, 0.062], [-0.33, 0.055, -0.055, 0.036], [-0.38, 0.045, -0.045, 0]];
+/** altura da superfície de cima do peixe no ponto (u = -1 barriga .. 1 dorso, z) */
+function fishTop(u, z) {
+  let i = 1;
+  while (i < FISH_PROF.length - 1 && z < FISH_PROF[i][0]) i++;
+  const a = FISH_PROF[i - 1], b = FISH_PROF[i], k = clamp01((a[0] - z) / (a[0] - b[0])), L = j => a[j] + (b[j] - a[j]) * k;
+  return [u >= 0 ? u * L(1) : -u * L(2), L(3) * Math.sqrt(Math.max(0, 1 - u * u)), z];
+}
+function fishBody(seg = 10) {
+  const pos = [], idx = [];
+  for (const [z, top, bot, t] of FISH_PROF) for (let j = 0; j <= seg; j++) {
+    const a = j / seg * Math.PI * 2, c = Math.cos(a);
+    pos.push(c >= 0 ? c * top : -c * bot, Math.sin(a) * t, z);
+  }
+  for (let i = 0; i < FISH_PROF.length - 1; i++) for (let j = 0; j < seg; j++) {
+    const a = i * (seg + 1) + j, b = a + seg + 1;
+    idx.push(a, b, a + 1, a + 1, b, b + 1);
+  }
+  return plain(pos, idx);
+}
+/** faixa fina assentada no lombo (guelra e marcas da grelha): zOf(u) para u entre u0 e u1 */
+function fishMark(zOf, u0, u1, w, n = 5) {
+  const pos = [], idx = [];
+  for (let i = 0; i <= n; i++) {
+    const u = u0 + (u1 - u0) * i / n, half = w / 2 * (0.35 + 0.65 * Math.sin(Math.PI * (i + 0.5) / (n + 1)));
+    for (const dz of [half, -half]) { const [x, y, z] = fishTop(u, zOf(u) + dz); pos.push(x, y + 0.006, z); }
+  }
+  for (let i = 0; i < n; i++) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  return plain(pos, idx);
+}
+/** geometria indexada com normais lisas e uv zerado (para fundir com as formas do three) */
+function plain(pos, idx) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+/** nadadeira chapada a partir de pontos [x, z]; pontos com 4 números são curvas [cx, cz, x, z] */
+function fin(pts, color, depth = 0.03, y = 0) {
+  const sh = new THREE.Shape();
+  sh.moveTo(pts[0][0], -pts[0][1]);
+  for (const p of pts.slice(1)) if (p.length === 4) sh.quadraticCurveTo(p[0], -p[1], p[2], -p[3]); else sh.lineTo(p[0], -p[1]);
+  return bake(new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 3 }), color, { rx: -Math.PI / 2, y: y - depth / 2 });
+}
 function buildFish(raw) {
-  const prof = [[0, 0.42], [0.07, 0.4], [0.15, 0.33], [0.19, 0.22], [0.2, 0.06], [0.17, -0.1], [0.11, -0.22], [0.06, -0.3], [0, -0.33]].map(([r, y]) => new THREE.Vector2(r, y));
-  const body = new THREE.LatheGeometry(prof, 8).rotateX(Math.PI / 2);
-  const tailG = new THREE.BufferGeometry();
-  const A = [0, 0, -0.28], B = [0.23, 0, -0.64], C = [0, 0, -0.5], D = [-0.23, 0, -0.64];
-  tailG.setAttribute('position', new THREE.Float32BufferAttribute([...A, ...B, ...C, ...A, ...C, ...D], 3));
-  tailG.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(18).fill(0).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-  tailG.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(12).fill(0), 2));
-  const [top, mid, belly, tail] = FISH_RAW ?? ['#3f8ea8', '#b5dfe2', '#eefafa', '#4a9db4'];
-  const col = raw
-    ? (x, y, z, c) => {
-      const t = clamp01(Math.abs(x) / 0.2);
-      c.set(mid);
-      if (x > 0) c.lerp(_k.set(top), Math.pow(t, 1.1)); else c.lerp(_k.set(belly), Math.pow(t, 1.1) * 0.9);
-      if (PAIS === 'brasil' && Math.sin(z * 17) > 0.72) c.lerp(_k.set('#1d3018'), 0.7);   // listras do tucunaré
-      if (z < -0.2) c.lerp(_k.set(tail), 0.6);
-    }
-    : (x, y, z, c) => {
-      const t = clamp01(Math.abs(x) / 0.2);
-      c.set('#f78a35');
-      if (x > 0) c.lerp(_k.set('#c4461a'), t * 0.8); else c.lerp(_k.set('#ffc665'), t * 0.8);
-      if (Math.sin((z + x * 1.3) * 24) > 0.55) c.lerp(_k.set('#8e2f0a'), 0.5);
-      if (z < -0.2) c.set('#e5662a');
-    };
-  return merge([
-    bake(body, col, { sy: 0.5 }),
-    bake(tailG, raw ? tail : '#e5662a'),
-    ball(0.032, '#10202e', { x: 0.06, y: 0.08, z: 0.3 }, 5, 4),
-  ]);
+  const [top, mid, belly, tail] = raw ? FISH_RAW ?? ['#2f7f9e', '#9fd6dc', '#f4fcfa', '#3f9ab3'] : ['#b54a12', '#f5962f', '#ffd27a', '#d9641f'];
+  const col = (x, y, z, c) => {
+    const u = x >= 0 ? clamp01(x / 0.2) : -clamp01(-x / 0.18);
+    c.set(mid);
+    if (u > 0.15) c.lerp(_k.set(top), clamp01((u - 0.15) * 1.6)); else if (u < -0.1) c.lerp(_k.set(belly), clamp01((-u - 0.1) * 1.7));
+    if (raw && PAIS === 'brasil' && u > -0.4 && Math.sin(z * 17) > 0.72) c.lerp(_k.set('#1d3018'), 0.7);   // listras do tucunaré
+    if (z < -0.26) c.lerp(_k.set(tail), 0.7);
+  };
+  const finCol = raw ? tail : '#c25616';
+  const parts = [
+    bake(fishBody(), col),
+    fin([[0.04, -0.33], [0.23, -0.62], [0.09, -0.57, 0, -0.5], [-0.09, -0.57, -0.23, -0.62], [-0.04, -0.33]], finCol, 0.04),   // cauda em V
+    fin([[0.17, 0.2], [0.34, 0.06, 0.29, -0.12], [0.11, -0.19]], finCol),                                                     // nadadeira dorsal
+    fin([[-0.17, 0.05], [-0.29, -0.06, -0.23, -0.15], [-0.11, -0.18]], finCol),                                               // nadadeira da barriga
+    bake(fishMark(u => 0.21 + 0.07 * u * u, -0.85, 0.85, 0.028), raw ? top : '#7a2a06'),                                      // guelra
+    ball(0.055, raw ? '#ffffff' : '#fff0cf', { sy: 0.5, x: 0.045, y: 0.082, z: 0.355 }, 8, 5),                                // olho
+    ball(0.033, '#10202e', { sy: 0.55, x: 0.047, y: 0.103, z: 0.362 }, 7, 4),
+    bake(new THREE.OctahedronGeometry(0.012), '#ffffff', { x: 0.063, y: 0.122, z: 0.375 }),
+    bake(new THREE.OctahedronGeometry(0.02), '#27394a', { sz: 1.6, x: -0.035, y: 0.028, z: 0.48 }),                           // boca
+  ];
+  if (raw) parts.push(ball(0.05, finCol, { sx: 0.75, sy: 0.3, sz: 1.7, ry: 0.6, x: -0.04, y: 0.108, z: 0.11 }, 6, 4));      // nadadeira do lado
+  else for (const z0 of [0.11, -0.03, -0.17]) parts.push(bake(fishMark(u => z0 + 0.075 * u, -0.8, 0.8, 0.045), '#6e2408'));   // marcas da grelha
+  return merge(parts);
 }
 
 // ---- comidas dos países (3D): deitadas como o peixe, ~0,95 de comprimento (z), ~0,5 de largura ----
@@ -391,7 +443,7 @@ const FOOD_GEOS = {
     const parts = [rbox(0.62, 0.05, 1.0, '#a86f3c', { y: -0.09 }, 0.015)];
     for (const z of [-0.23, 0.21]) {
       parts.push(ball(0.2, '#fffaf0', { sx: 1.2, sy: 0.55, sz: 0.8, y: -0.005, z }, 8, 6), rbox(0.54, 0.08, 0.27, '#ff6f45', { y: 0.11, z }, 0.035));
-      for (const x of [-0.14, 0.14]) parts.push(rbox(0.035, 0.02, 0.27, '#ffd6c4', { ry: 0.45, x, y: 0.155, z }, 0.006));
+      for (const x of [-0.14, 0.14]) parts.push(bake(new THREE.BoxGeometry(0.035, 0.02, 0.27), '#ffd6c4', { ry: 0.45, x, y: 0.155, z }));
     }
     parts.push(rbox(0.1, 0.23, 0.29, '#163524', { y: 0.052, z: 0.21 }, 0.02), ball(0.07, '#7ec850', { sy: 0.7, x: 0.18, y: -0.03, z: 0.43 }, 6, 4));
     return parts;
@@ -399,7 +451,7 @@ const FOOD_GEOS = {
   italia() {   // pizza de peixe
     const parts = [cyl(0.47, 0.45, 0.07, '#e9b263', {}, 16), torus(0.43, 0.06, '#c97f2c', { rx: Math.PI / 2, y: 0.04 }, 5, 18), cyl(0.39, 0.39, 0.02, '#d8432a', { y: 0.042 }, 14)];
     for (const [x, z, r] of [[-0.16, -0.14, 0.14], [0.17, -0.08, 0.13], [0.01, 0.2, 0.15], [-0.22, 0.14, 0.09], [0.16, -0.27, 0.08]]) parts.push(ball(r, '#ffdc74', { sy: 0.16, x, y: 0.055, z }, 8, 4));
-    for (const [x, z, a] of [[0.05, -0.2, 0.5], [-0.11, 0.03, -0.7], [0.19, 0.1, 1.2], [-0.03, 0.29, 0.2]]) parts.push(rbox(0.16, 0.035, 0.07, '#8fb8ea', { ry: a, x, y: 0.085, z }, 0.015));
+    for (const [x, z, a] of [[0.05, -0.2, 0.5], [-0.11, 0.03, -0.7], [0.19, 0.1, 1.2], [-0.03, 0.29, 0.2]]) parts.push(bake(new THREE.BoxGeometry(0.16, 0.035, 0.07), '#8fb8ea', { ry: a, x, y: 0.085, z }));
     for (const [x, z] of [[-0.04, -0.06], [0.14, 0.25], [-0.25, -0.02]]) parts.push(ball(0.065, '#2f8f4e', { sy: 0.35, x, y: 0.092, z }, 6, 4));
     return parts;
   },
@@ -407,7 +459,7 @@ const FOOD_GEOS = {
     const shell = new THREE.CylinderGeometry(0.29, 0.29, 0.92, 12, 4, true, -Math.PI / 2, Math.PI);
     const parts = [bake(shell, (x, y, z, c) => { c.set('#f6c552'); if (Math.sin(x * 31) * Math.sin(z * 23) > 0.45) c.lerp(_k.set('#c98620'), 0.75); }, { rx: Math.PI / 2, y: 0.13 })];
     for (let i = 0; i < 7; i++) parts.push(bake(new THREE.IcosahedronGeometry(0.11, 0), i % 2 ? '#5bb84a' : '#3f9a3a', { sy: 0.7, ry: i, x: (i % 2 ? -1 : 1) * 0.13, y: 0.03, z: -0.36 + i * 0.12 }));
-    for (let i = 0; i < 4; i++) parts.push(rbox(0.19, 0.1, 0.15, i % 2 ? '#fff0e0' : '#ff9a6a', { ry: i * 0.8, y: 0.08, z: -0.27 + i * 0.18 }, 0.03));
+    for (let i = 0; i < 4; i++) parts.push(bake(new THREE.BoxGeometry(0.19, 0.1, 0.15), i % 2 ? '#fff0e0' : '#ff9a6a', { ry: i * 0.8, y: 0.08, z: -0.27 + i * 0.18 }));
     for (let i = 0; i < 6; i++) parts.push(bake(new THREE.BoxGeometry(0.06, 0.05, 0.06), '#d9342a', { ry: i, x: (i % 2 ? 1 : -1) * 0.08, y: 0.14, z: -0.32 + i * 0.13 }));
     return parts;
   },
@@ -416,6 +468,19 @@ const rawFishGeo = buildFish(true), cookedFishGeo = PAIS ? merge(FOOD_GEOS[PAIS]
 const fishExtra = { side: THREE.DoubleSide, metalness: 0.12 };
 const rawFishMat = vstd(0.4, { ...fishExtra, emissive: 0x10262a, emissiveIntensity: 0.6 });
 const cookedFishMat = vstd(0.55, { ...fishExtra, emissive: PAIS ? 0x241808 : 0x3a1505, emissiveIntensity: 0.5 });
+// peixes vivos do buraco: mesma cara, com o rabo abanando no vértice (cada um no seu tempo)
+const liveFishMat = rawFishMat.clone();
+liveFishMat.onBeforeCompile = sh => {
+  sh.uniforms.uTime = CLOCK;
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed.x += sin(uTime * 9.0 + float(gl_InstanceID) * 2.4 + position.z * 6.0) * 0.11 * smoothstep(0.15, -0.6, position.z);');
+};
+/** InstancedMesh do que o jogador carrega: 'raw' | 'cooked' | 'money' | 'wood' (1 draw por tipo). */
+export function makeStackInstances(kind, max) {
+  const im = kind === 'money' ? makeBillInstances(max) : kind === 'wood' ? new THREE.InstancedMesh(getLogGeo(), vstd(0.9), max) : makeFishInstances(kind, max);
+  im.count = 0; im.frustumCulled = false;
+  return im;
+}
 
 /** Peixe cru (Mesh, azul-petróleo prateado). Comprimento ao longo de z. */
 export function makeRawFish() { const m = new THREE.Mesh(rawFishGeo, rawFishMat); m.userData.kind = 'raw'; return m; }
@@ -428,11 +493,115 @@ export function makeFishInstances(kind, max) {
   return im;
 }
 
+// ---------- animação por vértice (1 malha = 1 draw, com braços, pés, cabeça e rabo mexendo) ----------
+// cada vértice diz de que parte é (rig.x: 0 tronco, 1 braço/asa, 2 pé, 3 cabeça, 4 rabo) e em torno de que ponto gira
+const ARM = 1, FOOT = 2, HEAD = 3, TAIL = 4;
+function limb(parts, part, px = 0, py = 0, pz = 0) {
+  return [].concat(parts).map(g => {
+    const n = g.attributes.position.count, a = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) a.set([part, px, py, pz], i * 4);
+    g.setAttribute('rig', new THREE.BufferAttribute(a, 4));
+    return g;
+  });
+}
+const rigged = parts => merge(parts.map(g => (g.attributes.rig ? g : limb(g, 0)[0])));
+
+const RIG_PARS = `
+attribute vec4 rig;
+uniform float uTime, uCheer;
+mat3 rotX(float a) { float c = cos(a), s = sin(a); return mat3(1., 0., 0., 0., c, s, 0., -s, c); }
+mat3 rotY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0., -s, 0., 1., 0., s, 0., c); }
+mat3 rotZ(float a) { float c = cos(a), s = sin(a); return mat3(c, s, 0., -s, c, 0., 0., 0., 1.); }`;
+// usa swing (-1..1 passada), walk, carry e seed, definidos por quem chama
+const RIG_NORMAL = `
+float age = uTime - uCheer;
+float joy = smoothstep(0., .15, age) * (1. - smoothstep(1., 1.4, age));
+float side = rig.y < 0. ? -1. : 1.;
+mat3 R = mat3(1.);
+vec3 off = vec3(0.);
+int part = int(rig.x + .5);
+if (part == 1) {
+  R = rotZ(side * (.07 * sin(uTime * 2.4 + seed) + .14 * walk + joy * (2.1 + .35 * sin(uTime * 16.))))
+    * rotX(mix(mix(side * swing * .8 * walk, -1.15, carry), 0., joy));
+} else if (part == 2) {
+  off.y = max(0., swing * side) * .11 * walk;
+  off.z = swing * side * .08 * walk;
+} else if (part == 3) {
+  float look = sin(uTime * .6 + seed * 1.7);
+  R = rotY(look * look * look * .45 * (1. - walk)) * rotZ(swing * .07 * walk) * rotX(-joy * .25);
+} else if (part == 4) {
+  R = rotY(sin(uTime * 5. + seed) * .22 + swing * .35 * walk);
+}
+objectNormal = R * objectNormal;`;
+const RIG_POS = `
+transformed = rig.yzw + R * (transformed - rig.yzw) + off;
+float breath = sin(uTime * 2.4 + seed) * (1. - walk);
+transformed.y *= 1. + .022 * breath;
+transformed.xz *= 1. - .01 * breath;
+transformed.y += joy * abs(sin(uTime * 9. + seed)) * .2;`;
+function rigShader(sh, pars, setup) {
+  sh.uniforms.uTime = CLOCK; sh.uniforms.uCheer = CHEER;
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', `#include <common>\n${RIG_PARS}\n${pars}`)
+    .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${setup}\n${RIG_NORMAL}`)
+    .replace('#include <begin_vertex>', `#include <begin_vertex>\n${RIG_POS}`);
+}
+let rigSeed = 0;
+/** dá vida a um bicho solto: percebe sozinho se está andando (posição no mundo); `carry()` = braços para a frente */
+function alive(m, rough = 0.75, carry = () => false, extra = {}) {
+  const U = { value: new THREE.Vector4(0, 0, 0, rigSeed++ * 2.1) };
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, ...extra });
+  mat.onBeforeCompile = sh => { sh.uniforms.uMove = U; rigShader(sh, 'uniform vec4 uMove;', 'float swing = sin(uMove.x), walk = uMove.y, carry = uMove.z, seed = uMove.w;'); };
+  mat.customProgramCacheKey = () => 'rig';
+  m.material = mat;
+  let px = null, pz = 0, last = 0;
+  m.onBeforeRender = () => {
+    const now = tickClock(), e = m.matrixWorld.elements, dt = Math.min(0.1, now - last), u = U.value;
+    if (dt <= 0) return;
+    const speed = px === null ? 0 : Math.hypot(e[12] - px, e[14] - pz) / dt;
+    px = e[12]; pz = e[14]; last = now;
+    const k = Math.min(1, dt * 10);
+    u.y += ((speed > 0.3 ? 1 : 0) - u.y) * k;
+    u.z += ((carry() ? 1 : 0) - u.z) * k;
+    u.x += dt * 11.5 * u.y;
+  };
+  return m;
+}
+
+// ---------- sombra de contato (uma InstancedMesh para todos os bichos soltos e baús) ----------
+const contacts = [];
+const contact = (obj, r) => contacts.push({ obj, r });
+const shown = o => { for (; o; o = o.parent) { if (!o.visible) return false; if (o.isScene) return true; } return false; };
+export function makeContactShadows() {
+  const max = 32;
+  const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: getBlobTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, toneMapped: false }), max);
+  im.frustumCulled = false; im.renderOrder = 1; im.count = 0;
+  const m = new THREE.Matrix4(), p = new THREE.Vector3(), s = new THREE.Vector3(), q = new THREE.Quaternion();
+  im.updateMatrixWorld = function (force) {   // roda antes do desenho: acompanha cada um no mesmo quadro
+    let n = 0;
+    for (const c of contacts) {
+      if (n >= max || !shown(c.obj)) continue;
+      c.obj.getWorldPosition(p); p.y = 0.028;
+      im.setMatrixAt(n++, m.compose(p, q, s.setScalar(c.r * c.obj.scale.x)));
+    }
+    im.count = n; im.instanceMatrix.needsUpdate = true;
+    THREE.Object3D.prototype.updateMatrixWorld.call(this, force);
+  };
+  return im;
+}
+
 // ---------- personagens (frente = +z, pés em y=0) ----------
-const eyes = (y, z, dx, r = 0.04) => [-1, 1].flatMap(s => [
-  ball(r, INK, { x: s * dx, y, z }, 6, 5),
-  ball(r * 0.36, '#ffffff', { x: s * dx + r * 0.3, y: y + r * 0.35, z: z + r * 0.85 }, 4, 3),
+/** superfície da frente de uma esfera de raio R centrada em (0, ?, 0), no ponto (dx, dy) do centro */
+const front = (R, dx, dy = 0) => Math.sqrt(Math.max(0, R * R - dx * dx - dy * dy));
+/** olhos grandes com dois brilhos; z = superfície da cabeça */
+const eyes = (y, z, dx, r = 0.058) => [-1, 1].flatMap(s => [
+  ball(r, INK, { x: s * dx, y, z, sy: 1.15, sz: 0.6 }, 10, 8),
+  ball(r * 0.4, '#ffffff', { x: s * dx + r * 0.3, y: y + r * 0.45, z: z + r * 0.56 }, 6, 5),
+  ball(r * 0.19, '#ffffff', { x: s * dx - r * 0.32, y: y - r * 0.4, z: z + r * 0.56 }, 5, 4),
 ]);
+/** aumenta um enfeite de cabeça em torno do centro (0, y0) e o leva para a altura y1 */
+const refit = (parts, y0, y1, k) => parts.map(g => g.translate(0, -y0, 0).scale(k, k, k).translate(0, y1, 0));
 
 /** acessório local sobre uma cabeça de centro (0, y, 0) e raio r; `chef` = versão de cozinheiro. Vilas de gelo: nada. */
 function localHat(y, r, chef = false) {
@@ -457,31 +626,39 @@ export function makePlayer() {
   const group = new THREE.Group(), body = new THREE.Group();
   group.add(body);
   const P = T.penguin;
-  const parts = [
-    ball(0.33, P.coat, { sy: 1.4, sz: 0.9, y: 0.56 }, 16, 12),                           // corpo em ovo
-    ball(0.27, P.belly, { sx: 0.94, sy: 1.3, sz: 0.6, y: 0.53, z: 0.17 }, 14, 10),       // barriga clara
-    ball(0.26, P.coat, { y: 1.07 }, 16, 12),                                             // cabeça
-    ...[-1, 1].map(s => ball(0.13, P.belly, { sz: 0.55, x: s * 0.09, y: 1.07, z: 0.19 }, 10, 8)),   // máscara em coração
-    ...eyes(1.11, 0.27, 0.09),
-    cone(0.085, 0.19, P.beak, { sy: 1, sz: 0.62, rx: Math.PI / 2, y: 1.0, z: 0.32 }),
-    ...[-1, 1].map(s => ball(0.045, P.cheek, { sz: 0.4, x: s * 0.175, y: 1.01, z: 0.215 }, 6, 5)),
-    ...(PAIS ? localHat(1.07, 0.26) : [
-      dome(0.265, P.beanie, { sy: 0.9, y: 1.19, z: -0.01 }),                              // gorro
-      torus(0.248, 0.045, P.band, { rx: Math.PI / 2, y: 1.2, z: -0.01 }, 6, 18),
-      ball(0.085, '#fff6e6', { y: 1.46, z: -0.02 }, 8, 6),                                // pompom
+  const head = [
+    ball(0.33, P.coat, { y: 1.03 }, 18, 14),
+    ...[-1, 1].map(s => ball(0.17, P.belly, { sz: 0.55, x: s * 0.1, y: 1.04, z: 0.243 }, 12, 10)),   // máscara em coração
+    ball(0.15, P.belly, { sx: 1.25, sy: 0.7, sz: 0.55, y: 0.93, z: 0.245 }, 12, 8),
+    ...eyes(1.075, 0.328, 0.11, 0.06),
+    ball(0.088, P.beak, { sx: 1.05, sy: 0.55, sz: 1.15, y: 0.962, z: 0.342 }, 12, 8),                // bico em duas metades
+    ball(0.06, '#e0683c', { sx: 1.1, sy: 0.42, sz: 1.05, y: 0.918, z: 0.335 }, 10, 6),
+    ...[-1, 1].map(s => ball(0.058, P.cheek, { sy: 0.7, sz: 0.4, ry: s * 0.7, x: s * 0.215, y: 0.962, z: 0.245 }, 10, 6)),
+    ...(PAIS ? localHat(1.03, 0.33) : [
+      dome(0.338, P.beanie, { sy: 0.8, y: 1.15, z: -0.015 }, 18, 6),                                 // gorro
+      torus(0.312, 0.052, P.band, { rx: Math.PI / 2, y: 1.165, z: -0.015 }, 8, 22),
+      ball(0.105, '#fff6e6', { y: 1.45, z: -0.03 }, 10, 8),                                          // pompom
     ]),
-    torus(0.262, 0.068, P.scarf, { rx: Math.PI / 2, y: 0.85, z: 0.01 }, 7, 18),           // cachecol
-    rbox(0.13, 0.3, 0.06, P.scarf, { rz: 0.18, x: 0.17, y: 0.68, z: 0.31 }, 0.025),
-    rbox(0.14, 0.05, 0.065, '#fff6e6', { rz: 0.18, x: 0.19, y: 0.57, z: 0.315 }, 0.02),
+  ];
+  const parts = [
+    ball(0.31, P.coat, { sy: 1.18, sz: 0.92, y: 0.46 }, 18, 14),                                     // corpo em ovo
+    ball(0.25, P.belly, { sx: 0.95, sy: 1.22, sz: 0.62, y: 0.43, z: 0.148 }, 14, 12),                // barriga clara
+    ...limb(head, HEAD, 0, 0.8, 0),
+    torus(0.228, 0.075, P.scarf, { rx: Math.PI / 2, y: 0.755, z: 0.005 }, 8, 22),                    // cachecol
+    rbox(0.12, 0.27, 0.055, P.scarf, { rz: 0.2, x: 0.15, y: 0.6, z: 0.3 }, 0.025),
+    rbox(0.128, 0.048, 0.062, '#fff6e6', { rz: 0.2, x: 0.17, y: 0.51, z: 0.305 }, 0.018),
+    ...limb(ball(0.09, P.coat, { sx: 1.1, sy: 0.6, sz: 1.5, y: 0.22, z: -0.29 }, 8, 6), TAIL, 0, 0.22, -0.2),
   ];
   for (const s of [-1, 1]) {
     parts.push(
-      capsule(0.09, 0.3, P.coat, { sx: 0.5, rz: s * 0.45, x: s * 0.36, y: 0.6, z: 0.02 }),  // asa
-      ball(0.11, P.foot, { sy: 0.4, sz: 1.45, x: s * 0.14, y: 0.05, z: 0.11 }, 10, 6),       // pé
+      ...limb(ball(0.12, P.coat, { sx: 0.55, sy: 1.95, rz: s * 0.36, x: s * 0.355, y: 0.48, z: 0.02 }, 10, 10), ARM, s * 0.28, 0.66, 0.02),   // asa
+      ...limb([ball(0.11, P.foot, { sy: 0.45, sz: 1.3, x: s * 0.15, y: 0.052, z: 0.1 }, 10, 6),       // pé com três dedos
+        ...[-1, 0, 1].map(k => ball(0.042, P.foot, { sy: 0.6, sz: 1.2, x: s * 0.15 + k * 0.062, y: 0.03, z: 0.235 - Math.abs(k) * 0.025 }, 6, 4))], FOOT, s * 0.15, 0.08, 0.1),
     );
   }
-  const skin = mesh(merge(parts), vstd(0.72), 0, 0, 0, true);
+  const skin = alive(mesh(rigged(parts), null, 0, 0, 0, true), 0.72, () => body.children.some(o => o.userData.kind));
   body.add(skin);
+  contact(group, 1.2);
   return { group, body, skin };
 }
 
@@ -490,28 +667,37 @@ export function makeChef() {
   const group = new THREE.Group(), body = new THREE.Group();
   group.add(body);
   const W = T.walrus;
-  const parts = [
-    ball(0.4, W.hide, { sy: 1.15, sz: 0.88, y: 0.49 }, 16, 12),
-    rbox(0.46, 0.42, 0.07, W.apron, { y: 0.4, z: 0.34 }, 0.03),                              // avental
-    rbox(0.24, 0.15, 0.04, W.pocket, { y: 0.31, z: 0.385 }, 0.02),
-    torus(0.31, 0.03, W.apron, { rx: Math.PI / 2, y: 0.74 }, 5, 18),                        // alça
-    ball(0.28, W.hide, { y: 1.05 }, 14, 10),
-    ...[-1, 1].map(s => ball(0.135, W.muzzle, { sz: 0.8, x: s * 0.11, y: 0.97, z: 0.23 }, 12, 8)),   // focinho
-    ball(0.055, INK, { sy: 0.75, y: 1.06, z: 0.33 }, 8, 6),
-    ...[-1, 1].map(s => cone(0.038, 0.27, W.tusk, { rx: Math.PI, rz: s * 0.08, x: s * 0.085, y: 0.77, z: 0.31 }, 7)),   // presas
-    ...eyes(1.16, 0.245, 0.11, 0.035),
-    ...[-1, 1].map(s => capsule(0.028, 0.07, '#6a4038', { rz: Math.PI / 2 - s * 0.25, x: s * 0.12, y: 1.24, z: 0.23 }, 2, 5)),   // sobrancelhas
-    ...(PAIS ? localHat(1.05, 0.28, true) : [
-      cyl(0.19, 0.2, 0.11, '#fff6e6', { y: 1.32 }, 14),                                      // boina de cozinheiro
-      ball(0.25, W.cap, { sy: 0.45, x: 0.03, y: 1.42 }, 14, 8),
-      ball(0.05, '#fff6e6', { x: 0.03, y: 1.53 }, 6, 5),
+  const head = [
+    ball(0.34, W.hide, { y: 1.09 }, 18, 14),
+    ...[-1, 1].map(s => ball(0.165, W.muzzle, { sz: 0.82, x: s * 0.125, y: 0.99, z: 0.262 }, 14, 10)),   // focinho fofo
+    ball(0.068, INK, { sy: 0.72, y: 1.085, z: 0.385 }, 10, 8),
+    ball(0.02, '#ffffff', { x: 0.022, y: 1.107, z: 0.44 }, 5, 4),
+    ...[-1, 1].map(s => cone(0.045, 0.3, W.tusk, { rx: Math.PI, rz: s * 0.1, x: s * 0.095, y: 0.77, z: 0.352 }, 8)),   // presas
+    ...eyes(1.2, front(0.34, 0.135, 0.11) - 0.005, 0.135, 0.05),
+    ...[-1, 1].map(s => capsule(0.03, 0.075, '#6a4038', { rz: Math.PI / 2 - s * 0.25, x: s * 0.135, y: 1.3, z: 0.265 }, 2, 6)),   // sobrancelhas
+    ...[-1, 1].map(s => ball(0.06, '#e58a86', { sy: 0.65, sz: 0.4, ry: s * 0.8, x: s * 0.275, y: 1.09, z: 0.2 }, 8, 6)),
+    ...(PAIS ? localHat(1.09, 0.34, true) : [
+      cyl(0.225, 0.238, 0.12, '#fff6e6', { y: 1.41 }, 16),                                          // boina de cozinheiro
+      ball(0.29, W.cap, { sy: 0.45, x: 0.035, y: 1.52 }, 16, 10),
+      ball(0.062, '#fff6e6', { x: 0.035, y: 1.645 }, 8, 6),
     ]),
-    capsule(0.095, 0.24, W.hide, { sx: 0.6, rz: -0.45, x: -0.43, y: 0.52 }),                  // nadadeira parada
-    ...[-1, 1].map(s => ball(0.15, '#7d504a', { sy: 0.4, sz: 1.25, x: s * 0.24, y: 0.06, z: 0.14 }, 10, 6)),
   ];
-  for (const s of [-1, 1]) for (let k = 0; k < 3; k++)   // bigodes
-    parts.push(cyl(0.007, 0.007, 0.22, W.whisker, { rz: Math.PI / 2 + s * (0.12 - k * 0.22), x: s * 0.27, y: 0.99 - k * 0.035, z: 0.3 }, 4));
-  body.add(mesh(merge(parts), vstd(0.8), 0, 0, 0, true));
+  for (const s of [-1, 1]) for (let k = 0; k < 3; k++)   // bigodes com bolinhas no focinho
+    head.push(cyl(0.008, 0.008, 0.24, W.whisker, { rz: Math.PI / 2 + s * (0.12 - k * 0.22), x: s * 0.32, y: 1.01 - k * 0.038, z: 0.33 }, 4),
+      ball(0.012, '#6a4038', { x: s * (0.14 + (k % 2) * 0.045), y: 1.005 - k * 0.035, z: 0.398 }, 5, 4));
+  const parts = [
+    ball(0.4, W.hide, { sy: 1.08, sz: 0.9, y: 0.47 }, 18, 14),
+    ball(0.31, '#b9867a', { sy: 1.08, sz: 0.6, y: 0.47, z: 0.19 }, 14, 12),                          // barrigão claro
+    rbox(0.46, 0.4, 0.075, W.apron, { y: 0.38, z: 0.358 }, 0.035),                                   // avental
+    rbox(0.24, 0.15, 0.045, W.pocket, { y: 0.3, z: 0.405 }, 0.02),
+    torus(0.318, 0.036, W.apron, { rx: Math.PI / 2, y: 0.71 }, 6, 22),                               // alça
+    ...limb(head, HEAD, 0, 0.86, 0),
+    ...limb(ball(0.13, W.hide, { sx: 0.6, sy: 1.85, rz: -0.42, x: -0.45, y: 0.52 }, 10, 10), ARM, -0.36, 0.72, 0),   // nadadeira parada
+  ];
+  for (const s of [-1, 1]) parts.push(...limb(ball(0.155, '#7d504a', { sy: 0.45, sz: 1.3, x: s * 0.24, y: 0.068, z: 0.15 }, 12, 8), FOOT, s * 0.24, 0.1, 0.1));
+  const hand = new THREE.Object3D(); hand.position.set(0.3, 0.84, 0.98);
+  body.add(alive(mesh(rigged(parts), null, 0, 0, 0, true), 0.8, () => hand.children.length > 0));
+  contact(group, 1.5);
   // nadadeira direita com a frigideira (pivô)
   const arm = new THREE.Group();
   arm.position.set(0.38, 0.75, 0);
@@ -531,8 +717,7 @@ export function makeChef() {
       torus(0.25, 0.032, '#ff8a5b', { rx: Math.PI / 2, x: -0.07, y: 0.035, z: 0.98 }, 5, 16),
     ]),
   ];
-  arm.add(mesh(merge(armParts), vstd(0.55, { metalness: 0.15 }), 0, 0, 0, true));
-  const hand = new THREE.Object3D(); hand.position.set(0.3, 0.84, 0.98);
+  arm.add(mesh(merge(armParts), vstd(0.55, { metalness: 0.15 }), 0, 0, 0, false));   // sem sombra própria: 1 draw a menos
   body.add(arm, hand);
   return { group, body, arm, hand };
 }
@@ -540,26 +725,29 @@ export function makeChef() {
 /** Partes fundidas de uma lontra ajudante (cauda baixa para não atravessar a pilha). `hat` = partes do chapéu. */
 function otterParts(vest, hat = [], arms = true) {
   const O = T.otter;
+  const head = [
+    ball(0.265, O.fur, { sx: 1.08, sy: 0.96, y: 1.07 }, 16, 12),
+    ball(0.135, O.face, { sx: 1.3, sy: 0.82, sz: 0.8, y: 0.995, z: 0.205 }, 12, 10),
+    ball(0.055, INK, { sy: 0.72, y: 1.047, z: 0.31 }, 8, 6),
+    ...eyes(1.13, 0.237, 0.108, 0.047),
+    ...[-1, 1].flatMap(s => [ball(0.085, O.tail, { sz: 0.55, x: s * 0.22, y: 1.27 }, 8, 6), ball(0.048, O.face, { sz: 0.4, x: s * 0.215, y: 1.265, z: 0.045 }, 7, 5),
+      ball(0.045, '#e58a86', { sy: 0.65, sz: 0.4, ry: s * 0.8, x: s * 0.215, y: 1.035, z: 0.168 }, 7, 5)]),
+    ...refit(hat, 1.03, 1.07, 1.18),
+  ];
+  for (const s of [-1, 1]) for (let k = 0; k < 2; k++) head.push(cyl(0.006, 0.006, 0.18, '#fff6e6', { rz: Math.PI / 2 + s * (0.1 - k * 0.24), x: s * 0.215, y: 1.0 - k * 0.03, z: 0.27 }, 4));
   const parts = [
-    capsule(0.23, 0.34, O.fur, { y: 0.5 }, 4, 10),
-    ball(0.19, O.face, { sx: 0.85, sy: 1.45, sz: 0.55, y: 0.48, z: 0.16 }, 10, 8),
-    bake(new THREE.CylinderGeometry(0.248, 0.255, 0.3, 14, 1, true, 0.55, Math.PI * 2 - 1.1), vest, { y: 0.53 }),   // colete
-    ball(0.22, O.fur, { sx: 1.1, sy: 0.95, y: 1.03 }, 14, 10),
-    ball(0.125, O.face, { sx: 1.25, sy: 0.8, sz: 0.8, y: 0.97, z: 0.17 }, 10, 8),
-    ball(0.045, INK, { sy: 0.75, y: 1.02, z: 0.275 }, 6, 5),
-    ...eyes(1.09, 0.195, 0.09, 0.032),
-    ...[-1, 1].map(s => ball(0.065, O.tail, { sz: 0.6, x: s * 0.19, y: 1.19 }, 8, 6)),
-    cyl(0.06, 0.13, 0.56, O.tail, { rx: 1.25, y: 0.17, z: -0.34 }, 8),                        // cauda
-    ball(0.062, O.tail, { y: 0.08, z: -0.6 }, 6, 5),
-    ...hat,
+    capsule(0.23, 0.34, O.fur, { y: 0.5 }, 4, 14),
+    ball(0.19, O.face, { sx: 0.85, sy: 1.45, sz: 0.55, y: 0.48, z: 0.16 }, 12, 10),
+    bake(new THREE.CylinderGeometry(0.248, 0.255, 0.3, 16, 1, true, 0.55, Math.PI * 2 - 1.1), vest, { y: 0.53 }),   // colete
+    ...limb(head, HEAD, 0, 0.84, 0),
+    ...limb([cyl(0.06, 0.13, 0.56, O.tail, { rx: 1.25, y: 0.17, z: -0.34 }, 8), ball(0.066, O.tail, { y: 0.08, z: -0.6 }, 8, 6)], TAIL, 0, 0.25, -0.18),
   ];
   for (const s of [-1, 1]) {
-    if (arms) parts.push(
-      capsule(0.07, 0.2, O.fur, { rx: Math.PI / 2 - 0.5, x: s * 0.25, y: 0.58, z: 0.13 }, 2, 6),
-      ball(0.075, O.tail, { x: s * 0.25, y: 0.5, z: 0.27 }, 8, 6),
-    );
-    parts.push(ball(0.1, O.tail, { sy: 0.5, sz: 1.5, x: s * 0.13, y: 0.05, z: 0.08 }, 8, 6));
-    for (let k = 0; k < 2; k++) parts.push(cyl(0.005, 0.005, 0.17, '#fff6e6', { rz: Math.PI / 2 + s * (0.1 - k * 0.24), x: s * 0.19, y: 0.975 - k * 0.028, z: 0.24 }, 4));
+    if (arms) parts.push(...limb([
+      capsule(0.072, 0.2, O.fur, { rz: s * 0.28, x: s * 0.285, y: 0.53, z: 0.04 }, 3, 8),
+      ball(0.082, O.tail, { x: s * 0.325, y: 0.39, z: 0.055 }, 8, 6),
+    ], ARM, s * 0.22, 0.66, 0.03));
+    parts.push(...limb(ball(0.108, O.tail, { sy: 0.55, sz: 1.45, x: s * 0.135, y: 0.06, z: 0.09 }, 10, 6), FOOT, s * 0.135, 0.08, 0.06));
   }
   return parts;
 }
@@ -570,9 +758,9 @@ export function makeHelper() {
   group.add(body);
   const c = T.otter.vestCarrier;
   const cap = [dome(0.19, c, { sy: 0.75, y: 1.17 }), rbox(0.2, 0.035, 0.14, c, { y: 1.19, z: 0.2 }, 0.012)];
-  body.add(mesh(merge(otterParts(c, cap)), vstd(0.75), 0, 0, 0, true));
   const pile = makeFishInstances('raw', 12);
-  body.add(pile);
+  body.add(alive(mesh(rigged(otterParts(c, cap)), null, 0, 0, 0, true), 0.75, () => pile.count > 0), pile);
+  contact(group, 1.0);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(0.8, 0.8, 0.8), p = new THREE.Vector3();
   return { group, body, setCarry(n) {
     for (let i = 0; i < n; i++) {
@@ -588,14 +776,14 @@ export function makeFisher() {
   const group = new THREE.Group(), body = new THREE.Group();
   group.add(body);
   const h = T.otter.hat;
-  const hat = [cyl(0.34, 0.36, 0.04, h, { y: 1.21 }, 16), cyl(0.14, 0.2, 0.17, h, { y: 1.3 }, 12), torus(0.19, 0.028, T.otter.vestFisher, { rx: Math.PI / 2, y: 1.25 }, 5, 14)];
-  body.add(mesh(merge(otterParts(T.otter.vestFisher, hat)), vstd(0.75), 0, 0, 0, true));
+  const hat = [cyl(0.29, 0.31, 0.035, h, { y: 1.24, z: -0.03 }, 16), cyl(0.14, 0.2, 0.17, h, { y: 1.33, z: -0.02 }, 12), torus(0.19, 0.028, T.otter.vestFisher, { rx: Math.PI / 2, y: 1.28, z: -0.02 }, 5, 14)];   // aba curta para não tapar os olhos
+  body.add(alive(mesh(rigged(otterParts(T.otter.vestFisher, hat)), null, 0, 0, 0, true), 0.75, () => true));   // patas na vara
+  contact(group, 1.0);
   const rod = new THREE.Group(); rod.position.set(0.3, 0.55, 0.3); rod.rotation.x = -0.75;
   rod.add(mesh(cyl(0.025, 0.045, 2.3, '#c98a4e', { rx: Math.PI / 2, z: 1.0 }, 6), vstd(0.8)));
   // linha + boia ficam na vertical a partir da ponta da vara (grupo próprio, não herda a inclinação)
   const bob = new THREE.Group(); bob.position.set(0.3, 2.0, 1.87);
-  bob.add(mesh(cyl(0.008, 0.008, 1.1, '#ffffff', { y: -0.55 }, 4), vstd(0.8)),
-          mesh(new THREE.SphereGeometry(0.07, 8, 6), std(0xff5a6e, 0.5), 0, -1.1, 0));
+  bob.add(mesh(merge([cyl(0.008, 0.008, 1.1, '#ffffff', { y: -0.55 }, 4), ball(0.07, '#ff5a6e', { y: -1.1 }, 8, 6)]), vstd(0.6)));   // linha + boia: 1 draw
   body.add(rod, bob);
   return { group, body, rod, bob };
 }
@@ -609,78 +797,95 @@ function tagged(geo, tint = 0, crown = 0) {
   geo.setAttribute('crown', new THREE.BufferAttribute(new Float32Array(n).fill(crown), 1));
   return geo;
 }
-const cEyes = (y, z, dx) => [-1, 1].map(s => bake(new THREE.OctahedronGeometry(0.038), INK, { x: s * dx, y, z }));
+// olho grande com brilho (versão leve para a fila)
+const cEyes = (y, z, dx, r = 0.05) => [-1, 1].flatMap(s => [
+  ball(r, INK, { x: s * dx, y, z, sy: 1.15, sz: 0.6 }, 7, 5),
+  bake(new THREE.OctahedronGeometry(r * 0.4), '#ffffff', { x: s * dx + r * 0.3, y: y + r * 0.45, z: z + r * 0.62 }),
+]);
 const scarf = (color = '#ffffff') => [
-  tagged(torus(0.215, 0.066, color, { rx: Math.PI / 2, y: 0.77 }, 4, 10), 1),
-  tagged(bake(new THREE.BoxGeometry(0.11, 0.24, 0.05), color, { rz: 0.2, x: 0.13, y: 0.63, z: 0.27 }), 1),
+  tagged(torus(0.23, 0.072, color, { rx: Math.PI / 2, y: 0.72 }, 5, 14), 1),
+  tagged(bake(new THREE.BoxGeometry(0.11, 0.24, 0.05), color, { rz: 0.2, x: 0.13, y: 0.58, z: 0.28 }), 1),
 ];
+const cheeks = (x, y, z) => [-1, 1].map(s => ball(0.047, '#f49aa6', { sy: 0.65, sz: 0.4, ry: s * 0.75, x: s * x, y, z }, 7, 4));
+const NECK = 0.74;   // a cabeça gira em torno do pescoço
+const headParts = list => limb(list, HEAD, 0, NECK, 0);
 // C = cores do corpo e sc = cor do cachecol (os raros passam as próprias; a fila comum tinge por instância)
 // acessório local da fila (crown = -1: some no VIP, que já usa a coroa); os raros não levam
-const hats = (on, y, r) => (on ? localHat(y, r).map(g => tagged(g, 0, -1)) : []);
+const hats = (on, y, r) => (on ? headParts(localHat(y, r)).map(g => tagged(g, 0, -1)) : []);
+const animal = (parts, sc) => rigged([...parts.map(g => tagged(g)), ...scarf(sc)]);
 function penguinGeo(C = T.customer, sc, hat = true) {
   const P = T.penguin;
-  return merge([
-    ...hats(hat, 0.98, 0.22),
-    ...[
-      ball(0.28, C.penguin, { sy: 1.35, sz: 0.9, y: 0.45 }, 9, 7),
-      ball(0.22, C.penguinBelly, { sy: 1.3, sz: 0.55, y: 0.44, z: 0.16 }, 8, 6),
-      ball(0.22, C.penguin, { y: 0.98 }, 9, 7),
-      ...[-1, 1].map(s => ball(0.1, C.penguinBelly, { sz: 0.5, x: s * 0.075, y: 0.98, z: 0.175 }, 6, 4)),
-      ...cEyes(1.01, 0.225, 0.075),
-      cone(0.07, 0.15, P.beak, { sz: 0.65, rx: Math.PI / 2, y: 0.92, z: 0.27 }, 5),
-      ...[-1, 1].map(s => ball(0.09, C.penguin, { sx: 0.45, sy: 2.1, rz: s * 0.4, x: s * 0.29, y: 0.5 }, 5, 4)),
-      ...[-1, 1].map(s => ball(0.09, P.foot, { sy: 0.45, sz: 1.5, x: s * 0.12, y: 0.04, z: 0.09 }, 5, 4)),
-    ].map(g => tagged(g)),
-    ...scarf(sc),
-  ]);
+  return rigged([...hats(hat, 0.95, 0.285), animal([
+    ball(0.27, C.penguin, { sy: 1.2, sz: 0.92, y: 0.42 }, 11, 8),
+    ball(0.22, C.penguinBelly, { sx: 0.95, sy: 1.2, sz: 0.62, y: 0.4, z: 0.128 }, 9, 7),
+    ...headParts([
+      ball(0.285, C.penguin, { y: 0.95 }, 12, 9),
+      ...[-1, 1].map(s => ball(0.145, C.penguinBelly, { sz: 0.55, x: s * 0.085, y: 0.955, z: 0.21 }, 10, 7)),
+      ball(0.12, C.penguinBelly, { sx: 1.25, sy: 0.7, sz: 0.55, y: 0.865, z: 0.215 }, 8, 6),
+      ...cEyes(0.99, 0.282, 0.095),
+      ball(0.075, P.beak, { sx: 1.05, sy: 0.55, sz: 1.15, y: 0.898, z: 0.296 }, 8, 6),
+      ball(0.05, '#e0683c', { sx: 1.1, sy: 0.45, y: 0.86, z: 0.29 }, 7, 4),
+      ...cheeks(0.185, 0.895, 0.213),
+    ]),
+    ...[-1, 1].flatMap(s => limb(ball(0.1, C.penguin, { sx: 0.55, sy: 1.95, rz: s * 0.36, x: s * 0.305, y: 0.43, z: 0.02 }, 8, 8), ARM, s * 0.24, 0.58, 0.02)),
+    ...[-1, 1].flatMap(s => limb(ball(0.1, P.foot, { sy: 0.45, sz: 1.4, x: s * 0.125, y: 0.045, z: 0.1 }, 8, 5), FOOT, s * 0.12, 0.07, 0.08)),
+    ...limb(ball(0.075, C.penguin, { sy: 0.6, sz: 1.5, y: 0.2, z: -0.25 }, 6, 4), TAIL, 0, 0.2, -0.18),
+  ], sc)]);
 }
 function sealGeo(C = T.customer, sc, hat = true) {
-  return merge([
-    ...hats(hat, 0.97, 0.235),
-    ...[
-      ball(0.31, C.seal, { sy: 1.25, sz: 0.95, y: 0.38 }, 9, 7),
-      ball(0.22, C.sealLight, { sy: 1.3, sz: 0.55, y: 0.38, z: 0.19 }, 8, 6),
-      ball(0.235, C.seal, { y: 0.97 }, 10, 8),
-      ...[-1, 1].map(s => ball(0.085, C.sealLight, { x: s * 0.07, y: 0.92, z: 0.2 }, 7, 5)),
-      bake(new THREE.OctahedronGeometry(0.045), INK, { y: 0.965, z: 0.285 }),
-      ...cEyes(1.05, 0.215, 0.095),
-      ...[[-0.11, 1.15, 0.13], [0.04, 1.19, 0.08], [0.13, 1.1, 0.14]].map(([x, y, z]) => bake(new THREE.OctahedronGeometry(0.032), '#6c7f96', { x, y, z })),
-      ...[-1, 1].map(s => ball(0.11, C.seal, { sx: 0.5, sy: 1.6, rz: s * 0.95, x: s * 0.32, y: 0.34, z: 0.1 }, 5, 4)),
-      ...[-1, 1].map(s => ball(0.12, '#8598ae', { sy: 0.35, sz: 1.5, ry: s * 0.6, x: s * 0.15, y: 0.05, z: -0.3 }, 6, 4)),
-    ].map(g => tagged(g)),
-    ...scarf(sc),
-  ]);
+  return rigged([...hats(hat, 0.95, 0.285), animal([
+    ball(0.31, C.seal, { sy: 1.12, sz: 0.95, y: 0.37 }, 11, 8),
+    ball(0.23, C.sealLight, { sy: 1.2, sz: 0.55, y: 0.36, z: 0.19 }, 9, 7),
+    ...headParts([
+      ball(0.285, C.seal, { y: 0.95 }, 12, 9),
+      ...[-1, 1].map(s => ball(0.1, C.sealLight, { x: s * 0.077, y: 0.885, z: 0.232 }, 8, 6)),
+      ball(0.062, C.sealLight, { y: 0.825, z: 0.235 }, 7, 5),
+      ball(0.05, INK, { sy: 0.7, y: 0.935, z: 0.315 }, 7, 5),
+      ...cEyes(1.025, 0.255, 0.11, 0.054),
+      ...[[-0.11, 1.17, 0.18], [0.03, 1.215, 0.09], [0.13, 1.14, 0.19]].map(([x, y, z]) => bake(new THREE.OctahedronGeometry(0.034), '#6c7f96', { x, y, z })),
+      ...[-1, 1].flatMap(s => [0, 1].map(k => bake(new THREE.BoxGeometry(0.15, 0.009, 0.009), '#e8f0f8', { rz: s * (0.14 - k * 0.3), x: s * 0.22, y: 0.9 - k * 0.04, z: 0.255 }))),
+    ]),
+    ...[-1, 1].flatMap(s => limb(ball(0.11, C.seal, { sx: 0.55, sy: 1.65, rz: s * 0.95, x: s * 0.33, y: 0.33, z: 0.1 }, 8, 6), ARM, s * 0.22, 0.44, 0.08)),
+    ...[-1, 1].flatMap(s => limb(ball(0.12, '#8598ae', { sy: 0.35, sz: 1.5, ry: s * 0.6, x: s * 0.15, y: 0.05, z: -0.3 }, 8, 4), FOOT, s * 0.15, 0.05, -0.2)),
+  ], sc)]);
 }
 function bearGeo(C = T.customer, sc, crown = true, hat = true) {
-  return merge([
-    ...hats(hat, 0.99, 0.235),
-    ...[
-      capsule(0.27, 0.2, C.bear, { y: 0.47 }, 2, 9),
-      ball(0.19, C.bearLight, { sy: 1.2, sz: 0.55, y: 0.45, z: 0.21 }, 7, 5),
-      ball(0.235, C.bear, { y: 0.99 }, 10, 7),
-      ball(0.11, C.bearLight, { sy: 0.8, y: 0.93, z: 0.19 }, 8, 6),
-      bake(new THREE.OctahedronGeometry(0.05), INK, { y: 0.97, z: 0.3 }),
-      ...cEyes(1.05, 0.215, 0.09),
-      ...[-1, 1].map(s => ball(0.085, C.bear, { sz: 0.6, x: s * 0.17, y: 1.18 }, 7, 5)),
-      ...[-1, 1].map(s => ball(0.11, C.bear, { sx: 0.7, sy: 1.8, rz: s * 0.3, x: s * 0.3, y: 0.52, z: 0.04 }, 5, 4)),
-      ...[-1, 1].map(s => ball(0.12, C.bear, { sy: 0.6, sz: 1.35, x: s * 0.14, y: 0.07, z: 0.06 }, 6, 4)),
-    ].map(g => tagged(g)),
-    ...scarf(sc),
-    // coroa (só no VIP)
-    ...(!crown ? [] : [
-    tagged(bake(new THREE.CylinderGeometry(0.15, 0.135, 0.09, 10, 1, true), C.crown, { y: 1.25 }), 0, 1),
-    tagged(torus(0.14, 0.022, C.crown, { rx: Math.PI / 2, y: 1.21 }, 3, 10), 0, 1),
-    ...[0, 1, 2, 3, 4].map(i => { const a = i * Math.PI * 2 / 5; return tagged(cone(0.05, 0.14, C.crown, { x: Math.sin(a) * 0.14, y: 1.36, z: Math.cos(a) * 0.14 }, 4), 0, 1); })]),
-  ]);
+  const gold = !crown ? [] : headParts([
+    bake(new THREE.CylinderGeometry(0.165, 0.15, 0.1, 10, 1, true), C.crown, { y: 1.3 }),
+    torus(0.155, 0.024, C.crown, { rx: Math.PI / 2, y: 1.255 }, 4, 12),
+    ...[0, 1, 2, 3, 4].map(i => { const a = i * Math.PI * 2 / 5; return cone(0.055, 0.15, C.crown, { x: Math.sin(a) * 0.155, y: 1.42, z: Math.cos(a) * 0.155 }, 4); }),
+  ]).map(g => tagged(g, 0, 1));
+  return rigged([...hats(hat, 0.98, 0.29), ...gold, animal([
+    capsule(0.27, 0.18, C.bear, { y: 0.45 }, 3, 12),
+    ball(0.2, C.bearLight, { sy: 1.2, sz: 0.55, y: 0.43, z: 0.2 }, 9, 6),
+    ...headParts([
+      ball(0.29, C.bear, { y: 0.98 }, 12, 9),
+      ball(0.13, C.bearLight, { sy: 0.78, sz: 0.9, y: 0.9, z: 0.24 }, 9, 6),
+      ball(0.055, INK, { sy: 0.7, y: 0.94, z: 0.355 }, 7, 5),
+      ...cEyes(1.045, 0.262, 0.11),
+      ...[-1, 1].flatMap(s => [ball(0.1, C.bear, { sz: 0.6, x: s * 0.215, y: 1.215 }, 8, 6), ball(0.055, '#f0b8a8', { sz: 0.4, x: s * 0.212, y: 1.21, z: 0.052 }, 7, 4)]),
+      ...cheeks(0.19, 0.935, 0.215),
+    ]),
+    ...[-1, 1].flatMap(s => limb(ball(0.112, C.bear, { sx: 0.75, sy: 1.75, rz: s * 0.3, x: s * 0.315, y: 0.49, z: 0.04 }, 8, 7), ARM, s * 0.24, 0.65, 0.03)),
+    ...[-1, 1].flatMap(s => limb(ball(0.122, C.bear, { sy: 0.6, sz: 1.35, x: s * 0.145, y: 0.073, z: 0.07 }, 8, 5), FOOT, s * 0.14, 0.09, 0.05)),
+    ...limb(ball(0.075, C.bear, { y: 0.28, z: -0.27 }, 6, 4), TAIL, 0, 0.28, -0.2),
+  ], sc)]);
 }
+// fila instanciada: o passo sai da própria matriz (hop em y e rolagem); aPose = braços segurando a comida
+const CROWD_PARS = 'attribute float tint;\nattribute float crown;\nattribute float aVip;\nattribute float aPose;';
+const CROWD_SETUP = `
+vec3 ax = instanceMatrix[0].xyz;
+float walk = smoothstep(0., .025, instanceMatrix[3].y), swing = clamp(ax.y / max(length(ax), 1e-4) / ${config.queue.roll.toFixed(3)}, -1., 1.);
+float carry = aPose, seed = float(gl_InstanceID) * 2.1;`;
 function animalMaterial() {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
   mat.onBeforeCompile = sh => {
+    rigShader(sh, CROWD_PARS, CROWD_SETUP);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float tint;\nattribute float crown;\nattribute float aVip;')
       .replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\n  vColor.rgb = color.rgb * mix(vec3(1.0), instanceColor.rgb, tint);\n#endif')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed *= 1.0 - step(0.5, crown) * (1.0 - step(0.5, aVip)) - step(0.5, -crown) * step(0.5, aVip);');
+      .replace('#include <project_vertex>', 'transformed *= 1.0 - step(0.5, crown) * (1.0 - step(0.5, aVip)) - step(0.5, -crown) * step(0.5, aVip);\n#include <project_vertex>');
   };
+  mat.customProgramCacheKey = () => 'crowd';
   return mat;
 }
 let blobTex = null;
@@ -693,12 +898,14 @@ function getBlobTex() {
   }
   return blobTex;
 }
-/** @returns {{group, meshes, variants, setCount(n), set(i,x,z,hop,rotY,scale,roll), setVariant(i,v,palette,vip)}} */
+/** @returns {{group, meshes, variants, setCount(n), set(i,x,z,hop,rotY,scale,roll,hidden,carry), setVariant(i,v,palette,vip)}} */
 export function makeCustomerInstanced(count) {
   const group = new THREE.Group(), mat = animalMaterial();
   const species = [penguinGeo(), sealGeo(), bearGeo()].map(geo => {
     geo.setAttribute('aVip', new THREE.InstancedBufferAttribute(new Float32Array(count), 1));
+    geo.setAttribute('aPose', new THREE.InstancedBufferAttribute(new Float32Array(count), 1));
     const im = new THREE.InstancedMesh(geo, mat, count);
+    im.onBeforeRender = tickClock;
     im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
     im.count = 0; im.frustumCulled = false; im.castShadow = false;
     group.add(im);
@@ -711,7 +918,7 @@ export function makeCustomerInstanced(count) {
   group.add(shadow);
 
   // dados por cliente (índice lógico); setCount distribui cada um na malha do seu bicho
-  const mats = new Float32Array(count * 16), cols = new Float32Array(count * 3), kind = new Uint8Array(count), isVip = new Uint8Array(count);
+  const mats = new Float32Array(count * 16), cols = new Float32Array(count * 3), kind = new Uint8Array(count), isVip = new Uint8Array(count), pose = new Uint8Array(count);
   const used = [0, 0, 0];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
   const qr = new THREE.Quaternion(), qz = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1);
@@ -725,14 +932,16 @@ export function makeCustomerInstanced(count) {
         for (let j = 0; j < 16; j++) a[k * 16 + j] = mats[i * 16 + j];
         for (let j = 0; j < 3; j++) b[k * 3 + j] = cols[i * 3 + j];
         im.geometry.attributes.aVip.array[k] = isVip[i];
+        im.geometry.attributes.aPose.array[k] = pose[i];
       }
       species.forEach((im, s) => {
         im.count = used[s];
-        im.instanceMatrix.needsUpdate = im.instanceColor.needsUpdate = im.geometry.attributes.aVip.needsUpdate = true;
+        im.instanceMatrix.needsUpdate = im.instanceColor.needsUpdate = im.geometry.attributes.aVip.needsUpdate = im.geometry.attributes.aPose.needsUpdate = true;
       });
       shadow.count = n; shadow.instanceMatrix.needsUpdate = true;
     },
-    set(i, x, z, hop = 0, rotY = 0, scale = 1, roll = 0, hidden = false) {
+    set(i, x, z, hop = 0, rotY = 0, scale = 1, roll = 0, hidden = false, carry = false) {
+      pose[i] = carry ? 1 : 0;
       q.setFromAxisAngle(Y, rotY); sc.setScalar(scale);
       qr.copy(q).multiply(qz.setFromAxisAngle(Z, roll));   // balanço do passo (a sombra não inclina)
       m.compose(pos.set(x, hop, z), qr, sc).toArray(mats, i * 16);
@@ -751,7 +960,8 @@ export function makeCustomerInstanced(count) {
 }
 
 // ---------- clientes raros (1 malha por vez = 1 draw call) e álbum ----------
-// acessórios: a cabeça dos três bichos fica em y ~0.98, topo em ~1.2
+// acessórios: desenhados para uma cabeça em y ~0.98 de raio ~0.23; refit() os ajusta à cabeça de cada bicho
+const HEADS = { penguin: 0.95, seal: 0.95, bear: 0.98 };
 function accessory(kind, c) {
   const ring = (y, r, col) => torus(r, 0.03, col, { rx: Math.PI / 2, y }, 4, 12);
   switch (kind) {
@@ -772,9 +982,12 @@ export function makeRareCustomer(def) {
   if (!rareGeos.has(def.id)) {
     const C = { penguin: def.coat, penguinBelly: def.belly, seal: def.coat, sealLight: def.belly, bear: def.coat, bearLight: def.belly };
     const body = def.species === 'penguin' ? penguinGeo(C, def.scarf, false) : def.species === 'seal' ? sealGeo(C, def.scarf, false) : bearGeo(C, def.scarf, false, false);
-    rareGeos.set(def.id, merge([body, ...accessory(def.acc, def.accColor).map(g => tagged(g))]));
+    const acc = refit(accessory(def.acc, def.accColor), 0.98, HEADS[def.species], 1.22);
+    rareGeos.set(def.id, merge([body, ...headParts(acc).map(g => tagged(g))]));
   }
-  const m = new THREE.Mesh(rareGeos.get(def.id), vstd(0.8, { side: THREE.DoubleSide }));
+  // userData.carry: a fila liga quando o raro sai com a comida; como avatar, olha a pilha do jogador
+  const m = new THREE.Mesh(rareGeos.get(def.id));
+  alive(m, 0.8, () => !!m.userData.carry || (!!m.parent && !m.parent.isScene && m.parent.children.some(o => o.userData.kind)), { side: THREE.DoubleSide });
   m.frustumCulled = false;
   return m;
 }
@@ -847,18 +1060,43 @@ export function makeTank(w, d, fishCount = 160) {
   oval.add(mesh(merge(rim), vstd(0.85), 0, 0, 0, false));
   // peixes rondando à flor d'água
   const n = Math.round(fishCount / 2);
-  const fish = new THREE.InstancedMesh(rawFishGeo, rawFishMat, n);
+  const fish = new THREE.InstancedMesh(rawFishGeo, liveFishMat, n);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
+  const jumpers = [];   // os 3 primeiros saltam de vez em quando
   for (let i = 0; i < n; i++) {
     const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * R * 0.68, depth = rnd();
     p.set(Math.cos(a) * r, 0.02 + depth * 0.09, Math.sin(a) * r);
-    q.setFromAxisAngle(Y, Math.atan2(p.z, -p.x) + (rnd() - 0.5) * 0.7);
-    fish.setMatrixAt(i, m.compose(p, q, s.setScalar(0.62 + rnd() * 0.24)));
+    const yaw = Math.atan2(p.z, -p.x) + (rnd() - 0.5) * 0.7, size = 0.62 + rnd() * 0.24;
+    q.setFromAxisAngle(Y, yaw);
+    fish.setMatrixAt(i, m.compose(p, q, s.setScalar(size)));
     const b = 0.45 + depth * 0.65;
     fish.setColorAt(i, c.setRGB(b * 0.85, b, b * 1.05));
+    if (i < 3) jumpers.push({ x: p.x, y: p.y, z: p.z, yaw, size, color: c.clone(), period: 2.9 + i * 1.3, off: i * 1.7 });
   }
   fish.frustumCulled = false;
-  fish.onBeforeRender = () => { fish.rotation.y = performance.now() * 0.00012; fish.updateMatrixWorld(); };
+  // anéis de respingo na saída e na volta de cada salto
+  const ripples = new THREE.InstancedMesh(new THREE.RingGeometry(0.3, 0.42, 16).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xdff8ff, transparent: true, opacity: 0.75, depthWrite: false, toneMapped: false }), jumpers.length);
+  ripples.frustumCulled = false; ripples.renderOrder = 2;
+  const qp = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), white = new THREE.Color(1, 1, 1), JUMP = 0.85;
+  fish.onBeforeRender = () => {
+    const t = tickClock();
+    fish.rotation.y = t * 0.12; fish.updateMatrixWorld();
+    jumpers.forEach((j, i) => {
+      const u = (t + j.off) % j.period, k = u / JUMP, up = k < 1 ? Math.sin(Math.PI * k) : 0;
+      // avança no ar, com o focinho subindo e depois mergulhando
+      const d = k < 1 ? (k - 0.5) * 0.7 : -0.35;
+      p.set(j.x + Math.sin(j.yaw) * d * up, j.y + up * 1.15, j.z + Math.cos(j.yaw) * d * up);
+      q.setFromAxisAngle(Y, j.yaw).multiply(qp.setFromAxisAngle(X, k < 1 ? (k - 0.5) * 1.9 : 0));
+      fish.setMatrixAt(i, m.compose(p, q, s.setScalar(j.size * (1 + up * 0.35))));
+      fish.setColorAt(i, up ? white : j.color);
+      const splash = k < 0.45 ? k / 0.45 : k >= 1 && k < 1.55 ? (k - 1) / 0.55 : -1;
+      p.set(j.x, 0.13, j.z);
+      ripples.setMatrixAt(i, m.compose(p, q.identity(), s.setScalar(splash < 0 || fish.count <= i ? 0 : 0.5 + splash * 1.2)));
+    });
+    fish.instanceMatrix.needsUpdate = fish.instanceColor.needsUpdate = ripples.instanceMatrix.needsUpdate = true;
+  };
+  fish.add(ripples);
   oval.add(fish);
   // anel de alerta (só entra no desenho quando pisca)
   const am = new THREE.MeshBasicMaterial({ color: 0xff4a5e, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
@@ -948,7 +1186,7 @@ export function makeFirePit() {
   };
 }
 
-let crateIconTex = null, stallCount = 0;
+let stallCount = 0;
 /** Barraca de entrega: caixote raso de madeira clara com toldo listrado nos fundos (cor da fila).
  *  { group, w, d, h, setAlert } */
 export function makeCrate(w = 2.0, d = 1.4, h = 0.45, color = T.scarves[stallCount++ % T.scarves.length][0]) {
@@ -975,18 +1213,13 @@ export function makeCrate(w = 2.0, d = 1.4, h = 0.45, color = T.scarves[stallCou
     parts.push(bake(new THREE.CylinderGeometry(sw / 2, sw / 2, 0.05, 8, 1, false, -Math.PI / 2, Math.PI), c, { rx: Math.PI / 2, x, y: ay - 0.16, z: az + 0.34 }));   // barrado
   }
   parts.push(capsule(0.08, w + 0.2, config.world.capColor, { rz: Math.PI / 2, y: ay + 0.19, z: az - 0.33 }, 3, 7));   // neve no alto do toldo (país: ripa colorida)
+  // placa da frente: a comida pronta em 3D sobre um medalhão, fundida na barraca (sem draw extra)
+  const py = fy + sh + 0.03;
+  parts.push(cyl(0.25, 0.25, 0.035, '#14264a', { rx: Math.PI / 2, y: py, z: d / 2 + 0.012 }, 20), torus(0.248, 0.022, '#ffffff', { y: py, z: d / 2 + 0.032 }, 5, 24),
+    cookedFishGeo.clone().rotateY(Math.PI / 2).rotateX(Math.PI / 2).scale(0.38, 0.38, 0.38).translate(-0.015, py, d / 2 + 0.06));
   const group = new THREE.Group();
-  const cm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, emissive: 0xff1010, emissiveIntensity: 0 });
+  const cm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, emissive: 0xff1010, emissiveIntensity: 0, side: THREE.DoubleSide });
   group.add(mesh(merge(parts), cm, 0, 0, 0, true));
-  if (!crateIconTex) {
-    const cv = canvas(128), g = cv.getContext('2d');
-    disc(g, 64, 64, 58, '#14264a', '#ffffff', 7);
-    cookedIcon(g, 68, 64, 44);
-    crateIconTex = canvasTex(cv);
-  }
-  const decal = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.44), new THREE.MeshBasicMaterial({ map: crateIconTex, transparent: true, toneMapped: false }));
-  decal.position.set(0, fy + sh + 0.02, d / 2 + 0.008);
-  group.add(decal);
   /** pisca vermelho: level 0..1 */
   return { group, w, d, h, setAlert(level) { cm.emissiveIntensity = level * 0.9; } };
 }
@@ -1135,7 +1368,7 @@ export function makeOven() {
     ...[0, 1, 2, 3].map(i => { const a = i * Math.PI / 2; return ball(0.13, i % 2 ? '#ffd04a' : '#1f9c94', { sx: 1.5, sy: 0.6, sz: 0.25, rz: a, x: Math.cos(a) * 0.19, y: Math.sin(a) * 0.19 }, 8, 6); }),
     ball(0.07, '#ff8a5b', { z: 0.03 }, 8, 6),
   ];
-  valve.add(mesh(merge(vparts), vstd(0.5), 0, 0, 0, true));
+  valve.add(mesh(merge(vparts), vstd(0.5)));   // sem sombra: 1 draw a menos por forno
   group.add(valve);
   return {
     group, valve,
@@ -1175,7 +1408,7 @@ const KITCHENS = {
   japao(parts, up) {   // bancada de corte, sem fogo; melhorada: cortina e lanternas
     parts.push(rbox(1.75, 0.11, 0.98, '#e8bd7c', { y: 0.7 }, 0.03), rbox(1.62, 0.3, 0.86, '#7a4a30', { y: 0.5 }, 0.04));
     for (const x of [-0.72, 0.72]) for (const z of [-0.34, 0.34]) parts.push(cyl(0.07, 0.08, 0.4, '#5a3a2a', { x, y: 0.2, z }, 7));
-    parts.push(rbox(0.72, 0.05, 0.6, '#f8e8c8', { x: -0.42, y: 0.78 }, 0.015), bake(rawFishGeo.clone(), (x, y, z, c) => c.set(FISH_RAW[1]).lerp(_k.set(FISH_RAW[0]), x > 0 ? 0.6 : 0), { sx: 0.65, sy: 0.65, sz: 0.65, ry: Math.PI / 2, x: -0.42, y: 0.87 }),
+    parts.push(rbox(0.72, 0.05, 0.6, '#f8e8c8', { x: -0.42, y: 0.78 }, 0.015), rawFishGeo.clone().scale(0.62, 0.62, 0.62).rotateY(Math.PI / 2).translate(-0.42, 0.87, 0),
       rbox(0.4, 0.02, 0.09, '#e8eef6', { ry: 0.25, x: -0.36, y: 0.82, z: 0.36 }, 0.005), rbox(0.18, 0.05, 0.08, '#3a2a22', { ry: 0.25, x: -0.07, y: 0.82, z: 0.29 }, 0.015),
       cyl(0.25, 0.21, 0.2, '#a86f3c', { x: 0.55, y: 0.86, z: -0.18 }, 14), dome(0.22, '#fffaf0', { sy: 0.55, x: 0.55, y: 0.95, z: -0.18 }, 12, 4),
       torus(0.23, 0.025, '#5a3a2a', { rx: Math.PI / 2, x: 0.55, y: 0.83, z: -0.18 }, 4, 14));
@@ -1268,39 +1501,102 @@ export function makeConveyor(path, width = 1.3, lift = 0) {
   const group = new THREE.Group();
   const mkTex = (fast) => cachedTex('belt' + fast, () => {
     const cv = canvas(128), g = cv.getContext('2d');
-    g.fillStyle = fast ? '#f57c35' : '#2a86b8'; g.fillRect(0, 0, 128, 128);
-    g.fillStyle = fast ? '#14264a' : '#a7eef0'; g.fillRect(0, 0, 128, 11); g.fillRect(0, 117, 128, 11);
-    g.fillStyle = 'rgba(255,255,255,.14)'; for (let x = 0; x < 128; x += 32) g.fillRect(x, 11, 4, 106);   // gomos
-    g.strokeStyle = fast ? '#fff6e6' : '#d8fbfb'; g.lineWidth = 9; g.lineCap = 'round'; g.lineJoin = 'round';
-    for (const x of fast ? [26, 74] : [50]) { g.beginPath(); g.moveTo(x, 40); g.lineTo(x + 24, 64); g.lineTo(x, 88); g.stroke(); }
+    g.fillStyle = fast ? '#ee7430' : '#2f93c4'; g.fillRect(0, 0, 128, 128);
+    for (let x = 0; x < 128; x += 16) {   // gomos de borracha: sulco escuro e quina clara
+      g.fillStyle = 'rgba(10,25,60,.28)'; g.fillRect(x, 0, 4, 128);
+      g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(x + 4, 0, 3, 128);
+    }
+    g.fillStyle = 'rgba(10,25,60,.35)'; g.fillRect(0, 0, 128, 9); g.fillRect(0, 119, 128, 9);
+    g.strokeStyle = fast ? '#fff6e6' : '#e2fdff'; g.lineWidth = 11; g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const x of fast ? [24, 76] : [50]) { g.beginPath(); g.moveTo(x, 40); g.lineTo(x + 26, 64); g.lineTo(x, 88); g.stroke(); }
     return canvasTex(cv, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
   });
-  const segs = [], pts = path.map(p => new THREE.Vector3(p.x, 0, p.z));
+  const top = lift > 0 ? lift + 0.12 : 0.17, hw = width / 2 - 0.1, rw = 0.1, R = 0.1;
+  // caminho com os cantos (90°) arredondados; cada ponto guarda a distância percorrida s
+  const pts = path.map(p => new THREE.Vector3(p.x, 0, p.z)), line = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const P = pts[i], d1 = P.clone().sub(pts[i - 1]), d2 = pts[i + 1].clone().sub(P);
+    const t = Math.min(width * 0.58, d1.length() / 2, d2.length() / 2);
+    d1.normalize(); d2.normalize();
+    const a = P.clone().addScaledVector(d1, -t), c = a.clone().addScaledVector(d2, t);
+    const va = a.clone().sub(c), vb = P.clone().addScaledVector(d2, t).sub(c);
+    for (let k = 0; k <= 18; k++) { const th = k / 18 * Math.PI / 2; line.push(c.clone().addScaledVector(va, Math.cos(th)).addScaledVector(vb, Math.sin(th))); }   // cantos lisos (setas sem serrilhar)
+  }
+  line.push(pts[pts.length - 1]);
+  const way = [];
   let length = 0;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i], b = pts[i + 1], len = a.distanceTo(b);
-    const mat = new THREE.MeshBasicMaterial({ map: mkTex(false).clone(), toneMapped: false });
-    mat.map.needsUpdate = true; mat.map.repeat.set(len / width, 1);
-    const m = new THREE.Mesh(new RoundedBoxGeometry(len, 0.1, width, 2, 0.04), mat);
-    m.position.set((a.x + b.x) / 2, 0.06 + lift, (a.z + b.z) / 2);
-    m.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
-    group.add(m); segs.push({ m, len, a, b }); length += len;
+  for (let i = 0; i < line.length; i++) {
+    if (i) { const d = line[i].distanceTo(line[i - 1]); if (d < 1e-4) continue; length += d; }
+    way.push({ p: line[i], s: length });
   }
-  if (lift > 0) {   // esteira elevada: pés a cada ~2 u
-    const legs = [], leg = (x, z) => legs.push(cyl(0.07, 0.1, lift, '#24395c', { x, y: lift / 2, z }, 7));
-    for (const sg of segs) {
-      const n = Math.max(1, Math.round(sg.len / 2));
-      for (let k = 0; k <= n; k++) { const t = k / n; leg(sg.a.x + (sg.b.x - sg.a.x) * t, sg.a.z + (sg.b.z - sg.a.z) * t + width / 2 - 0.1); leg(sg.a.x + (sg.b.x - sg.a.x) * t, sg.a.z + (sg.b.z - sg.a.z) * t - width / 2 + 0.1); }
+  // direção e lateral de cada ponto
+  way.forEach((w, i) => {
+    const d = way[Math.min(way.length - 1, i + 1)].p.clone().sub(way[Math.max(0, i - 1)].p).normalize();
+    Object.assign(w, { x: w.p.x, z: w.p.z, dx: d.x, dz: d.z });
+  });
+  /** fita ao longo do caminho: liga o ponto lateral a = [desvio, y] ao b = [desvio, y]; y null = altura da amostra */
+  const strip = (list, a, b, color) => {
+    const pos = [], uv = [], idx = [];
+    list.forEach((w, i) => {
+      for (const [o, y] of [a, b]) pos.push(w.x - w.dz * o, y ?? w.y, w.z + w.dx * o);
+      uv.push(w.s / width, 0, w.s / width, 1);
+      if (i) { const v = i * 2 - 2; idx.push(v, v + 1, v + 2, v + 2, v + 1, v + 3); }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return color ? bake(g, color) : g;
+  };
+  // faixa: parte reta em cima e, nas pontas, dando a volta por cima do rolete
+  const A = way[0], Z = way[way.length - 1], wrap = (w, sign) => [1, 2, 3, 4, 5].map(k => {
+    const th = k / 5 * Math.PI * 0.75;
+    return { x: w.x + sign * w.dx * R * Math.sin(th), z: w.z + sign * w.dz * R * Math.sin(th), dx: w.dx, dz: w.dz, y: top - R * (1 - Math.cos(th)), s: w.s + sign * R * th };
+  });
+  const run = [...wrap(A, -1).reverse(), ...way.map(w => ({ ...w, y: top })), ...wrap(Z, 1)];
+  const beltMat = new THREE.MeshStandardMaterial({ map: mkTex(false).clone(), roughness: 0.75, side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0.12 });
+  beltMat.map.needsUpdate = true; beltMat.emissiveMap = beltMat.map;
+  const belt = new THREE.Mesh(strip(run, [-hw, null], [hw, null]), beltMat);
+  belt.receiveShadow = true;
+  // carcaça: bordas, roletes com eixo, apoios (tudo fundido: 1 draw)
+  const parts = [], base = lift > 0 ? top - 0.17 : 0, lip = top + 0.075, o = hw + rw;
+  for (const k of [-1, 1]) {
+    parts.push(strip(way, [k * hw, lip], [k * o, lip], '#cdeeff'));                                        // friso claro
+    parts.push(k > 0 ? strip(way, [o, lip], [o, base], '#2b4470') : strip(way, [-o, base], [-o, lip], '#2b4470'));   // lado de fora
+    parts.push(k > 0 ? strip(way, [hw, top - 0.02], [hw, lip], '#5b7bb0') : strip(way, [-hw, lip], [-hw, top - 0.02], '#5b7bb0'));
+  }
+  if (lift > 0) parts.push(strip(way, [o, base], [-o, base], '#1d3158'));                                  // fundo
+  for (const [w, sign] of [[A, -1], [Z, 1]]) {
+    const ry = Math.atan2(-w.dz, w.dx), at = (y, color, r, len, seg) => cyl(r, r, len, color, { rx: Math.PI / 2, ry, x: w.x, y, z: w.z }, seg);
+    parts.push(at(top - R, '#9aa8c0', R - 0.012, width + 0.07, 12), at(top - R, '#ff9a48', 0.045, width + 0.15, 8));
+    for (const k of [-1, 1]) parts.push(ball(0.07, '#cdeeff', { sy: 0.8, x: w.x - w.dz * k * (hw + rw / 2), y: lip - 0.015, z: w.z + w.dx * k * (hw + rw / 2) }, 8, 6),
+      rbox(0.1, lip - base, rw + 0.012, '#2b4470', { ry: -Math.atan2(w.dz, w.dx), x: w.x - w.dz * k * (hw + rw / 2), y: (lip + base) / 2 - 0.01, z: w.z + w.dx * k * (hw + rw / 2) }, 0.02));
+  }
+  const n = Math.max(1, Math.round((length - 0.4) / 1.5));
+  for (let k = 0; k <= n; k++) {   // apoios igualmente espaçados
+    const s = 0.2 + (length - 0.4) * k / n;
+    let i = 1;
+    while (i < way.length - 1 && way[i].s < s) i++;
+    const a = way[i - 1], b = way[i], f = clamp01((s - a.s) / (b.s - a.s)), x = a.x + (b.x - a.x) * f, z = a.z + (b.z - a.z) * f;
+    const dx = (b.x - a.x) / (b.s - a.s), dz = (b.z - a.z) / (b.s - a.s), ry = -Math.atan2(dz, dx);
+    for (const side of [-1, 1]) {
+      const off = side * (lift > 0 ? hw + 0.02 : o + 0.03), px = x - dz * off, pz = z + dx * off;
+      if (lift > 0) parts.push(cyl(0.055, 0.075, base, '#24395c', { x: px, y: base / 2, z: pz }, 8), rbox(0.2, 0.05, 0.2, '#5b7bb0', { ry, x: px, y: 0.025, z: pz }, 0.02));
+      else parts.push(rbox(0.22, 0.1, 0.13, '#5b7bb0', { ry, x: px, y: 0.05, z: pz }, 0.025));
     }
-    group.add(mesh(merge(legs), vstd(0.6), 0, 0, 0, true));
+    if (lift > 0) parts.push(rbox(0.07, 0.06, 2 * hw, '#24395c', { ry, x, y: base * 0.4, z }, 0.015));   // travessa
   }
+  group.add(belt, mesh(merge(parts), vstd(0.7, { side: THREE.DoubleSide }), 0, 0, 0, lift > 0));
   return {
     group, length,
-    setStyle(st) { for (const sg of segs) { const t = mkTex(st === 'hazard').clone(); t.repeat.set(sg.len / width, 1); t.needsUpdate = true; sg.m.material.map = t; sg.m.material.needsUpdate = true; } },
-    scroll(off) { for (const sg of segs) sg.m.material.map.offset.x = -off / width; },
+    setStyle(st) { const t = mkTex(st === 'hazard').clone(); t.needsUpdate = true; beltMat.map = beltMat.emissiveMap = t; },
+    scroll(off) { beltMat.map.offset.x = -off / width; },
     pointAt(s, out) {
-      for (const sg of segs) { if (s <= sg.len) return out.lerpVectors(sg.a, sg.b, s / sg.len); s -= sg.len; }
-      return out.copy(pts[pts.length - 1]);
+      let i = 1;
+      while (i < way.length - 1 && way[i].s < s) i++;
+      const a = way[i - 1], b = way[i];
+      return out.lerpVectors(a.p, b.p, clamp01((s - a.s) / (b.s - a.s)));
     },
   };
 }
@@ -1468,7 +1764,8 @@ export function makeChest() {
   const G = getChestGeo(), group = new THREE.Group(), mat = vstd(0.75);
   const lid = mesh(G.lid, mat, 0, G.H + 0.03, -G.D / 2);
   const tag = makeTag(1.5); tag.sprite.position.set(0, 1.25, 0);
-  group.add(mesh(G.box, mat, 0, 0, 0, true), lid, tag.sprite);
+  group.add(mesh(G.box, mat), lid, tag.sprite);
+  contact(group, 1.5);   // sombra de contato no lugar da sombra projetada (1 draw a menos por baú)
   return { group, set(open, full, text) {
     lid.rotation.x = -1.7 * open;
     tag.sprite.visible = full;
@@ -1480,7 +1777,8 @@ export function makeChest() {
 function makeClerk() {
   const K = config.register.clerk, O = T.otter, group = new THREE.Group(), body = new THREE.Group(), arms = new THREE.Group();
   const cap = [dome(0.2, K.vest, { sy: 0.8, y: 1.17 }), rbox(0.22, 0.035, 0.18, K.vest, { y: 1.19, z: 0.22 }, 0.012), ball(0.045, T.coin.gold, { y: 1.25, z: 0.18 }, 8, 6)];
-  body.add(mesh(merge(otterParts(K.vest, cap, false)), vstd(0.75), 0, 0, 0, true));
+  body.add(alive(mesh(rigged(otterParts(K.vest, cap, false)), null, 0, 0, 0, true)));
+  contact(group, 1.0);
   arms.position.set(0, 0.72, 0.08);   // ombros
   arms.add(mesh(merge([-1, 1].flatMap(s => [
     capsule(0.065, 0.26, O.fur, { rx: Math.PI / 2, x: s * 0.22, z: 0.18 }, 2, 6),
@@ -1607,10 +1905,10 @@ export function makeLumberjack() {
   const red = '#df3f6e';
   const hat = [dome(0.23, red, { sy: 0.9, y: 1.14 }), ball(0.06, '#fff6e6', { y: 1.37 }, 6, 5),
     ...[-1, 1].map(s => rbox(0.06, 0.18, 0.14, red, { x: s * 0.23, y: 1.08 }, 0.02))];
-  body.add(mesh(merge(otterParts(T.otter.vestLumber, hat)), vstd(0.75), 0, 0, 0, true));
   const pile = new THREE.InstancedMesh(getLogGeo(), vstd(0.9), 8);
   pile.count = 0; pile.frustumCulled = false;
-  body.add(pile);
+  body.add(alive(mesh(rigged(otterParts(T.otter.vestLumber, hat)), null, 0, 0, 0, true), 0.75, () => pile.count > 0), pile);
+  contact(group, 1.0);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(0.8, 0.8, 0.8), p = new THREE.Vector3();
   return { group, body, setCarry(n) {
     for (let i = 0; i < n; i++) pile.setMatrixAt(i, m.compose(p.set(0, 0.5 + i * 0.2, -0.46), q, s));

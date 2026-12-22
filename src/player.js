@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { config } from './config.js';
-import { makePlayer, makeRareCustomer, makeCountBadge, makeZoneRing } from './models.js';
+import { makePlayer, makeRareCustomer, makeCountBadge, makeZoneRing, makeStackInstances, celebrate } from './models.js';
 import { speedBonus } from './village.js';
 import { album, avatarDef, original } from './album.js';
 
@@ -25,19 +25,28 @@ const KINDS = Object.keys(config.stackKinds);
 const items = Object.fromEntries(KINDS.map(k => [k, []]));
 const pend = Object.fromEntries(KINDS.map(k => [k, 0]));   // itens em voo até a pilha
 const carried = () => KINDS.filter(k => items[k].length + pend[k] > 0);
+// desenho das pilhas: 1 InstancedMesh por tipo. Os itens continuam filhos de body (posição e voos), só que invisíveis.
+const CAP = 64, drawn = Object.fromEntries(KINDS.map(k => [k, makeStackInstances(k, CAP)]));
+body.add(...Object.values(drawn));
+function sync(k) {
+  const im = drawn[k];
+  im.count = Math.min(CAP, items[k].length);
+  for (let i = 0; i < im.count; i++) { const m = items[k][i]; m.updateMatrix(); im.setMatrixAt(i, m.matrix); }
+  im.instanceMatrix.needsUpdate = true;
+}
 export const stack = {
   count: k => items[k].length,
   top: k => items[k][items[k].length - 1],
   push(mesh) {
     const k = mesh.userData.kind;
     if (pend[k] > 0) pend[k]--;
-    items[k].push(mesh); body.add(mesh); place(k, items[k].length - 1, carried()); return mesh;
+    items[k].push(mesh); body.add(mesh); mesh.visible = false; place(k, items[k].length - 1, carried()); sync(k); return mesh;
   },
   /** cabe mais um item do tipo `k` (considera itens em voo)? cada tipo tem a própria capacidade */
   canAccept: (k, cap) => items[k].length + pend[k] < cap,
   /** reserva um slot para um item em voo; devolve o índice de destino na coluna do tipo */
   reserve: k => items[k].length + pend[k]++,
-  pop(k) { const m = items[k].pop(); if (m) body.remove(m); return m; },
+  pop(k) { const m = items[k].pop(); if (m) { body.remove(m); m.visible = true; sync(k); } return m; },
   /** posição local do slot i da coluna `k` (para voos até a pilha); um tipo só = centralizado */
   slotLocal(i, out, k, cols = carried()) {
     const h = k === 'money' ? config.moneyItemHeight : config.stackItemHeight;
@@ -67,6 +76,7 @@ export function init(ctx) {
   group.position.set(config.playerStart.x, 0, config.playerStart.z);
   body.scale.setScalar(config.scale.player);   // só a malha (pilha inclusa); group/posição/zonas não mudam
   ctx.scene.add(group);
+  for (const e of ['padBought', 'levelUp', 'albumNew']) ctx.state.on(e, celebrate);   // todos comemoram
 }
 
 export function update(dt, ctx) {
@@ -99,9 +109,12 @@ export function update(dt, ctx) {
   badge.set(held.map(k => [items[k].length, config.stackKinds[k][1]]));
   // balanço da pilha: aumenta com a altura
   sway += ((input.active ? 1 : 0) - sway) * Math.min(1, dt * 8);
-  for (const k of held) items[k].forEach((m, i) => {
-    place(k, i, cols);
-    m.position.x += Math.sin(t * 0.5 + i * 0.4) * config.stackSway * (i + 1) * sway;
-    m.rotation.z = Math.sin(t * 0.5 + i * 0.4) * 0.08 * sway;
-  });
+  for (const k of held) {
+    items[k].forEach((m, i) => {
+      place(k, i, cols);
+      m.position.x += Math.sin(t * 0.5 + i * 0.4) * config.stackSway * (i + 1) * sway;
+      m.rotation.z = Math.sin(t * 0.5 + i * 0.4) * 0.08 * sway;
+    });
+    sync(k);
+  }
 }

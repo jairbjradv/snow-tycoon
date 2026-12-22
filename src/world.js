@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { config } from './config.js';
-import { makeGround, makeFence, makeScenery, makeLights, makeIceWall, makeDecor, makeVillageDecor } from './models.js';
+import { makeGround, makeFence, makeScenery, makeLights, makeIceWall, makeDecor, makeVillageDecor, makeContactShadows } from './models.js';
 import { look } from './village.js';
 import { motion } from './feel.js';
 
@@ -86,6 +86,7 @@ export function init(ctx) {
   wall2 = makeIceWall(W.iceWall2);
   decor = makeDecor(W, fence.userData.pts);
   scene.add(wall.group, wall2.group, decor.group);
+  scene.add(makeContactShadows());   // sombra de contato dos personagens (1 draw)
   ctx.state.on('padBought', e => {
     if (!motion.reduce) { shakeT = C.shakeTime; buyT = config.juice.buyZoomTime; }
     if (e.unlock.includes('expand')) { meltT = 0; zoomTarget = C.expandZoom; }   // muro de gelo some, câmera afasta

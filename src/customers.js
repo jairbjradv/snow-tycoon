@@ -213,13 +213,15 @@ export function update(dt, ctx) {
     const hop = c.moving ? Math.abs(Math.sin(c.walk)) * Q.hop : 0;
     const roll = c.moving ? Math.sin(c.walk) * Q.roll : Math.sin(time * Q.swayFreq + c.phase) * Q.sway;
     const sc = (c.vip ? config.vip.scale : 1) * config.scale.customer;
-    crowd.set(i, c.x, c.z, hop, c.ry, c.rare ? config.rares.scale * config.scale.customer : sc, roll, !!c.rare);
+    const served = c.state === 'leaving' && !c.angry;   // sai segurando a comida
+    crowd.set(i, c.x, c.z, hop, c.ry, c.rare ? config.rares.scale * config.scale.customer : sc, roll, !!c.rare, served);
     if (c.rare) {
+      c.mesh.userData.carry = served;
       c.mesh.position.set(c.x, hop, c.z); c.mesh.rotation.set(0, c.ry, roll, 'YXZ'); c.mesh.scale.setScalar(config.rares.scale * config.scale.customer);
       c.star.position.set(c.x + 0.55, 1.75 + Math.sin(time * 4) * 0.08, c.z);
     }
     if (colorsDirty) crowd.setVariant(i, c.variant, c.cr.cfg.palette, c.vip ? config.vip : null);
-    if (c.state === 'leaving' && !c.angry) {
+    if (served) {
       fp.set(c.x + Math.sin(c.ry) * Q.fishFwd * sc, Q.fishY * sc + hop, c.z + Math.cos(c.ry) * Q.fishFwd * sc);
       fq.setFromAxisAngle(UP, c.ry);
       carried.setMatrixAt(nf++, fm.compose(fp, fq, fs.setScalar(Q.fishScale * sc)));
