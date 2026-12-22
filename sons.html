@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Snow Tycoon: sons</title>
+<link rel="icon" type="image/svg+xml" href="icons/icone.svg">
+<style>
+  body { margin: 0; padding: 16px 14px 32px; background: #0d1638; color: #fff6e6; font: 16px/1.4 system-ui, sans-serif; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 18px 0 8px; color: #ffcb3d; }
+  p { margin: 0 0 8px; opacity: .85; }
+  div { display: flex; flex-wrap: wrap; gap: 8px; }
+  button { min-height: 46px; padding: 0 14px; border: 2px solid #14264a; border-radius: 23px; background: #cfe0ea; color: #14264a; font: 700 15px system-ui, sans-serif; cursor: pointer; }
+  button[aria-pressed="true"] { background: #ff8a5b; }
+  a { color: #8fd6ff; }
+</style>
+</head>
+<body>
+<h1>Sons do Snow Tycoon</h1>
+<p>Escolha o destino, toque a música e os efeitos. Nada aqui mexe no seu jogo salvo. <a href="./">Voltar ao jogo</a></p>
+<p>No iPhone, deixe a chave lateral de silencioso desligada.</p>
+<h2>Destino</h2><div id="destinos"></div>
+<h2>Música</h2><div><button id="musica" aria-pressed="false">▶ Tocar música</button></div>
+<h2>Efeitos</h2><div id="efeitos"></div>
+<script type="module" src="sons.js"></script>
+</body>
+</html>

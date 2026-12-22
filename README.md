@@ -57,7 +57,7 @@ Ao comprar o último pad (e aos 5 min) cai uma chuva de moedas. Com tudo comprad
 - Barracas cheias (`config.full`): com 30 por barraca e o ladrilho COZIDO no limite, os chefs param (balão "CHEIO").
 
 ## Sensação
-- Som (`src/audio.js`): WebAudio procedural. Botões no canto sup. esquerdo: alto-falante (mudo) e nota (música); a escolha persiste (`snowTycoon.mute`). Vibração via `navigator.vibrate` (celular). Debug: `window.__audioDebug`.
+- Som (`src/audio.js`; instrumentos em `synth.js`, músicas em `songs.js`, efeitos em `sfx.js`): WebAudio procedural, com música e efeitos por destino. No iPhone, a chave de silencioso cala o jogo. Botões no canto sup. esquerdo: alto-falante (mudo) e nota (música); a escolha persiste (`snowTycoon.mute`). Vibração via `navigator.vibrate` (celular). Debug: `window.__audioDebug`.
 - Save (`src/save.js`): `localStorage` `snowTycoon.save.v1` a cada 5 s e ao sair da aba; melhorias voltam em modo silencioso (`pads.restore`, evento `padRestored`). Reset: botão "Reiniciar jogo" (tela de título e painel 🏆, com confirmação) ou `?reset` na URL.
 - Tutorial (`src/tutorial.js`): seta 3D + dica nos primeiros passos; quem fecha o jogo antes da 1ª compra continua nele ao voltar.
 

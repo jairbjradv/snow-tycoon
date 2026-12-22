@@ -453,7 +453,6 @@ export const config = {
     master: 0.6,            // volume mestre (0..1)
     music: 0.5,             // volume relativo da música ambiente
     musicDefault: true,     // música ligada por padrão
-    tempo: 100,             // bpm da melodia-tema (audio.js)
     lookahead: 1.2,         // s de notas agendadas à frente
     comboWindow: 0.6,       // s entre moedas para contar como combo
     comboMax: 12,           // passos de pitch do combo
