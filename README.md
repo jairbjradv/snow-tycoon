@@ -46,7 +46,7 @@ Ao comprar o último pad (e aos 5 min) cai uma chuva de moedas. Com tudo comprad
 
 ## Sensação
 - Som (`src/audio.js`): WebAudio procedural. Botões no canto sup. esquerdo: alto-falante (mudo) e nota (música); a escolha persiste (`snowTycoon.mute`). Vibração via `navigator.vibrate` (celular). Debug: `window.__audioDebug`.
-- Save (`src/save.js`): `localStorage` `snowTycoon.save.v1` a cada 5 s e ao sair da aba; pads voltam em modo silencioso (`pads.restore`, evento `padRestored`). Reset: botão ↺ (canto inf. direito, 2 toques) ou `?reset` na URL.
+- Save (`src/save.js`): `localStorage` `snowTycoon.save.v1` a cada 5 s e ao sair da aba; pads voltam em modo silencioso (`pads.restore`, evento `padRestored`). Reset: botão "Reiniciar jogo" (tela de título e painel 🏆, com confirmação) ou `?reset` na URL.
 - Tutorial (`src/tutorial.js`): seta 3D + dica nos primeiros passos; não aparece com save carregado.
 
 ## Ajustar números e cores

@@ -5,7 +5,7 @@ import { album, has, albumReward } from './album.js';
 import { setBlocked } from './input.js';
 import { motion, setReduce } from './feel.js';
 import { tut } from './tutorial.js';
-import { save, moveVillage } from './save.js';
+import { save, moveVillage, hasSave, resetGame } from './save.js';
 import { village, look, villageName, starsFor, priceBonus, speedBonus, canMove } from './village.js';
 import { volta, goalText, goalReady, claimGoal, claimAway, daily, dailyReward, claimDaily } from './retention.js';
 
@@ -42,6 +42,10 @@ const CSS = `
 #painel .dias .hoje { background:#ffe27a; outline:3px solid #ff8a5b; }
 #painel .grande { font-size:34px; font-weight:900; color:#8a5a00; margin:8px 0; }
 #painel .nota { margin:6px 0; padding:8px; border-radius:14px; background:#e2f1f8; font-size:14px; text-align:left; }
+#painel.reset { z-index:11; }
+#hud.titulo > #painel { opacity:1 !important; }
+#painel .perigo { background:#fff; color:#b3261e; border:3px solid #b3261e; min-height:60px; margin-top:18px; }
+#painel .cancelar { min-height:68px; font-size:22px; }
 #vila-btn { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom) + 13px); min-height:46px; padding:0 16px; border-radius:23px; border:2px solid #fff3b0; background:linear-gradient(#ffe27a,#ff9a4a); color:#4a1f00; font:900 16px system-ui,sans-serif; white-space:nowrap; pointer-events:auto; cursor:pointer; box-shadow:0 3px 0 #14264a; }
 `;
 
@@ -63,7 +67,10 @@ const VIEWS = {
     const list = config.rares.list, n = list.filter(d => has(d.id)).length, pct = Math.round(config.rares.completeBonus * 100);
     return `<h3>Álbum ${n}/${list.length}</h3><p>Clientes raros aparecem de vez em quando na fila. Cada novidade atendida vale ${coin(albumReward(ctx.state))}.</p><div class="album">${list.map(d => `<div class="${has(d.id) ? 'ok' : ''}"><img alt="" src="${rarePortrait(d, has(d.id))}">${has(d.id) ? d.name : '???'}</div>`).join('')}</div><p>${n === list.length ? `✔ Completo: preço +${pct}% para sempre` : `Complete e ganhe preço +${pct}% para sempre`}</p><button class="larga" data-fechar>Fechar</button>`;
   },
-  metas: () => `<h3>Metas</h3>${volta.goals.map((g, i) => `<div class="meta"><div>${goalText(g)}<div class="barra"><b style="width:${Math.round(100 * g.have / g.need)}%"></b></div><span>${fmt(g.have)}/${fmt(g.need)} · ${coin(g.reward)}</span></div><button data-meta="${i}" ${goalReady(g) ? '' : 'disabled'}>Receber</button></div>`).join('')}<button class="larga" data-calmo style="background:#cfe0ea">Tremida e pulos: ${motion.reduce ? 'reduzidos' : 'ligados'}</button><button class="larga" data-fechar>Fechar</button>`,
+  metas: () => `<h3>Metas</h3>${volta.goals.map((g, i) => `<div class="meta"><div>${goalText(g)}<div class="barra"><b style="width:${Math.round(100 * g.have / g.need)}%"></b></div><span>${fmt(g.have)}/${fmt(g.need)} · ${coin(g.reward)}</span></div><button data-meta="${i}" ${goalReady(g) ? '' : 'disabled'}>Receber</button></div>`).join('')}<button class="larga" data-calmo style="background:#cfe0ea">Tremida e pulos: ${motion.reduce ? 'reduzidos' : 'ligados'}</button><button class="larga" data-fechar>Fechar</button>${hasSave() ? '<button class="larga" data-reiniciar style="background:#cfe0ea">↺ Reiniciar jogo</button>' : ''}`,
+  reset: () => `<h3>Reiniciar o jogo?</h3><p>Você volta para o começo. Será apagado:</p>
+<div class="nota">❌ Moedas<br>❌ Melhorias<br>❌ Vilas e estrelas<br>❌ Álbum<br>❌ Metas<br>❌ Sequência diária</div>
+<p>Não dá para desfazer.</p><button class="larga cancelar" data-fechar>Cancelar</button><button class="larga perigo" data-apagar>Apagar e recomeçar</button>`,
   volta: () => `<h3>Bem-vindo de volta!</h3><p>Os ajudantes continuaram trabalhando enquanto você estava fora.</p><div class="grande">${coin(volta.pending)}</div><button class="larga" data-volta>Receber</button>`,
   diario: () => {
     const { day } = daily();
@@ -76,11 +83,12 @@ function render() {
   if (html !== key) { key = html; box.firstChild.innerHTML = html; }
 }
 
-function open(k) {
+export function open(k) {
   close();
   kind = k; key = '';
   box = document.createElement('div');
   box.id = 'painel';
+  box.className = k;
   box.innerHTML = '<div class="card" role="dialog" aria-modal="true"></div>';
   box.addEventListener('pointerdown', e => e.stopPropagation());   // não inicia o joystick
   box.addEventListener('click', onClick);
@@ -101,6 +109,8 @@ function onClick(e) {
   if (b.dataset.calmo != null) { setReduce(!motion.reduce); render(); return; }
   if (b.dataset.meta != null) { claimGoal(+b.dataset.meta); save(); render(); return; }
   if (b.dataset.mudar != null && moveVillage()) return;   // a página recarrega já na vila nova
+  if (b.dataset.reiniciar != null) { open('reset'); return; }
+  if (b.dataset.apagar != null) { resetGame(); return; }
   if (b.dataset.volta != null) claimAway();
   if (b.dataset.diario != null) claimDaily();
   save(); close();

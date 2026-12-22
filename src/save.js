@@ -13,9 +13,9 @@ import { village, starsFor, canMove } from './village.js';
 
 // Progresso em localStorage (chave versionada). Salva a cada config.save.interval s e em visibilitychange/pagehide.
 // Restaura: dinheiro, renda total, pads (via pads.restore, silencioso), nível, estoques da cozinha, posição e som.
-// ?reset na URL apaga o save. Botão discreto "novo jogo" (2 toques para confirmar).
+// ?reset na URL apaga o save. O botão "Reiniciar jogo" (título e metas, panels.js) usa resetGame().
 const S = config.save;
-let ctx = null, timer = 0, resetting = false, btn = null, armT = null;
+let ctx = null, timer = 0, resetting = false;
 
 export function snapshot() {
   const { state, player } = ctx, p = player.group.position;
@@ -93,20 +93,15 @@ export function restore(d) {
   state.emit('moneyChanged', state.money);
 }
 
-function resetButton() {
-  btn = document.createElement('button');
-  btn.textContent = '↺';
-  btn.title = 'Novo jogo';
-  const rest = 'opacity:.4;background:rgba(20,40,60,.5);color:#fff;width:44px;height:44px;font-size:22px;';
-  btn.style.cssText = `position:absolute;right:10px;bottom:calc(env(safe-area-inset-bottom) + 10px);border-radius:50%;border:1px solid rgba(255,255,255,.5);padding:0;pointer-events:auto;cursor:pointer;${rest}`;
-  btn.addEventListener('pointerdown', e => e.stopPropagation());   // não inicia o joystick
-  btn.addEventListener('click', () => {
-    if (!armT) {   // 1º toque: arma a confirmação por 3 s
-      btn.textContent = 'Apagar?'; btn.style.cssText += ';width:auto;padding:0 14px;border-radius:22px;font-size:15px;font-weight:800;opacity:1;background:#c0392b;';
-      armT = setTimeout(() => { armT = null; btn.textContent = '↺'; btn.style.cssText += ';width:44px;padding:0;border-radius:50%;font-size:22px;opacity:.4;background:rgba(20,40,60,.5);'; }, 3000);
-    } else { clearTimeout(armT); clearSave(); location.reload(); }   // 2º toque: confirma
-  });
-  document.getElementById('hud').appendChild(btn);
+export const hasSave = () => read() !== null;
+
+/** Jogo novo de verdade: apaga todas as chaves do jogo (menos a do som) e recarrega. */
+export function resetGame() {
+  resetting = true;   // o autosave e o pagehide não podem regravar antes do reload
+  try {
+    Object.keys(localStorage).filter(k => k.startsWith('snowTycoon.') && k !== config.audio.muteKey).forEach(k => localStorage.removeItem(k));
+  } catch (e) { /* sem storage */ }
+  location.reload();
 }
 
 export function init(c) {
@@ -120,7 +115,6 @@ export function init(c) {
   }
   const d = read();
   if (d) { restore(d); c.loaded = true; }
-  resetButton();
   watchVersion(save);
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
   window.addEventListener('pagehide', save);

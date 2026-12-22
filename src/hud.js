@@ -6,6 +6,7 @@ import { coinIcon } from './models.js';
 import { fmt } from './state.js';
 import { village, villageName } from './village.js';
 import { motion, spring } from './feel.js';
+import { open as openPanel } from './panels.js';
 
 // Painel: barra superior em 2 linhas (som/dinheiro/nível e estrelas/missão/pilha), pilha de avisos embaixo,
 // toasts no centro e tela de título. A barra é transparente e flutua sobre o cenário (world.js compensa o enquadramento).
@@ -24,6 +25,7 @@ const CSS = `
 #titulo h1 { margin:calc(env(safe-area-inset-top) + 7vh) 12px 0; font-size:min(15vw, 11vh, 92px); line-height:.95; font-weight:900; letter-spacing:-.02em; color:#fff6e6; -webkit-text-stroke:3px #14264a; paint-order:stroke fill; text-shadow:0 6px 0 #14264a, 0 0 26px rgba(95,224,192,.8); }
 #titulo h2 { margin:12px 0 0; padding:5px 18px; border-radius:20px; background:#ff8a5b; color:#14264a; font-size:min(5vw, 22px); font-weight:900; letter-spacing:.12em; }
 #titulo p { margin:auto 0 calc(env(safe-area-inset-bottom) + 12vh); padding:14px 30px; border-radius:30px; background:#fff6e6; color:#14264a; font-size:20px; font-weight:900; box-shadow:0 5px 0 #14264a; animation:pulsa 1.1s ease-in-out infinite alternate; }
+#titulo button { position:absolute; bottom:calc(env(safe-area-inset-bottom) + 2.5vh); min-height:48px; padding:0 22px; border-radius:24px; border:2px solid #fff6e6; background:rgba(16,30,62,.85); color:#fff6e6; font:900 16px system-ui,sans-serif; cursor:pointer; }
 @keyframes pulsa { to { transform:scale(1.08); } }
 `;
 
@@ -104,8 +106,13 @@ function initTitle(ctx, root) {
   const sub = village.n ? `${villageName().toUpperCase()} · ⭐ ${village.stars}` : 'BICHOS DO GELO';
   t.innerHTML = `<h1>Snow<br>Tycoon</h1><h2 style="${village.n ? 'letter-spacing:.02em;font-size:min(4.1vw,20px);padding:6px 12px;white-space:nowrap' : ''}">${sub}</h2><p>Toque para começar</p>`;
   root.classList.add('titulo');
-  const start = () => {
-    if (!ctx.paused) return;
+  if (ctx.loaded) {   // só com progresso salvo
+    const r = el('', t, 'button');
+    r.textContent = '↺ Reiniciar jogo';
+    r.addEventListener('click', e => { e.stopPropagation(); openPanel('reset'); });
+  }
+  const start = e => {
+    if (!ctx.paused || document.getElementById('painel') || e?.target?.tagName === 'BUTTON') return;
     ctx.paused = false;
     root.classList.remove('titulo');
     window.removeEventListener('keydown', start);
