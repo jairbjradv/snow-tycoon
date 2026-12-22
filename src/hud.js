@@ -5,9 +5,10 @@ import { spoil } from './spoil.js';
 import { coinIcon } from './models.js';
 import { fmt } from './state.js';
 import { village, villageName } from './village.js';
+import { motion, spring } from './feel.js';
 
 // Painel: barra superior em 2 linhas (som/dinheiro/nível e estrelas/missão/pilha), pilha de avisos embaixo,
-// toasts no centro e tela de título. No retrato a barra fica acima do canvas (world.js), sem cobrir o cenário.
+// toasts no centro e tela de título. A barra é transparente e flutua sobre o cenário (world.js compensa o enquadramento).
 const NAVY = 'rgba(16,30,62,.82)';
 const coin = (px = 16) => `<img alt="moedas" src="${coinIcon()}" style="width:${px}px;height:${px}px;vertical-align:-0.15em;margin-right:3px">`;
 const el = (css, parent, tag = 'div') => { const d = document.createElement(tag); d.style.cssText = css; parent?.appendChild(d); return d; };
@@ -15,7 +16,8 @@ const el = (css, parent, tag = 'div') => { const d = document.createElement(tag)
 const CSS = `
 #hud { font-family: system-ui, sans-serif; }
 #hudbar { position:absolute; top:0; left:0; right:0; height:calc(env(safe-area-inset-top) + 118px); pointer-events:none; }
-@media (max-aspect-ratio: 4/5) { #hudbar { background:linear-gradient(#0d1638, #1f2f66 70%, #24606e); border-bottom:3px solid #6fe0d6; box-sizing:border-box; } }
+#hudbar::before { content:''; position:absolute; left:0; right:0; top:0; height:calc(env(safe-area-inset-top) * 1.4); background:linear-gradient(rgba(13,22,56,.45), rgba(13,22,56,0)); }
+@media (prefers-reduced-motion: reduce) { #titulo p, #volta-btn i, #album-btn i { animation:none !important; } }
 #hud.titulo > :not(#titulo) { opacity:0 !important; }
 #hudbar .chip { border-radius:12px; background:${NAVY}; color:#fff; font-weight:800; text-align:center; box-sizing:border-box; height:46px; flex:none; width:72px; display:flex; flex-direction:column; justify-content:center; line-height:1.15; }
 #titulo { position:absolute; inset:0; z-index:10; pointer-events:auto; cursor:pointer; display:flex; flex-direction:column; align-items:center; text-align:center; transition:opacity .45s; background:linear-gradient(rgba(13,22,56,.35), rgba(13,22,56,0) 38%, rgba(13,22,56,0) 62%, rgba(13,22,56,.65)); }
@@ -71,6 +73,27 @@ function updateChallenges(dt, { state }) {
 }
 
 let moneyEl, moneyTxt, pileEl, toastEl, toastTimer = 0;
+const J = config.juice, punch = spring(24, 10);
+let shown = 0, target = 0, comboEl, comboN = 0, comboT = 0;
+const comboPunch = spring(28, 11);
+
+// contador de moedas correndo até o valor, chip com squash/stretch e selo de combo (sem criar nada por evento)
+function updateMoney(dt) {
+  if (shown !== target) {
+    shown += (target - shown) * (1 - Math.exp(-J.moneyRoll * dt));
+    if (motion.reduce || Math.abs(target - shown) < 1) shown = target;
+    render(Math.round(shown));
+  }
+  const q = punch.step(dt);
+  const t = q ? `translateX(-50%) scale(${(1 + q).toFixed(3)},${(1 - q * 0.6).toFixed(3)})` : 'translateX(-50%)';
+  if (moneyEl.style.transform !== t) moneyEl.style.transform = t;
+  if (comboT > 0) {
+    comboT -= dt;
+    if (comboT <= 0) { comboN = 0; comboEl.style.opacity = '0'; }
+  }
+  const c = 'translateX(-50%) scale(' + (1 + comboPunch.step(dt)).toFixed(3) + ')';
+  if (comboEl.style.transform !== c) comboEl.style.transform = c;
+}
 let lvEl, lvTxt, lvBar, lvToast, lvTimer = 0, lastLv = '';
 
 // tela de título: toque (ou tecla) começa o jogo e libera o áudio (audio.js escuta o mesmo gesto)
@@ -101,7 +124,8 @@ export function init(ctx) {
   bar.id = 'hudbar';
   root.prepend(bar);   // fica atrás dos botões de som
 
-  moneyEl = el(`position:absolute;top:calc(env(safe-area-inset-top) + 11px);left:50%;transform:translateX(-50%);padding:5px 16px 5px 10px;border-radius:22px;background:${NAVY};border:2px solid #ffcb3d;color:#ffe9a8;font:900 24px system-ui,sans-serif;white-space:nowrap;transition:transform .12s;`, bar);
+  moneyEl = el(`position:absolute;top:calc(env(safe-area-inset-top) + 11px);left:50%;transform:translateX(-50%);padding:5px 16px 5px 10px;border-radius:22px;background:${NAVY};border:2px solid #ffcb3d;color:#ffe9a8;font:900 24px system-ui,sans-serif;white-space:nowrap;`, bar);
+  comboEl = el('position:absolute;left:50%;top:44%;transform:translateX(-50%);padding:2px 12px;border-radius:14px;background:#ff8a5b;border:2px solid #14264a;color:#14264a;font:900 18px system-ui,sans-serif;white-space:nowrap;opacity:0;transition:opacity .2s;pointer-events:none;', root);
   moneyEl.innerHTML = coin(24) + '<span></span>';
   moneyTxt = moneyEl.lastChild;
   // selo de nível: "NV n" + barra fina de progresso até o próximo nível
@@ -118,9 +142,9 @@ export function init(ctx) {
   pileEl.className = 'chip';
 
   // a dica "Pegue peixes no buraco!" é o passo 2 do tutorial.js
-  toastEl = el('position:absolute;top:34%;left:50%;transform:translate(-50%,-50%) scale(.6);padding:8px 26px;border-radius:18px;background:#8ff0e4;border:3px solid #14264a;color:#14264a;font:900 30px system-ui,sans-serif;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;', root);
+  toastEl = el('position:absolute;top:38%;left:50%;transform:translate(-50%,-50%) scale(.6);padding:8px 26px;border-radius:18px;background:#8ff0e4;border:3px solid #14264a;color:#14264a;font:900 30px system-ui,sans-serif;opacity:0;transition:opacity .2s,transform .35s cubic-bezier(.3,1.7,.5,1);pointer-events:none;', root);
   toastEl.textContent = 'NOVO!';
-  lvToast = el('position:absolute;top:23%;left:50%;transform:translate(-50%,-50%) scale(.5);padding:10px 32px;border-radius:24px;background:linear-gradient(#ffe27a,#ff9a4a);color:#4a1f00;font:900 46px system-ui,sans-serif;border:4px solid #fff3b0;text-shadow:0 3px 0 rgba(255,255,255,.55);opacity:0;transition:opacity .25s,transform .35s cubic-bezier(.3,1.6,.5,1);pointer-events:none;white-space:nowrap;', root);
+  lvToast = el('position:absolute;top:30%;left:50%;transform:translate(-50%,-50%) scale(.5);padding:10px 32px;border-radius:24px;background:linear-gradient(#ffe27a,#ff9a4a);color:#4a1f00;font:900 46px system-ui,sans-serif;border:4px solid #fff3b0;text-shadow:0 3px 0 rgba(255,255,255,.55);opacity:0;transition:opacity .25s,transform .35s cubic-bezier(.3,1.6,.5,1);pointer-events:none;white-space:nowrap;', root);
 
   ctx.state.on('levelUp', ({ level }) => {
     lvToast.textContent = `NÍVEL ${level}!`;
@@ -128,12 +152,17 @@ export function init(ctx) {
     clearTimeout(lvTimer);
     lvTimer = setTimeout(() => { lvToast.style.opacity = '0'; lvToast.style.transform = 'translate(-50%,-50%) scale(.5)'; }, 2200);
   });
-  render(ctx.state.money);
+  shown = target = ctx.state.money;
+  render(shown);
   renderPile(ctx);
   ctx.state.on('moneyChanged', v => {
-    render(v);
-    moneyEl.style.transform = 'translateX(-50%) scale(1.15)';
-    setTimeout(() => (moneyEl.style.transform = 'translateX(-50%)'), 120);
+    if (v > target) punch.kick(J.moneyPunch);
+    target = v;
+  });
+  ctx.state.on('moneyCollected', () => {
+    comboN = comboT > 0 ? comboN + 1 : 1; comboT = config.audio.comboWindow;
+    if (comboN < J.combo.min) return;
+    comboEl.textContent = `COMBO x${comboN}`; comboEl.style.opacity = '1'; comboPunch.kick(0.3);
   });
   ctx.state.on('padBought', () => {
     toastEl.style.opacity = '1';
@@ -168,6 +197,7 @@ function renderPile({ player, state }) {
 function render(v) { moneyTxt.textContent = fmt(v); }
 
 export function update(dt, ctx) {
+  updateMoney(dt);
   renderPile(ctx);
   updateChallenges(dt, ctx);
   const { state } = ctx, L = config.levels, lv = state.level, lo = L[lv - 1], hi = L[lv];

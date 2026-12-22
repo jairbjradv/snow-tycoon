@@ -23,6 +23,7 @@ import * as retention from './retention.js';
 import * as panels from './panels.js';
 import * as events from './events.js';
 import * as village from './village.js';
+import * as perf from './perf.js';
 
 // village antes do mundo (ajusta o config conforme a vila do save antes de qualquer malha ou preço); input segue em 1º.
 // stations (cozinha/bandeja) antes de chef e customers; pads depois de money, antes de hud.
@@ -50,13 +51,21 @@ window.__game = ctx;
 // um passo parado monta a cena (filas, barracas) para aparecer atrás do título
 systems.forEach(s => s.update?.(0, ctx));
 
-let last = performance.now();
+perf.init();
+
+let last = performance.now(), raf = 0;
 function frame(now) {
-  const dt = Math.min((now - last) / 1000, config.maxDt);
+  const real = Math.max(0, (now - last) / 1000), dt = Math.min(real, config.maxDt);
   last = now;
   if (ctx.paused) world.update(dt, ctx);
   else systems.forEach(s => s.update?.(dt, ctx));
   world.render();
-  requestAnimationFrame(frame);
+  perf.frame(real);
+  raf = requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+const play = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
+const stop = () => { cancelAnimationFrame(raf); raf = 0; };
+// aba escondida: não simula nem renderiza (o som é suspenso em audio.js)
+document.addEventListener('visibilitychange', () => (document.hidden ? stop() : play()));
+window.addEventListener('pageshow', () => { if (!document.hidden) play(); });
+play();

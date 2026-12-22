@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { config } from './config.js';
 import { makeTank, makeTankLabel, makePad, makeCrate, makeConveyor, makeTable, makeRawFish, makeCookedFish, makeFishInstances, makeZoneRing } from './models.js';
 import { helperMul, regenAdd } from './events.js';
+import { spring } from './feel.js';
 
 // Estado compartilhado da cozinha (lido por chef.js, customers.js, hud.js)
 export const kitchen = {
@@ -58,6 +59,7 @@ function makePile(kind, cx, cz, max, o) {
 let tank, tankLabel, rawPad, rawPile, cookedPile, belt, beltFish, table, tablePile, falling = 0;   // falling: crus em queda da esteira até a mesa
 const crates = [], trayPiles = [], trayRings = [];
 const beltItems = [];
+const stallPop = [];   // mola de cada barraca (pulinho na venda)
 const tmpSlot = new THREE.Vector3();
 let tEmpty = 0, tTank = 0, tRaw = 0, tCooked = 0, tTray = 0, beltT = 0, time = 0, beltStyle = 'blue';
 
@@ -97,7 +99,9 @@ export function init(ctx) {
     scene.add(crate.group, r);
     crates.push(crate); trayRings.push(r);
     trayPiles.push(makePile('cooked', Y.x, Y.z, Y.displayMax, { cols: 2, rows: 3, dx: 0.8, dz: 0.38, dy: 0.1, y0: 0.14, scale: 0.6 }));
+    stallPop.push(spring(24, 9));
   });
+  ctx.state.on('sale', e => stallPop[e.crowd].kick(config.juice.stall));
 }
 
 const inRange = (p, x, z, r) => Math.hypot(p.x - x, p.z - z) < r;
@@ -199,6 +203,8 @@ export function update(dt, ctx) {
     if (!cr.active) return;
     const Y = cr.tray, tray = kitchen.trays[i];
     crates[i].setAlert(tray.alert * (0.5 + 0.5 * Math.sin(time * 12)));
+    const q = stallPop[i].step(dt);
+    crates[i].group.scale.set(1 + q * 0.5, 1 - q, 1 + q * 0.5);
     if (inRange(p, Y.x, Y.z, Y.radius)) {
       inZone = true;
       if (stack.count('cooked') > 0 && tTray >= D && tray.stock < config.full.tray) {

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { config } from './config.js';
 import { makeGround, makeFence, makeScenery, makeLights, makeIceWall, makeDecor, makeVillageDecor } from './models.js';
 import { look } from './village.js';
+import { motion } from './feel.js';
 
 const W = config.world, C = config.camera;
 
@@ -43,21 +44,25 @@ let extra = null;   // enfeites próprios da vila
 let intro = 0;   // 0 = câmera do título, 1 = câmera do jogo
 const titlePos = new THREE.Vector3(), titleLook = new THREE.Vector3(), lookAt = new THREE.Vector3();
 
-// no retrato a faixa do HUD fica acima do canvas (nada do painel cobre o cenário)
+let dprCap = config.maxPixelRatio, buyT = 0;
+/** perf.js baixa/sobe a resolução conforme o tempo de quadro */
+export function setDprCap(v) { if (v !== dprCap) { dprCap = v; resize(); } }
+
+// O cenário ocupa a tela toda e o HUD flutua por cima. No retrato o enquadramento é o da área livre abaixo do HUD
+// (mesma escala e mesma posição do jogador); a faixa de cima só mostra mais cenário.
 function resize() {
-  const canvasEl = renderer.domElement;
   const portrait = window.innerWidth / window.innerHeight < 0.8;
   const onTitle = document.getElementById('hud').classList.contains('titulo');   // no título o céu ocupa a tela toda
   const top = portrait && !onTitle ? document.getElementById('hudbar')?.offsetHeight || 0 : 0;
-  const w = window.innerWidth, h = window.innerHeight - top;
-  canvasEl.style.top = top + 'px';
-  canvasEl.style.height = h + 'px';
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, config.maxPixelRatio));
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, dprCap));
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   // Retrato: afasta a câmera para caber mais largura
-  camera.userData.fitMul = camera.aspect < 0.8 ? 1 + (0.8 - camera.aspect) * 1.1 : 1;
-  camera.updateProjectionMatrix();
+  const free = w / (h - top);
+  camera.userData.fitMul = (free < 0.8 ? 1 + (0.8 - free) * 1.1 : 1) * h / (h - top);
+  if (top) camera.setViewOffset(w, h, 0, -top / 2, w, h);   // atualiza a projeção
+  else { camera.clearViewOffset(); camera.updateProjectionMatrix(); }
 }
 
 export function init(ctx) {
@@ -80,7 +85,7 @@ export function init(ctx) {
   decor = makeDecor(W, fence.userData.pts);
   scene.add(wall.group, wall2.group, decor.group);
   ctx.state.on('padBought', e => {
-    shakeT = C.shakeTime;
+    if (!motion.reduce) { shakeT = C.shakeTime; buyT = config.juice.buyZoomTime; }
     if (e.id === 'expand') { meltT = 0; zoomTarget = C.expandZoom; }   // muro de gelo some, câmera afasta
     if (e.id === 'expand2') { melt2T = 0; zoomTarget = C.expandZoom2; }   // muro oeste derrete, câmera afasta mais um degrau
   });
@@ -108,7 +113,11 @@ export function update(dt, ctx) {
   decor.tick(dt);
   extra?.tick(dt);
   zoom += (zoomTarget - zoom) * (1 - Math.exp(-2 * dt));
-  const p = ctx.player.group.position, fit = (camera.userData.fitMul || 1) * zoom;
+  buyT = Math.max(0, buyT - dt);
+  const punch = 1 - config.juice.buyZoom * Math.sin(Math.PI * (buyT / config.juice.buyZoomTime));
+  const p = ctx.player.group.position, fit = (camera.userData.fitMul || 1) * zoom * punch;
+  // fora do título, além da borda do chão aparece a cor da névoa (nunca o azul-escuro do topo do céu)
+  if (intro >= 1 && scene.background === skyTex) scene.background = scene.fog.color;
   camTarget.set(p.x, 0, p.z).add(camOffset.clone().multiplyScalar(fit));
   if (!snapped) { camBase.copy(camTarget); snapped = true; }
   else camBase.lerp(camTarget, 1 - Math.exp(-C.lerp * dt));

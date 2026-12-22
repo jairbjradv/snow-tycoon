@@ -1,5 +1,6 @@
 import { config } from './config.js';
 import { makeSnowfall } from './models.js';
+import { renderer } from './world.js';
 
 // Eventos curtos, um por vez: nevasca, hora dourada e cardume. Só mexem em preço, ajudantes e tanque
 // (nunca na chegada de clientes). Os outros sistemas leem saleMul / helperMul / regenAdd.
@@ -21,7 +22,7 @@ export function start(type) {
   const d = E.types[type], fl = F[type];
   ev.cur = { type, ...d }; ev.left = d.time; ev.age = 0; ev.last = type; ev.wait = null; shown = '';
   pts.material.color.setHex(fl.color);
-  pts.material.size = fl.size * Math.min(window.devicePixelRatio || 1, config.maxPixelRatio);
+  pts.material.size = fl.size * (renderer?.getPixelRatio() || 1);
   pts.geometry.setDrawRange(0, fl.n);
   ctxRef.state.emit('eventStart', { type });
 }

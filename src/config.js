@@ -415,4 +415,15 @@ export const config = {
 
   maxDt: 0.05,
   maxPixelRatio: 2,
+  // ---- qualidade adaptativa (perf.js): degraus de pixel ratio; janela de medição em s; limites em ms por quadro ----
+  quality: { dpr: [1.6, 1.3, 1], window: 2, warmup: 3, slowMs: 22, fastMs: 18, upAfter: 8 },
+  // ---- resposta visual (tudo desligado com "menos tremida") ----
+  juice: {
+    player: { coin: 0.07, fish: 0.09, sale: 0.05, buy: 0.24 },   // squash/stretch do pinguim (só a malha)
+    stall: 0.18,            // barraca "pula" a cada venda
+    moneyRoll: 14,          // velocidade (1/s) do contador de moedas correndo até o valor
+    moneyPunch: 0.16,
+    combo: { min: 5 },      // mostra "COMBO xN" a partir de N moedas seguidas (janela = audio.comboWindow)
+    buyZoom: 0.04, buyZoomTime: 0.35,   // "soco" de câmera na compra
+  },
 };

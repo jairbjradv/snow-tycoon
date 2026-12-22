@@ -2,6 +2,11 @@ import { fmt } from './state.js';
 import * as THREE from 'three';
 import { config } from './config.js';
 import { makeParticles, makeFlashRing, makeBillInstances, makeEmoji, coinIcon } from './models.js';
+import { motion, spring } from './feel.js';
+
+// squash/stretch do pinguim (só a malha; posição e zonas não mudam)
+const J = config.juice.player, squash = spring(22, 8);
+const SALE = { ring: false, y: 1, spd: 0.45, up: 0.9, size: 0.6 };   // faíscas da venda
 
 // Partículas (pool fixo + 1 InstancedMesh), anéis de onda (pool), textos flutuantes (pool DOM), chuva de notas, estrelas VIP.
 // Nada é alocado por evento: burst() só escreve em arrays pré-alocados.
@@ -50,6 +55,7 @@ const tv = new THREE.Vector3();
 export function popText(wx, wy, wz, str, { color = '#ffdf6a', stroke = '#5a3a00', size = F.floatText.size, coin = null } = {}) {
   if (!texts.length) return;
   const idx = textIdx++, el = texts[idx % texts.length], jx = ((idx % 3) - 1) * 26, R = F.floatText.rise;
+  const big = motion.reduce ? 1 : 1.45;
   tv.set(wx, wy, wz).project(camRef);
   el.getAnimations().forEach(a => a.cancel());
   el.textContent = str;
@@ -58,13 +64,13 @@ export function popText(wx, wy, wz, str, { color = '#ffdf6a', stroke = '#5a3a00'
     img.style.cssText = 'width:.95em;height:.95em;vertical-align:-0.12em;margin:0 3px';
     el.append(img, String(coin));
   }
-  const s = el.style, cv = document.getElementById('game');   // o canvas começa abaixo da barra no retrato
-  s.display = 'block'; s.left = (tv.x * 0.5 + 0.5) * 100 + '%'; s.top = cv.offsetTop + (-tv.y * 0.5 + 0.5) * cv.clientHeight + 'px';
+  const s = el.style, cv = document.getElementById('game');
+  s.display = 'block'; s.left = (tv.x * 0.5 + 0.5) * 100 + '%'; s.top = (-tv.y * 0.5 + 0.5) * cv.clientHeight + 'px';
   s.color = color; s.fontSize = size + 'px'; s.webkitTextStroke = `${Math.max(4, size / 6)}px ${stroke}`; s.textShadow = `0 3px 0 ${stroke},0 0 14px ${color}`;
   const T = `translate(-50%,-50%) translate(${jx}px,`;
   el.animate([
     { opacity: 0, transform: `${T}0px) scale(.3)` },
-    { opacity: 1, transform: `${T}${-R * 0.2}px) scale(1.3)`, offset: 0.16, easing: 'cubic-bezier(.2,.8,.3,1)' },
+    { opacity: 1, transform: `${T}${-R * 0.2}px) scale(${big})`, offset: 0.16, easing: 'cubic-bezier(.2,.8,.3,1)' },
     { opacity: 1, transform: `${T}${-R * 0.7}px) scale(1)`, offset: 0.65, easing: 'ease-out' },
     { opacity: 0, transform: `${T}${-R}px) scale(.9)` },
   ], { duration: F.floatText.time, easing: 'linear' }).onfinish = () => { el.style.display = 'none'; };
@@ -135,6 +141,11 @@ export function init(ctx) {
     const c = playerRef.group.position;
     CONFETTI.forEach(col => burst(c.x, c.z, col, 10, { ring: false, y: 1 }));
   });
+  ctx.state.on('moneyCollected', () => squash.kick(J.coin));
+  ctx.state.on('fishTaken', () => squash.kick(J.fish));
+  ctx.state.on('cookedTaken', () => squash.kick(J.fish));
+  ctx.state.on('padBought', () => squash.kick(J.buy));
+  ctx.state.on('sale', e => { squash.kick(J.sale); burst(e.pos.x, e.pos.z, 0xffd85a, F.sparkN, SALE); });
   // VIP pagou: faíscas douradas, estrela subindo e "VIP +moedas" na tela
   for (let i = 0; i < 4; i++) { const s = makeEmoji('⭐'); s.visible = false; s.scale.set(0.9, 0.9, 1); ctx.scene.add(s); stars.push({ s, t: -1 }); }
   ctx.state.on('sale', e => {
@@ -149,6 +160,8 @@ export function init(ctx) {
 
 export function update(dt) {
   gameT += dt;
+  const sq = squash.step(dt), base = config.scale.player;
+  playerRef.body.scale.set(base * (1 + sq * 0.6), base * (1 - sq), base * (1 + sq * 0.6));
   if (!played5 && gameT >= RAIN.atSeconds) { played5 = true; startRain(); }
   updateRain(dt);
   for (const o of stars) {

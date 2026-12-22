@@ -3,6 +3,7 @@ import { fmt } from './state.js';
 import { coinIcon, rarePortrait } from './models.js';
 import { album, has, albumReward } from './album.js';
 import { setBlocked } from './input.js';
+import { motion, setReduce } from './feel.js';
 import { tut } from './tutorial.js';
 import { save, moveVillage } from './save.js';
 import { village, look, villageName, starsFor, priceBonus, speedBonus, canMove } from './village.js';
@@ -62,7 +63,7 @@ const VIEWS = {
     const list = config.rares.list, n = list.filter(d => has(d.id)).length, pct = Math.round(config.rares.completeBonus * 100);
     return `<h3>Álbum ${n}/${list.length}</h3><p>Clientes raros aparecem de vez em quando na fila. Cada novidade atendida vale ${coin(albumReward(ctx.state))}.</p><div class="album">${list.map(d => `<div class="${has(d.id) ? 'ok' : ''}"><img alt="" src="${rarePortrait(d, has(d.id))}">${has(d.id) ? d.name : '???'}</div>`).join('')}</div><p>${n === list.length ? `✔ Completo: preço +${pct}% para sempre` : `Complete e ganhe preço +${pct}% para sempre`}</p><button class="larga" data-fechar>Fechar</button>`;
   },
-  metas: () => `<h3>Metas</h3>${volta.goals.map((g, i) => `<div class="meta"><div>${goalText(g)}<div class="barra"><b style="width:${Math.round(100 * g.have / g.need)}%"></b></div><span>${fmt(g.have)}/${fmt(g.need)} · ${coin(g.reward)}</span></div><button data-meta="${i}" ${goalReady(g) ? '' : 'disabled'}>Receber</button></div>`).join('')}<button class="larga" data-fechar>Fechar</button>`,
+  metas: () => `<h3>Metas</h3>${volta.goals.map((g, i) => `<div class="meta"><div>${goalText(g)}<div class="barra"><b style="width:${Math.round(100 * g.have / g.need)}%"></b></div><span>${fmt(g.have)}/${fmt(g.need)} · ${coin(g.reward)}</span></div><button data-meta="${i}" ${goalReady(g) ? '' : 'disabled'}>Receber</button></div>`).join('')}<button class="larga" data-calmo style="background:#cfe0ea">Tremida e pulos: ${motion.reduce ? 'reduzidos' : 'ligados'}</button><button class="larga" data-fechar>Fechar</button>`,
   volta: () => `<h3>Bem-vindo de volta!</h3><p>Os ajudantes continuaram trabalhando enquanto você estava fora.</p><div class="grande">${coin(volta.pending)}</div><button class="larga" data-volta>Receber</button>`,
   diario: () => {
     const { day } = daily();
@@ -97,6 +98,7 @@ function close() {
 function onClick(e) {
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
+  if (b.dataset.calmo != null) { setReduce(!motion.reduce); render(); return; }
   if (b.dataset.meta != null) { claimGoal(+b.dataset.meta); save(); render(); return; }
   if (b.dataset.mudar != null && moveVillage()) return;   // a página recarrega já na vila nova
   if (b.dataset.volta != null) claimAway();

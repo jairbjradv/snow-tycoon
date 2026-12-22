@@ -33,7 +33,7 @@ function ensure() {
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     applyGain();
   }
-  if (ac.state === 'suspended') ac.resume();
+  if (ac.state !== 'running' && !document.hidden) ac.resume();   // inclui o 'interrupted' do iOS
   return ac;
 }
 
@@ -144,6 +144,7 @@ export function init(ctx) {
   const unlock = () => ensure();
   for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'keydown']) window.addEventListener(ev, unlock, { passive: true });
   document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend(); else if (!muted) ac.resume(); });
+  window.addEventListener('pagehide', () => ac?.suspend());
 
   const root = document.getElementById('hud');
   btnMute = makeBtn(10, 'Som', () => setMuted(!muted));
