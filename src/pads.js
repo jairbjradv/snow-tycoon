@@ -2,6 +2,7 @@ import { config } from './config.js';
 import { makePad } from './models.js';
 import { fly } from './stations.js';
 import { fmt } from './state.js';
+import { canMove } from './village.js';
 import * as THREE from 'three';
 
 const payRate = cost => Math.max(config.padPayRate, cost / config.padPayTime);
@@ -27,7 +28,7 @@ function applyEffect(e) {
 
 // ---- vagas do campo ----
 const shown = () => pads.filter(p => p.slot >= 0 && !p.done);
-const busy = i => pads.some(p => p.slot === i && (!p.done || p.pop >= 0));   // pad pulando ainda segura a vaga
+const busy = i => reps.some(r => r.slot === i) || pads.some(p => p.slot === i && (!p.done || p.pop >= 0));   // pad pulando ainda segura a vaga
 const ready = p => !p.done && p.slot < 0 && (!p.def.after || st.unlocked[p.def.after]) && (!p.def.min || pads.filter(o => o.done).length >= p.def.min);
 function moveTo(p, i) {
   p.slot = i; p.pos = config.padSlots[i]; p.hold = true;   // surgiu sob os pés: só cobra depois de sair e voltar
@@ -55,8 +56,8 @@ function buy(p, silent = false) {
   else { p.pop = 0; st.emit('padBought', { id: p.def.id, label: p.def.label, pos: p.pos }); }
 }
 
-// ---- melhorias repetíveis (config.repeat): aparecem quando todos os pads fixos foram comprados ----
-const reps = [];   // { def, pad, lv, left, acc, pop, hold }
+// ---- melhorias repetíveis (config.repeat): aparecem com o restaurante completo, nas vagas que os pads fixos não usam ----
+const reps = [];   // { def, pad, lv, left, acc, pop, hold, slot, pos }  slot -1 = ainda sem vaga
 const repCost = (def, lv) => Math.round(def.base * def.growth ** lv / 100) * 100;
 const maxed = r => r.def.max != null && r.lv >= r.def.max;
 function refreshRep(r) {
@@ -75,7 +76,7 @@ function carry(cost, oldCost, left) {
   return paid > 0 && paid < cost ? cost - paid : cost;
 }
 /** níveis e valor restante de cada repetível (save) */
-export const repeatState = () => Object.fromEntries(reps.map(r => [r.def.id, { lv: r.lv, left: r.left, cost: repCost(r.def, r.lv) }]));
+export const repeatState = () => Object.fromEntries(reps.map(r => [r.def.id, { lv: r.lv, left: r.left, cost: repCost(r.def, r.lv), slot: r.slot }]));
 export function restoreRepeat(data) {
   for (const r of reps) {
     const d = data?.[r.def.id];
@@ -114,13 +115,11 @@ export function init(ctx) {
     scene.add(pad.group);
     pads.push({ def, pad, left: def.cost, acc: 0, pop: -1, done: false, slot: -1, pos: null, hold: false });
   }
-  config.repeat.forEach((def, i) => {
+  config.repeat.forEach(def => {
     const pad = makePad(def.icon, fmt(def.base), 'gray', config.padSize, def.label);
-    const pos = config.padSlots[i];
-    pad.group.position.set(pos.x, 0, pos.z);
     pad.group.visible = false;
     scene.add(pad.group);
-    const r = { def, pad, pos, lv: 0, left: repCost(def, 0), acc: 0, pop: -1, hold: true };
+    const r = { def, pad, slot: -1, pos: null, lv: 0, left: repCost(def, 0), acc: 0, pop: -1, hold: true };
     refreshRep(r); reps.push(r);
   });
 }
@@ -147,12 +146,16 @@ function pay(p, rate, dt, player, state) {
 }
 
 function updateReps(dt, player, state) {
-  const open = pads.every(p => p.done && p.pop < 0), pp = player.group.position;   // espera o último pad liberar a vaga
+  const open = canMove(state) && pads.every(p => p.pop < 0), pp = player.group.position;   // espera o último pad liberar a vaga
   if (open) state.tip('repeat');
   for (const r of reps) {
     const g = r.pad.group;
-    g.visible = open;
-    if (!open) continue;
+    if (open && r.slot < 0) {   // pega a 1ª vaga livre (a caixa pode estar em outra) e fica nela
+      r.slot = config.padSlots.findIndex((_, k) => !busy(k));
+      if (r.slot >= 0) { r.pos = config.padSlots[r.slot]; g.position.set(r.pos.x, 0, r.pos.z); }
+    }
+    g.visible = open && r.slot >= 0;
+    if (!g.visible) continue;
     if (r.pop >= 0) {
       r.pop += dt / config.feel.pop.time;
       g.scale.setScalar(r.pop >= 1 ? 1 : 1 + config.feel.pop.amp * Math.exp(-3.5 * r.pop) * Math.sin(r.pop * 22));

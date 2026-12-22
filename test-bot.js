@@ -12,7 +12,7 @@ function paying(bills) {
   const cur = P.progress().sort((a, b) => a.left - b.left)[0], rep = P.repeatState();
   const def = !cur && config.repeat.filter(d => d.max == null || rep[d.id].lv < d.max).sort((a, b) => rep[a.id].left - rep[b.id].left)[0];
   const next = cur ? { key: cur.id, pos: config.padSlots[cur.slot], left: cur.left }
-    : def && { key: def.id + rep[def.id].lv, pos: config.padSlots[config.repeat.indexOf(def)], left: rep[def.id].left };
+    : def && { key: def.id + rep[def.id].lv, pos: config.padSlots[rep[def.id].slot], left: rep[def.id].left };
   if (goal && next && goal.key !== next.key) { pay = false; if (!cur) away = goal.pos; }
   goal = next;
   if (away && Math.hypot(player.group.position.x - away.x, player.group.position.z - away.z) > config.padRadius + 0.3) away = null;

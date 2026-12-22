@@ -257,7 +257,7 @@ export const config = {
   padPayTime: 4,            // s no máximo para quitar um pad caro (nunca abaixo de padPayRate)
   // effect: add / mul / round / clamp / chefs; chaves 'state.x' ou 'config.x'. Ids 'oven','belt','hazard','expand' têm lógica própria.
   // Vagas fixas no campo ao norte do buraco de pesca: cada pad que surge ocupa uma vaga livre e fica nela.
-  padSlots: [{ x: -12, z: -15.4 }, { x: -8.6, z: -15.4 }, { x: -12, z: -18.6 }, { x: -8.6, z: -18.6 }],
+  padSlots: [{ x: -12, z: -15.4 }, { x: -8.6, z: -15.4 }, { x: -12, z: -18.6 }, { x: -8.6, z: -18.6 }, { x: -5.2, z: -18.6 }],   // 5 vagas: 4 repetíveis + a caixa
   padsShown: 3,             // pads fixos visíveis ao mesmo tempo (na ordem da lista)
   // after: só surge depois de comprado aquele pad; hint: aviso quando surge
   pads: [
@@ -271,11 +271,11 @@ export const config = {
       effect: { mul: { 'config.cookTime': 0.55 } } },
     { id: 'belt',   icon: 'belt',    label: 'ESTEIRA',    cost: 1000, hint: 'O peixe cru vai sozinho ao chef.', effect: {} },
     // min: só surge depois de N compras (quando recolher à mão começa a cansar)
-    { id: 'caixa',  icon: 'register', label: 'CAIXA',     cost: 900, min: 4, hint: 'Recolhe os baús sozinha a cada 10 s.',
+    { id: 'caixa',  icon: 'register', label: 'CAIXA',     cost: 900, min: 4, optional: true, hint: 'Recolhe os baús sozinha a cada 10 s.',
       effect: { add: { 'state.registerLv': 1 } } },
-    { id: 'caixa2', icon: 'register', label: 'CAIXA Nv2', cost: 2600, after: 'caixa', min: 7, hint: 'Agora a cada 5 s.',
+    { id: 'caixa2', icon: 'register', label: 'CAIXA Nv2', cost: 2600, after: 'caixa', min: 7, optional: true, hint: 'Agora a cada 5 s.',
       effect: { add: { 'state.registerLv': 1 } } },
-    { id: 'caixa3', icon: 'register', label: 'CAIXA Nv3', cost: 6500, after: 'caixa2', min: 11, hint: 'Agora a cada 2 s.',
+    { id: 'caixa3', icon: 'register', label: 'CAIXA Nv3', cost: 6500, after: 'caixa2', min: 11, optional: true, hint: 'Agora a cada 2 s.',
       effect: { add: { 'state.registerLv': 1 } } },
     { id: 'lenhador', icon: 'helper', label: 'LENHADOR',  cost: 1400, after: 'oven', hint: 'Leva a lenha ao forno por você.', effect: {} },
     { id: 'queue1', icon: 'crowd',   label: 'CLIENTES',   cost: 1800, hint: 'Chegam mais clientes.',

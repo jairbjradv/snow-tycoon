@@ -23,7 +23,8 @@ export const priceBonus = (stars = village.stars) => 1 + P.priceStar * stars;
 export const speedBonus = (stars = village.stars) => 1 + Math.min(P.speedMax, P.speedStar * stars);
 /** multiplicador de venda: estrelas x regra da vila */
 export const saleBonus = () => priceBonus() * (look().price ?? 1);
-export const canMove = state => config.pads.every(d => state.unlocked[d.id]);
+/** restaurante completo (a caixa registradora é opcional: não trava a mudança nem os repetíveis) */
+export const canMove = state => config.pads.every(d => d.optional || state.unlocked[d.id]);
 
 const nice = v => { const p = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1); return Math.round(v / p) * p; };
 

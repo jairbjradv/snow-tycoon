@@ -4,6 +4,7 @@ import { makeBill, makeBillInstances, makeChest, makeRegister } from './models.j
 import { fly } from './stations.js';
 import { popText } from './fx.js';
 import { fmt } from './state.js';
+import { canMove } from './village.js';
 
 const C = config.chest, R = config.register;
 // um baú por barraca: value = moedas guardadas (save); incoming = parte ainda voando até ele; n = vendas guardadas
@@ -121,7 +122,7 @@ export function update(dt, ctx) {
   }
 
   // fim do jogo: sem mais pads, a torre de notas não tem para onde ir -> as notas vão embora sozinhas
-  if (config.pads.every(d => state.unlocked[d.id])) {
+  if (canMove(state)) {
     drainT += dt;
     if (drainT >= 0.07 && stack.count('money') > 0) {
       drainT = 0;
