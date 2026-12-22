@@ -7,6 +7,7 @@ import { fmt } from './state.js';
 import { village, villageName, preview } from './village.js';
 import { motion, spring } from './feel.js';
 import { open as openPanel } from './panels.js';
+import { recipe } from './crops.js';
 
 // Painel: barra superior em 2 linhas (som/dinheiro/nível e estrelas/missão/pilha), pilha de avisos embaixo,
 // toasts no centro e tela de título. A barra é transparente e flutua sobre o cenário (world.js compensa o enquadramento).
@@ -16,7 +17,7 @@ const el = (css, parent, tag = 'div') => { const d = document.createElement(tag)
 
 const CSS = `
 #hud { font-family: system-ui, sans-serif; }
-#hudbar { position:absolute; top:0; left:0; right:0; height:calc(env(safe-area-inset-top) + 118px); pointer-events:none; }
+#hudbar { position:absolute; top:0; left:env(safe-area-inset-left); right:env(safe-area-inset-right); height:calc(env(safe-area-inset-top) + 118px); pointer-events:none; }
 #hudbar::before { content:''; position:absolute; left:0; right:0; top:0; height:calc(env(safe-area-inset-top) * 1.4); background:linear-gradient(rgba(13,22,56,.45), rgba(13,22,56,0)); }
 @media (prefers-reduced-motion: reduce) { #titulo p, #volta-btn i, #album-btn i { animation:none !important; } }
 #hud.titulo > :not(#titulo) { opacity:0 !important; }
@@ -44,7 +45,7 @@ function initChallenges(ctx, row) {
   repEl = el('visibility:hidden;color:#ffd04a;font-size:13px;', row);
   repEl.className = 'chip';
   const mid = el('flex:1;min-width:0;display:flex;justify-content:center;', row);
-  misEl = el('visibility:hidden;width:100%;max-width:280px;height:48px;box-sizing:border-box;padding:4px 9px;border-radius:12px;background:#f4fdff;color:#14264a;font-weight:800;font-size:12px;line-height:1.2;overflow:hidden;', mid);
+  misEl = el('visibility:hidden;width:100%;max-width:280px;height:48px;box-sizing:border-box;padding:4px 9px;border-radius:12px;background:#f4fdff;color:#14264a;font-weight:800;font-size:min(12px,3.1vw);line-height:1.2;overflow:hidden;', mid);
   const stack = bottomStack();
   warnEl = el('display:none;padding:6px 14px;border-radius:14px;background:#cf3d63;color:#fff;font-weight:800;font-size:13px;', stack);
   warnEl.textContent = config.food.spoiled;
@@ -132,7 +133,7 @@ export function init(ctx) {
   bar.id = 'hudbar';
   root.prepend(bar);   // fica atrás dos botões de som
 
-  moneyEl = el(`position:absolute;top:calc(env(safe-area-inset-top) + 11px);left:50%;transform:translateX(-50%);padding:5px 16px 5px 10px;border-radius:22px;background:${NAVY};border:2px solid #ffcb3d;color:#ffe9a8;font:900 24px system-ui,sans-serif;white-space:nowrap;`, bar);
+  moneyEl = el(`position:absolute;top:calc(env(safe-area-inset-top) + 11px);left:max(50%,178px);transform:translateX(-50%);padding:5px 16px 5px 10px;border-radius:22px;background:${NAVY};border:2px solid #ffcb3d;color:#ffe9a8;font:900 24px system-ui,sans-serif;white-space:nowrap;`, bar);
   comboEl = el('position:absolute;left:50%;top:44%;transform:translateX(-50%);padding:2px 12px;border-radius:14px;background:#ff8a5b;border:2px solid #14264a;color:#14264a;font:900 18px system-ui,sans-serif;white-space:nowrap;opacity:0;transition:opacity .2s;pointer-events:none;', root);
   moneyEl.innerHTML = coin(24) + '<span></span>';
   moneyTxt = moneyEl.lastChild;
@@ -187,9 +188,11 @@ export function init(ctx) {
 }
 
 let lastPile = '';
+const pileKinds = Object.entries(config.stackKinds).concat(recipe.map(k => [k, [config.crops.kinds[k].name.toUpperCase(), config.crops.kinds[k].color]]));
 // um tipo (ou nenhum): chip grande como antes; vários: uma linha colorida por tipo, todas dentro do mesmo chip
 function renderPile({ player, state }) {
-  const rows = Object.entries(config.stackKinds).filter(([k]) => player.stack.count(k) > 0)
+  const rows = pileKinds.filter(([k]) => player.stack.count(k) > 0)
+    .sort((a, b) => (a[0] === 'money') - (b[0] === 'money')).slice(0, 4)   // cabem 4 linhas; as moedas (já no saldo) saem primeiro
     .map(([k, [label, bg]]) => [label, bg, `${player.stack.count(k)}/${k === 'money' ? config.moneyCap : state.carryCap}`]);
   const key = rows.join('|') + state.carryCap;
   if (key === lastPile) return;

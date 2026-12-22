@@ -59,14 +59,14 @@ Ao comprar o último pad (e aos 5 min) cai uma chuva de moedas. Com tudo comprad
 ## Sensação
 - Som (`src/audio.js`): WebAudio procedural. Botões no canto sup. esquerdo: alto-falante (mudo) e nota (música); a escolha persiste (`snowTycoon.mute`). Vibração via `navigator.vibrate` (celular). Debug: `window.__audioDebug`.
 - Save (`src/save.js`): `localStorage` `snowTycoon.save.v1` a cada 5 s e ao sair da aba; melhorias voltam em modo silencioso (`pads.restore`, evento `padRestored`). Reset: botão "Reiniciar jogo" (tela de título e painel 🏆, com confirmação) ou `?reset` na URL.
-- Tutorial (`src/tutorial.js`): seta 3D + dica nos primeiros passos; não aparece com save carregado.
+- Tutorial (`src/tutorial.js`): seta 3D + dica nos primeiros passos; quem fecha o jogo antes da 1ª compra continua nele ao voltar.
 
 ## Ajustar números e cores
 Tudo em `src/config.js`: carga (`carryCap`), preços (`salePrice`), ritmo de clientes (`customerSpawnInterval`, `maxQueue`), posições do chef/forno (`chef`),
 filas (`crowds`), custo/efeito das melhorias (`upgrades`), chuva final (`rain`), cores dos bichos, cachecóis, moeda e câmera do título (`theme`).
 
 ## Estrutura
-- `index.html` canvas + painel + importmap · `test-bot.js` bot de teste (`import('/test-bot.js')` no console, depois `__run(60)`; `estrategia`: 'barato', 'gargalo' ou 'so:carga')
+- `index.html` canvas + painel + importmap · `test-bot.js` bot de teste (`import('/test-bot.js')` no console, depois `__run(60)`; `estrategia`: 'barato', 'gargalo' ou 'so:carga') · `test-save.js` teste de save e economia (`import('/test-save.js')`, só em localhost, ~26 s; resultado em `__saveTest`)
 - `src/main.js` loop · `config.js` · `state.js` · `input.js` joystick/WASD · `world.js` cena/câmera/céu
 - `src/player.js` · `stations.js` buraco/ladrilhos/esteira · `chef.js` · `customers.js` filas
 - `src/money.js` moedas · `pads.js` compras · `fx.js` partículas e chuva de moedas · `hud.js` painel e título · `models.js` geometrias procedurais

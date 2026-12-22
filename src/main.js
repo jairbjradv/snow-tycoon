@@ -57,14 +57,19 @@ systems.forEach(s => s.update?.(0, ctx));
 perf.init();
 
 let last = performance.now(), raf = 0;
+// um erro num sistema não pode congelar o jogo: os outros seguem, e o erro aparece uma vez no console
+const broken = new Set();
+function step(s, dt) {
+  try { s.update?.(dt, ctx); } catch (e) { if (!broken.has(s)) { broken.add(s); console.error(e); } }
+}
 function frame(now) {
+  raf = requestAnimationFrame(frame);
   const real = Math.max(0, (now - last) / 1000), dt = Math.min(real, config.maxDt);
   last = now;
   if (ctx.paused) world.update(dt, ctx);
-  else systems.forEach(s => s.update?.(dt, ctx));
+  else for (const s of systems) step(s, dt);
   world.render();
   perf.frame(real);
-  raf = requestAnimationFrame(frame);
 }
 const play = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
 const stop = () => { cancelAnimationFrame(raf); raf = 0; };

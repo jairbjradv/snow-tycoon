@@ -14,12 +14,12 @@ export const ready = c => c.value - c.incoming;
 
 const views = [];     // malhas dos baús (mesma ordem)
 const flights = [];   // moedas instanciadas em voo: { from, to, t, dur, arc, done }
-let im, register, tCollect = 0, tAuto = 0, autoPending = 0;   // autoPending: recolhido pela caixa, ainda voando (entra no save)
+let im, register, tCollect = 0, tAuto = 0, pending = 0;   // pending: já saiu do baú (à mão ou pela caixa) e ainda está voando (entra no save)
 let burst = 0, burstIdle = 0, drainT = 0;   // soma do "+$" a mostrar
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0);
 
-/** save: conteúdo de cada baú; o que está indo para a caixa vai junto no 1º (não se perde se fechar no meio do voo) */
-export const snapshot = () => chests.map((c, i) => Math.round(c.value + (i ? 0 : autoPending)));
+/** save: conteúdo de cada baú; o que está em voo vai junto no 1º (não se perde se fechar no meio do voo) */
+export const snapshot = () => chests.map((c, i) => Math.round(c.value + (i ? 0 : pending)));
 export function restore(list) {
   if (!Array.isArray(list)) return;   // save antigo: baús vazios
   chests.forEach((c, i) => {
@@ -66,7 +66,7 @@ function floatText(player, amount) {
 function collect(ctx, c) {
   const { player, state } = ctx, stack = player.stack;
   const total = ready(c), n = Math.max(1, c.n), v = n > 1 ? Math.max(1, Math.round(total / n)) : total;
-  c.value -= v; c.n = c.value - c.incoming > 0 ? n - 1 : 0; c.open = C.lidTime;
+  c.value -= v; pending += v; c.n = c.value - c.incoming > 0 ? n - 1 : 0; c.open = C.lidTime;
   state.emit('billPick', { x: c.x, z: c.z });
   const mesh = makeBill(); mesh.userData.kind = 'money'; mesh.userData.value = v;
   mesh.scale.setScalar(config.moneyScale);
@@ -75,6 +75,7 @@ function collect(ctx, c) {
   fly(mesh, new THREE.Vector3(c.x, C.mouthY, c.z), out => player.body.localToWorld(stack.slotLocal(idx, out, 'money')), m => {
     if (room) stack.push(m);
     else if (stack.top('money')) stack.top('money').userData.value += v;
+    pending -= v;
     state.addMoney(v);
     state.emit('moneyCollected', { amount: v });
   }, C.flyTime, 0.5);
@@ -88,11 +89,11 @@ function autoCollect(state) {
     const v = ready(c);
     if (v <= 0) return;
     const n = Math.min(R.autoCoins, Math.max(1, c.n), v), part = Math.floor(v / n);
-    c.value -= v; c.n = 0; c.open = C.lidTime; autoPending += v; sum += v;
+    c.value -= v; c.n = 0; c.open = C.lidTime; pending += v; sum += v;
     for (let k = 0; k < n; k++, delay += R.stagger) {
       const amount = k ? part : v - part * (n - 1);
       throwCoin(new THREE.Vector3(c.x, C.mouthY, c.z), to, R.flyTime, R.arc, () => {
-        autoPending -= amount;
+        pending -= amount;
         state.addMoney(amount);
         state.emit('moneyCollected', { amount, auto: true });
         register.ring();

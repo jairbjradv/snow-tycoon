@@ -440,12 +440,12 @@ const FOOD_GEOS = {
     return parts;
   },
   japao() {   // tábua com dois niguiris
-    const parts = [rbox(0.62, 0.05, 1.0, '#a86f3c', { y: -0.09 }, 0.015)];
+    const parts = [bake(new THREE.BoxGeometry(0.62, 0.05, 1.0), '#a86f3c', { y: -0.09 })];   // caixas simples: são mais de 100 na cena
     for (const z of [-0.23, 0.21]) {
       parts.push(ball(0.2, '#fffaf0', { sx: 1.2, sy: 0.55, sz: 0.8, y: -0.005, z }, 8, 6), rbox(0.54, 0.08, 0.27, '#ff6f45', { y: 0.11, z }, 0.035));
       for (const x of [-0.14, 0.14]) parts.push(bake(new THREE.BoxGeometry(0.035, 0.02, 0.27), '#ffd6c4', { ry: 0.45, x, y: 0.155, z }));
     }
-    parts.push(rbox(0.1, 0.23, 0.29, '#163524', { y: 0.052, z: 0.21 }, 0.02), ball(0.07, '#7ec850', { sy: 0.7, x: 0.18, y: -0.03, z: 0.43 }, 6, 4));
+    parts.push(bake(new THREE.BoxGeometry(0.1, 0.23, 0.29), '#163524', { y: 0.052, z: 0.21 }), ball(0.07, '#7ec850', { sy: 0.7, x: 0.18, y: -0.03, z: 0.43 }, 6, 4));
     return parts;
   },
   italia() {   // pizza de peixe

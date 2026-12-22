@@ -16,13 +16,13 @@ import * as log from './log.js';
 // Com painel aberto: joystick bloqueado e ctx.modal = true (a missão cronometrada espera).
 const R = config.retention;
 const CSS = `
-#volta-btn { position:absolute; left:10px; bottom:calc(env(safe-area-inset-bottom) + 10px); width:52px; height:52px; border-radius:50%; border:2px solid #ffcb3d; background:rgba(16,30,62,.85); font-size:25px; padding:0; pointer-events:auto; cursor:pointer; }
+#volta-btn { position:absolute; left:calc(env(safe-area-inset-left) + 10px); bottom:calc(env(safe-area-inset-bottom) + 10px); width:52px; height:52px; border-radius:50%; border:2px solid #ffcb3d; background:rgba(16,30,62,.85); font-size:25px; padding:0; pointer-events:auto; cursor:pointer; }
 #volta-btn i { display:none; position:absolute; top:-3px; right:-3px; width:16px; height:16px; border-radius:50%; background:#ff4d5e; border:2px solid #fff; }
 #volta-btn.aviso i { display:block; animation:pulsa .7s ease-in-out infinite alternate; }
-#album-btn { position:absolute; left:70px; bottom:calc(env(safe-area-inset-bottom) + 13px); width:46px; height:46px; border-radius:50%; border:2px solid #6fe0d6; background:rgba(16,30,62,.85); font-size:21px; padding:0; pointer-events:auto; cursor:pointer; }
+#album-btn { position:absolute; left:calc(env(safe-area-inset-left) + 70px); bottom:calc(env(safe-area-inset-bottom) + 13px); width:46px; height:46px; border-radius:50%; border:2px solid #6fe0d6; background:rgba(16,30,62,.85); font-size:21px; padding:0; pointer-events:auto; cursor:pointer; }
 #album-btn i { display:none; position:absolute; top:-3px; right:-3px; width:14px; height:14px; border-radius:50%; background:#ff4d5e; border:2px solid #fff; }
 #album-btn.aviso i { display:block; animation:pulsa .7s ease-in-out infinite alternate; }
-#rank-btn { position:absolute; left:14px; bottom:calc(env(safe-area-inset-bottom) + 70px); width:44px; height:44px; border-radius:50%; border:2px solid #fff6e6; background:rgba(16,30,62,.85); font-size:20px; padding:0; pointer-events:auto; cursor:pointer; }
+#rank-btn { position:absolute; left:calc(env(safe-area-inset-left) + 14px); bottom:calc(env(safe-area-inset-bottom) + 70px); width:44px; height:44px; border-radius:50%; border:2px solid #fff6e6; background:rgba(16,30,62,.85); font-size:20px; padding:0; pointer-events:auto; cursor:pointer; }
 #painel input { width:100%; box-sizing:border-box; min-height:44px; margin:4px 0 8px; padding:6px 10px; border-radius:14px; border:2px solid #6fe0d6; font:800 16px system-ui,sans-serif; color:#14264a; text-align:center; user-select:text; -webkit-user-select:text; touch-action:manipulation; }
 #painel ol { list-style:none; margin:8px 0 0; padding:0; font-size:14px; }
 #painel li { display:flex; gap:6px; margin-bottom:3px; padding:5px 8px; border-radius:10px; background:#e2f1f8; text-align:left; }
@@ -36,7 +36,7 @@ const CSS = `
 #painel .album small { display:block; font-size:9.5px; }
 #painel .album em { display:block; margin-top:3px; padding:6px 0; border-radius:10px; background:#ff8a5b; font-size:14px; font-style:normal; font-weight:900; }
 #painel li img { width:22px; height:22px; margin:-3px 0; }
-#painel { position:absolute; inset:0; z-index:9; display:flex; align-items:center; justify-content:center; padding:12px; box-sizing:border-box; background:rgba(8,14,36,.66); pointer-events:auto; }
+#painel { position:absolute; inset:0; z-index:9; display:flex; align-items:center; justify-content:center; padding:calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 12px); box-sizing:border-box; background:rgba(8,14,36,.66); pointer-events:auto; }
 #painel .card { width:100%; max-width:340px; max-height:100%; overflow:auto; touch-action:pan-y; box-sizing:border-box; padding:14px; border-radius:20px; background:#f4fdff; border:3px solid #6fe0d6; color:#14264a; text-align:center; font-weight:800; }
 #painel h3 { margin:2px 0 10px; font-size:21px; font-weight:900; }
 #painel p { margin:6px 0; font-size:15px; }
@@ -83,12 +83,13 @@ const CSS = `
 #painel .marcos .ok { background:#bfe8e0; color:#14625c; }
 #previa { position:fixed; z-index:20; right:10px; bottom:calc(env(safe-area-inset-bottom) + 10px); min-height:52px; padding:4px 14px; border-radius:18px; border:2px solid #14264a; background:#ffe27a; color:#14264a; font:900 14px/1.25 system-ui,sans-serif; box-shadow:0 3px 0 #14264a; cursor:pointer; }
 #previa small { display:block; font-size:12px; color:#8a2f10; }
-#vila-btn { position:absolute; left:124px; right:10px; bottom:calc(env(safe-area-inset-bottom) + 13px); min-height:46px; padding:2px 8px; border-radius:23px; border:2px solid #fff3b0; background:linear-gradient(#ffe27a,#ff9a4a); color:#4a1f00; font:900 15px/1.2 system-ui,sans-serif; white-space:nowrap; overflow:hidden; pointer-events:auto; cursor:pointer; box-shadow:0 3px 0 #14264a; }
+#vila-btn { position:absolute; left:calc(env(safe-area-inset-left) + 124px); right:calc(env(safe-area-inset-right) + 10px); bottom:calc(env(safe-area-inset-bottom) + 13px); min-height:46px; padding:2px 8px; border-radius:23px; border:2px solid #fff3b0; background:linear-gradient(#ffe27a,#ff9a4a); color:#4a1f00; font:900 min(15px,4vw)/1.2 system-ui,sans-serif; white-space:nowrap; overflow:hidden; pointer-events:auto; cursor:pointer; box-shadow:0 3px 0 #14264a; }
 `;
 
 let ctx = null, btn, albumBtn, rankBtn, vilaBtn, board = null, box = null, kind = '', key = '', wait = 0, checkDaily = true, tick = 0;
 let pick = '';   // álbum: id tocado (mostra "Usar")
 let taps = 0;    // toques no título das metas (abre o admin)
+let busy = 0;    // dedo no painel até este instante (ms): não troca os botões no meio do toque
 const coin = (v, round) => `<img alt="moedas" src="${coinIcon()}" style="width:1em;height:1em;vertical-align:-0.15em;margin-right:3px">${fmt(v, round)}`;
 
 const pct = v => Math.round((v - 1) * 100);
@@ -210,7 +211,7 @@ export function open(k) {
   box.id = 'painel';
   box.className = k;
   box.innerHTML = '<div class="card" role="dialog" aria-modal="true"></div>';
-  box.addEventListener('pointerdown', e => e.stopPropagation());   // não inicia o joystick
+  box.addEventListener('pointerdown', e => { e.stopPropagation(); busy = Infinity; });   // não inicia o joystick
   box.addEventListener('click', onClick);
   document.getElementById('hud').appendChild(box);
   ctx.modal = true; setBlocked(true);
@@ -297,7 +298,9 @@ export function init(c) {
     sair.addEventListener('click', () => location.replace(location.pathname));
     document.body.appendChild(sair);
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDaily = true; });
+  const lift = () => { busy = performance.now() + 300; };   // o click chega logo depois de soltar
+  window.addEventListener('pointerup', lift); window.addEventListener('pointercancel', lift);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkDaily = true; busy = 0; } });
   if (new URLSearchParams(location.search).has('admin')) open('admin');
 }
 
@@ -308,7 +311,7 @@ function drawTravel() {
   const to = nextStop(), L = look(to.id), can = canMove(ctx.state), open = isOpen(to.id), paid = village.paid[to.id] ?? 0;
   if (can) ctx.state.tip('vila');
   const need = config.travel.levels, have = moveBuys(ctx.state), top = ahead();
-  const text = !can ? (top ? `🗺️ ${villageName(top.pais, top.giro)}: ${have} / ${need} níveis` : `✈️ Viagem: ${have} / ${need} níveis`) :open ? `✈️ Viajar: ${villageName(to.id, to.lap)}` : `🎟️ Próximo país: ${L.name}<br>${fmt(paid)} / ${fmt(L.ticket)}`;
+  const text = !can ? (top ? `🗺️ ${villageName(top.pais, top.giro)}<br>${have} / ${need} níveis` : `✈️ Viagem: ${have} / ${need} níveis`) : open ? `✈️ Viajar para<br>${villageName(to.id, to.lap)}` : `🎟️ Próximo país: ${L.name}<br>${fmt(paid)} / ${fmt(L.ticket)}`;
   if (text === travel) return;
   travel = text;
   const p = !can ? Math.floor(100 * have / need) : open ? 100 : Math.floor(100 * paid / L.ticket);
@@ -325,6 +328,7 @@ export function update(dt) {
   btn.classList.toggle('aviso', volta.goals.some(goalReady));
   if (!preview && (ctx.state.buys || Object.keys(village.dest).length)) drawTravel();
   if (box) {
+    if (performance.now() < busy) return;
     tick += dt;
     if (tick >= (kind === 'ranking' || kind === 'admin' ? 1 : 0.3)) { tick = 0; if (kind === 'ranking') refreshBoard(); else render(); }
     return;

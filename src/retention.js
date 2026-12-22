@@ -1,6 +1,7 @@
 import { config } from './config.js';
 import { state } from './state.js';
 import { perk } from './village.js';
+import { maxLv } from './upgrades.js';
 
 // Motivos para voltar (só lógica; os painéis ficam em panels.js):
 // metas curtas permanentes, ganhos enquanto estava fora e prêmio diário. Tudo vai no save, no campo opcional `volta`.
@@ -23,12 +24,15 @@ const nice = v => { const p = Math.pow(10, Math.max(0, Math.floor(Math.log10(v))
 export const goalText = g => R.goals.types[g.type].text.replace('{n}', g.need).replace('{s}', g.need > 1 ? 's' : '');
 
 function newGoal(avoid) {
-  const pool = Object.keys(R.goals.types).filter(t => !avoid.includes(t));
-  const type = pool[Math.floor(Math.random() * pool.length)], d = R.goals.types[type], k = state.level - 1, done = volta.done[type] || 0;
-  let need = d.base * (1 + d.grow * k) * R.goals.step ** done;
-  const [s0, s1] = R.goals.coinSeconds;
-  if (type === 'coins') need = Math.max(need, prize(s0 + s1 * done));
-  return { type, need: nice(need), have: 0 };
+  const left = config.upgrades.reduce((a, d) => a + maxLv(d), 0) - state.buys;   // não pede mais melhorias do que existem
+  const pool = Object.keys(R.goals.types).filter(t => !avoid.includes(t) && (t !== 'upgrade' || goalNeed(t) <= left));
+  const type = pool[Math.floor(Math.random() * pool.length)];
+  return { type, need: goalNeed(type), have: 0 };
+}
+function goalNeed(type) {
+  const d = R.goals.types[type], done = volta.done[type] || 0, [s0, s1] = R.goals.coinSeconds;
+  const need = d.base * (1 + d.grow * (state.level - 1)) * R.goals.step ** done;
+  return nice(type === 'coins' ? Math.max(need, prize(s0 + s1 * done)) : need);
 }
 function fillGoals() {
   while (volta.goals.length < R.goals.slots) volta.goals.push(newGoal(volta.goals.map(g => g.type)));
@@ -105,6 +109,8 @@ export function restore(d, t) {
   baseRate = Math.max(0, num(d.rate));
   volta.pending = Math.max(0, Math.floor(num(d.pending)));
   volta.day = typeof d.day === 'string' ? d.day : null;
+  const today = dayKey(new Date());
+  if (volta.day > today) volta.day = today;   // o relógio já esteve adiantado: o prêmio volta amanhã, não naquela data
   volta.streak = Math.min(R.daily.seconds.length, Math.max(0, Math.floor(num(d.streak))));
 }
 

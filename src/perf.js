@@ -5,7 +5,7 @@ import { renderer, setDprCap } from './world.js';
 // Se baixar não melhora nada (ex.: iPhone em Modo Pouca Energia trava em 30 fps), desfaz e para de baixar.
 // Com ?fps na URL mostra um marcador para medir no aparelho.
 const Q = config.quality;
-let level = 0, sum = 0, n = 0, fastT = 0, before = 0, locked = false, dropped = false, warm = Q.warmup;
+let level = 0, sum = 0, n = 0, fastT = 0, before = 0, locked = false, dropped = false, rose = false, settled = false, warm = Q.warmup;
 let box = null;
 
 const top = () => Math.min(window.devicePixelRatio || 1, config.maxPixelRatio);
@@ -36,9 +36,9 @@ export function frame(dt) {
   }
   if (ms > Q.slowMs) {
     fastT = 0;
-    if (!locked && level < levels().length - 1) { before = ms; dropped = true; apply(level + 1); }
-  } else if (ms < Q.fastMs && level > 0) {
+    if (!locked && level < levels().length - 1) { before = ms; dropped = true; settled = rose; apply(level + 1); }
+  } else if (ms < Q.fastMs && level > 0 && !settled) {
     fastT += len;
-    if (fastT >= Q.upAfter) { fastT = 0; apply(level - 1); locked = true; }   // sobe uma vez e não oscila
+    if (fastT >= Q.upAfter) { fastT = 0; rose = true; apply(level - 1); }   // se depois precisar baixar de novo, fica embaixo (não oscila)
   } else fastT = 0;
 }

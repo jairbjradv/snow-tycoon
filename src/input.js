@@ -22,7 +22,7 @@ function makeEl(size, css) {
 }
 
 function onDown(e) {
-  if (joy) return;
+  if (joy && !e.isPrimary) return;   // toque principal novo = o anterior acabou, mesmo que o fim dele tenha se perdido
   joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, dx: 0, dy: 0 };
   const R = config.input.joystickRadius;
   base.style.cssText += `;left:${e.clientX}px;top:${e.clientY}px;display:block`;
@@ -43,7 +43,9 @@ function onMove(e) {
 }
 
 function onUp(e) {
-  if (!joy || e.pointerId !== joy.id) return;
+  if (joy && e.pointerId === joy.id) release();
+}
+function release() {
   joy = null;
   base.style.display = knob.style.display = 'none';
 }
@@ -57,7 +59,7 @@ export function init() {
   window.addEventListener('pointercancel', onUp);
   window.addEventListener('keydown', e => keys.add(e.code));
   window.addEventListener('keyup', e => keys.delete(e.code));
-  window.addEventListener('blur', () => keys.clear());
+  window.addEventListener('blur', () => { keys.clear(); release(); });   // o fim do toque não chega com a página fora de foco
 }
 
 export function update() {

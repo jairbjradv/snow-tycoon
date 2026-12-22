@@ -38,7 +38,7 @@ function finish(ctx) {
 
 export function init(ctx) {
   ctxRef = ctx;
-  if (ctx.loaded || tut.done || preview) { tut.done = true; return; }   // save carregado ou prévia: não aparece
+  if (tut.done || preview) { tut.done = true; return; }   // já feito (save.js) ou prévia: não aparece
   arrow = makeArrow(T.arrowColor, T.arrowSize);
   arrow.visible = false;
   ctx.scene.add(arrow);
@@ -53,7 +53,7 @@ export function init(ctx) {
 
 export function update(dt, ctx) {
   time += dt;
-  if (tip && hideT > 0) { hideT -= dt; if (hideT <= 0) tip.style.opacity = '0'; return; }
+  if (tip && hideT > 0) { hideT -= dt; if (hideT <= 0) { tip.style.opacity = '0'; setTimeout(() => tip.remove(), 600); } return; }
   if (tut.done) { if (arrow) arrow.visible = false; return; }   // ex.: save restaurado com o jogo já aberto
   const p = ctx.player.group.position;
   // comprou um pad (mesmo pulando etapas ou por restauração silenciosa): tutorial concluído

@@ -41,7 +41,7 @@ export function sample(state) {
 export function init(ctx) {
   chip = document.createElement('div');
   chip.id = 'gargalo';
-  chip.style.cssText = 'display:none;position:absolute;right:8px;bottom:calc(env(safe-area-inset-bottom) + 68px);padding:3px 10px;border-radius:12px;background:rgba(16,30,62,.78);border:1px solid rgba(255,255,255,.45);color:#fff;font:800 12px system-ui,sans-serif;white-space:nowrap;pointer-events:none;';
+  chip.style.cssText = 'display:none;position:absolute;right:calc(env(safe-area-inset-right) + 8px);bottom:calc(env(safe-area-inset-bottom) + 68px);padding:3px 10px;border-radius:12px;background:rgba(16,30,62,.78);border:1px solid rgba(255,255,255,.45);color:#fff;font:800 12px system-ui,sans-serif;white-space:nowrap;pointer-events:none;';
   document.getElementById('hud').appendChild(chip);
   window.__gargalo = { bottleneck, sample: () => sample(ctx.state), score };
 }

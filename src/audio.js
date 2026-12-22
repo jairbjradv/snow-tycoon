@@ -132,7 +132,7 @@ function drawButtons() {
 }
 function makeBtn(left, label, fn) {
   const b = document.createElement('button');
-  b.style.cssText = `position:absolute;top:calc(env(safe-area-inset-top) + 10px);left:${left}px;width:46px;height:46px;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(20,40,60,.55);display:flex;align-items:center;justify-content:center;padding:0;pointer-events:auto;cursor:pointer;`;
+  b.style.cssText = `position:absolute;top:calc(env(safe-area-inset-top) + 10px);left:calc(env(safe-area-inset-left) + ${left}px);width:46px;height:46px;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(20,40,60,.55);display:flex;align-items:center;justify-content:center;padding:0;pointer-events:auto;cursor:pointer;`;
   b.setAttribute('aria-label', label);
   b.addEventListener('pointerdown', e => e.stopPropagation());   // não inicia o joystick
   b.addEventListener('click', fn);
