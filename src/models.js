@@ -3,7 +3,6 @@
 // Tema "Bichos do gelo": formas arredondadas, cores por vértice, materiais foscos. Poucas draw calls (geometrias fundidas).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { config } from './config.js';
 import { look } from './village.js';
 
@@ -71,13 +70,43 @@ function bake(geo, color, o = {}) {
 const merge = list => mergeGeometries(list, false);
 const clamp01 = v => Math.max(0, Math.min(1, v));
 // atalhos de formas
-const ball = (r, c, o, ws = 10, hs = 8) => bake(new THREE.SphereGeometry(r, ws, hs), c, o);
-const dome = (r, c, o, ws = 12, hs = 5) => bake(new THREE.SphereGeometry(r, ws, hs, 0, Math.PI * 2, 0, Math.PI / 2), c, o);
-const cyl = (rt, rb, h, c, o, seg = 10) => bake(new THREE.CylinderGeometry(rt, rb, h, seg), c, o);
-const cone = (r, h, c, o, seg = 8) => bake(new THREE.ConeGeometry(r, h, seg), c, o);
-const capsule = (r, l, c, o, cs = 3, rs = 8) => bake(new THREE.CapsuleGeometry(r, l, cs, rs), c, o);
-const torus = (r, t, c, o, rs = 6, ts = 16) => bake(new THREE.TorusGeometry(r, t, rs, ts), c, o);
-const rbox = (w, h, d, c, o, r = 0.04, s = 1) => bake(new RoundedBoxGeometry(w, h, d, s, r), c, o);
+// peça miúda não precisa de muitas faces (no celular ela tem poucos pixels): o teto de segmentos cresce com o tamanho
+const size = (r, o = {}) => r * Math.max(o.sx ?? 1, o.sy ?? 1, o.sz ?? 1);
+const lod = R => (R < 0.06 ? [6, 4] : R < 0.1 ? [7, 5] : R < 0.15 ? [8, 6] : R < 0.24 ? [9, 7] : R < 0.4 ? [10, 8] : [64, 64]);
+const ball = (r, c, o, ws = 10, hs = 8) => { const [w, h] = lod(size(r, o)); return bake(new THREE.SphereGeometry(r, Math.min(ws, w), Math.min(hs, h)), c, o); };
+const dome = (r, c, o, ws = 12, hs = 5) => { const [w, h] = lod(size(r, o)); return bake(new THREE.SphereGeometry(r, Math.min(ws, w + 1), Math.min(hs, h - 2), 0, Math.PI * 2, 0, Math.PI / 2), c, o); };
+const cyl = (rt, rb, h, c, o, seg = 10) => { const R = Math.max(rt, rb); return bake(new THREE.CylinderGeometry(rt, rb, h, Math.min(seg, R < 0.07 ? 6 : R < 0.13 ? 8 : seg)), c, o); };
+const cone = (r, h, c, o, seg = 8) => bake(new THREE.ConeGeometry(r, h, Math.min(seg, r < 0.07 ? 5 : r < 0.13 ? 6 : seg)), c, o);
+const capsule = (r, l, c, o, cs = 3, rs = 8) => bake(new THREE.CapsuleGeometry(r, l, Math.min(cs, r < 0.1 ? 2 : cs), Math.min(rs, r < 0.05 ? 5 : r < 0.1 ? 6 : rs)), c, o);
+const torus = (r, t, c, o, rs = 6, ts = 16) => bake(new THREE.TorusGeometry(r, t, Math.min(rs, t < 0.025 ? 3 : t < 0.05 ? 4 : rs), Math.min(ts, r < 0.1 ? 8 : r < 0.3 ? 12 : ts)), c, o);
+/** caixa chanfrada: 44 triângulos no lugar dos 108 da caixa arredondada, com a mesma cara (normais por face, chanfro liso) */
+function chamferBox(w, h, d, r) {
+  const H = [w / 2, h / 2, d / 2], c = Math.min(r, H[0] * 0.9, H[1] * 0.9, H[2] * 0.9), pos = [], nor = [], idx = [];
+  const sign = (k, a) => (k >> a & 1 ? 1 : -1);
+  for (let k = 0; k < 8; k++) for (let a = 0; a < 3; a++) {   // vértice do canto k que pertence à face do eixo a
+    for (let b = 0; b < 3; b++) { pos.push(sign(k, b) * (H[b] - (a === b ? 0 : c))); nor.push(a === b ? sign(k, b) : 0); }
+  }
+  const v = (k, a) => k * 3 + a;
+  const tri = (i, j, l) => {   // vira o triângulo para fora (a caixa é convexa e centrada)
+    const p = [i, j, l].map(n => pos.slice(n * 3, n * 3 + 3)), u = [0, 1, 2].map(n => p[1][n] - p[0][n]), t = [0, 1, 2].map(n => p[2][n] - p[0][n]);
+    const out = (u[1] * t[2] - u[2] * t[1]) * (p[0][0] + p[1][0] + p[2][0]) + (u[2] * t[0] - u[0] * t[2]) * (p[0][1] + p[1][1] + p[2][1]) + (u[0] * t[1] - u[1] * t[0]) * (p[0][2] + p[1][2] + p[2][2]);
+    idx.push(i, ...(out > 0 ? [j, l] : [l, j]));
+  };
+  const quad = (a, b, e, f) => { tri(a, b, e); tri(a, e, f); };
+  for (let a = 0; a < 3; a++) {
+    const p = (a + 1) % 3, q = (a + 2) % 3;
+    for (let s = 0; s < 2; s++) { const k = s << a; quad(v(k, a), v(k | 1 << p, a), v(k | 1 << p | 1 << q, a), v(k | 1 << q, a)); }   // faces
+    for (let s = 0; s < 4; s++) { const k = (s & 1) << p | (s >> 1) << q; quad(v(k, p), v(k | 1 << a, p), v(k | 1 << a, q), v(k, q)); }   // arestas
+  }
+  for (let k = 0; k < 8; k++) tri(v(k, 0), v(k, 1), v(k, 2));   // cantos
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(16 * 3), 2));
+  g.setIndex(idx);
+  return g;
+}
+const rbox = (w, h, d, c, o, r = 0.04) => bake(chamferBox(w, h, d, r), c, o);
 const INK = '#1b2233';
 
 // ---------- ícones 2D (canvas) ----------
@@ -401,9 +430,10 @@ function fin(pts, color, depth = 0.03, y = 0) {
   const sh = new THREE.Shape();
   sh.moveTo(pts[0][0], -pts[0][1]);
   for (const p of pts.slice(1)) if (p.length === 4) sh.quadraticCurveTo(p[0], -p[1], p[2], -p[3]); else sh.lineTo(p[0], -p[1]);
-  return bake(new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 3 }), color, { rx: -Math.PI / 2, y: y - depth / 2 });
+  return bake(new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 2 }), color, { rx: -Math.PI / 2, y: y - depth / 2 });
 }
-function buildFish(raw) {
+/** `longe` = versão do tanque: são 90, pequenos e debaixo d'água — só corpo, cauda, dorsal e olho */
+function buildFish(raw, longe = false) {
   const [top, mid, belly, tail] = raw ? FISH_RAW ?? ['#2f7f9e', '#9fd6dc', '#f4fcfa', '#3f9ab3'] : ['#b54a12', '#f5962f', '#ffd27a', '#d9641f'];
   const col = (x, y, z, c) => {
     const u = x >= 0 ? clamp01(x / 0.2) : -clamp01(-x / 0.18);
@@ -414,7 +444,7 @@ function buildFish(raw) {
   };
   const finCol = raw ? tail : '#c25616';
   const parts = [
-    bake(fishBody(), col),
+    bake(fishBody(longe ? 7 : 8), col),
     fin([[0.04, -0.33], [0.23, -0.62], [0.09, -0.57, 0, -0.5], [-0.09, -0.57, -0.23, -0.62], [-0.04, -0.33]], finCol, 0.04),   // cauda em V
     fin([[0.17, 0.2], [0.34, 0.06, 0.29, -0.12], [0.11, -0.19]], finCol),                                                     // nadadeira dorsal
     fin([[-0.17, 0.05], [-0.29, -0.06, -0.23, -0.15], [-0.11, -0.18]], finCol),                                               // nadadeira da barriga
@@ -424,7 +454,9 @@ function buildFish(raw) {
     bake(new THREE.OctahedronGeometry(0.012), '#ffffff', { x: 0.063, y: 0.122, z: 0.375 }),
     bake(new THREE.OctahedronGeometry(0.02), '#27394a', { sz: 1.6, x: -0.035, y: 0.028, z: 0.48 }),                           // boca
   ];
-  if (raw) parts.push(ball(0.05, finCol, { sx: 0.75, sy: 0.3, sz: 1.7, ry: 0.6, x: -0.04, y: 0.108, z: 0.11 }, 6, 4));      // nadadeira do lado
+  if (longe) parts.splice(3);   // corpo, cauda e dorsal
+  if (longe) parts.push(ball(0.055, '#ffffff', { sy: 0.5, x: 0.045, y: 0.082, z: 0.355 }, 5, 3), ball(0.033, '#10202e', { sy: 0.55, x: 0.047, y: 0.103, z: 0.362 }, 5, 3));
+  else if (raw) parts.push(ball(0.05, finCol, { sx: 0.75, sy: 0.3, sz: 1.7, ry: 0.6, x: -0.04, y: 0.108, z: 0.11 }, 6, 4));      // nadadeira do lado
   else for (const z0 of [0.11, -0.03, -0.17]) parts.push(bake(fishMark(u => z0 + 0.075 * u, -0.8, 0.8, 0.045), '#6e2408'));   // marcas da grelha
   return merge(parts);
 }
@@ -464,7 +496,7 @@ const FOOD_GEOS = {
     return parts;
   },
 };
-const rawFishGeo = buildFish(true), cookedFishGeo = PAIS ? merge(FOOD_GEOS[PAIS]()) : buildFish(false);
+const rawFishGeo = buildFish(true), tankFishGeo = buildFish(true, true), cookedFishGeo = PAIS ? merge(FOOD_GEOS[PAIS]()) : buildFish(false);
 const fishExtra = { side: THREE.DoubleSide, metalness: 0.12 };
 const rawFishMat = vstd(0.4, { ...fishExtra, emissive: 0x10262a, emissiveIntensity: 0.6 });
 const cookedFishMat = vstd(0.55, { ...fishExtra, emissive: PAIS ? 0x241808 : 0x3a1505, emissiveIntensity: 0.5 });
@@ -1105,7 +1137,7 @@ export function makeTank(w, d, fishCount = 160) {
   oval.add(mesh(merge(rim), vstd(0.85), 0, 0, 0, false));
   // peixes rondando à flor d'água
   const n = Math.round(fishCount / 2);
-  const fish = new THREE.InstancedMesh(rawFishGeo, liveFishMat, n);
+  const fish = new THREE.InstancedMesh(tankFishGeo, liveFishMat, n);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
   const jumpers = [], JUMPERS = 6;   // os primeiros saltam de vez em quando
   for (let i = 0; i < n; i++) {
@@ -1237,18 +1269,20 @@ export function makeFirePit() {
   };
 }
 
-let stallCount = 0;
-/** Barraca de entrega: caixote raso de madeira clara com toldo listrado nos fundos (cor da fila).
+/** Barracas de entrega: caixote raso de madeira clara com toldo listrado nos fundos (cor da fila). As `n` são uma malha
+ *  só (1 desenho + 1 na sombra); devolve { mesh, set(i, x, z, sx, sy, alerta, ligada) }.
  *  { group, w, d, h, setAlert } */
-export function makeCrate(w = 2.0, d = 1.4, h = 0.45, color = T.scarves[stallCount++ % T.scarves.length][0]) {
+export function makeCrates(n, w = 2.0, d = 1.4, h = 0.45) {
+  const color = '#ffffff';   // o que leva a cor da fila é branco aqui e marcado com `tint`
+  const paint = (g, v = 1) => { g.setAttribute('tint', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(v), 1)); return g; };
   const t = 0.1, fy = 0.06, wood = ['#efd3a6', '#e6c38f', '#f4dcb4', '#e9c998'];
   const bx = (bw, bh, bd, x, y, z, c) => rbox(bw, bh, bd, c, { x, y, z }, 0.025);
   const parts = [bx(w, 0.08, d, 0, fy + 0.04, 0, '#c9a06c')];
   for (let i = 0; i < 4; i++) parts.push(bx(w * 0.97, 0.01, d / 4 - 0.02, 0, fy + 0.085, -d / 2 + (i + 0.5) * d / 4, wood[i]));   // tábuas do fundo
   const sh = (h - fy) / 2;
   for (let k = 0; k < 2; k++) {
-    const y = fy + sh * (k + 0.5), front = k ? '#fff6e6' : color;
-    parts.push(bx(w, sh - 0.01, t, 0, y, -d / 2 + t / 2, wood[k]), bx(w, sh - 0.01, t, 0, y, d / 2 - t / 2, front),
+    const y = fy + sh * (k + 0.5), front = bx(w, sh - 0.01, t, 0, y, d / 2 - t / 2, k ? '#fff6e6' : color);
+    parts.push(bx(w, sh - 0.01, t, 0, y, -d / 2 + t / 2, wood[k]), k ? front : paint(front),
       bx(t, sh - 0.01, d, -w / 2 + t / 2, y, 0, wood[k + 1]), bx(t, sh - 0.01, d, w / 2 - t / 2, y, 0, wood[(k + 3) % 4]));
   }
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
@@ -1260,19 +1294,37 @@ export function makeCrate(w = 2.0, d = 1.4, h = 0.45, color = T.scarves[stallCou
   const stripes = 7, sw = (w + 0.3) / stripes, ay = 1.68, az = back - 0.16, tilt = 0.42;
   for (let i = 0; i < stripes; i++) {
     const x = -(w + 0.3) / 2 + (i + 0.5) * sw, c = i % 2 ? '#fff6e6' : color;
-    parts.push(rbox(sw + 0.005, 0.07, 0.74, c, { rx: tilt, x, y: ay, z: az }, 0.02));
-    parts.push(bake(new THREE.CylinderGeometry(sw / 2, sw / 2, 0.05, 8, 1, false, -Math.PI / 2, Math.PI), c, { rx: Math.PI / 2, x, y: ay - 0.16, z: az + 0.34 }));   // barrado
+    const pano = rbox(sw + 0.005, 0.07, 0.74, c, { rx: tilt, x, y: ay, z: az }, 0.02);
+    const barrado = bake(new THREE.CylinderGeometry(sw / 2, sw / 2, 0.05, 8, 1, false, -Math.PI / 2, Math.PI), c, { rx: Math.PI / 2, x, y: ay - 0.16, z: az + 0.34 });
+    parts.push(...(i % 2 ? [pano, barrado] : [paint(pano), paint(barrado)]));
   }
   parts.push(capsule(0.08, w + 0.2, config.world.capColor, { rz: Math.PI / 2, y: ay + 0.19, z: az - 0.33 }, 3, 7));   // neve no alto do toldo (país: ripa colorida)
   // placa da frente: a comida pronta em 3D sobre um medalhão, fundida na barraca (sem draw extra)
   const py = fy + sh + 0.03;
   parts.push(cyl(0.25, 0.25, 0.035, '#14264a', { rx: Math.PI / 2, y: py, z: d / 2 + 0.012 }, 20), torus(0.248, 0.022, '#ffffff', { y: py, z: d / 2 + 0.032 }, 5, 24),
     cookedFishGeo.clone().rotateY(Math.PI / 2).rotateX(Math.PI / 2).scale(0.38, 0.38, 0.38).translate(-0.015, py, d / 2 + 0.06));
-  const group = new THREE.Group();
-  const cm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, emissive: 0xff1010, emissiveIntensity: 0, side: THREE.DoubleSide });
-  group.add(mesh(merge(parts), cm, 0, 0, 0, true));
-  /** pisca vermelho: level 0..1 */
-  return { group, w, d, h, setAlert(level) { cm.emissiveIntensity = level * 0.9; } };
+  for (const p of parts) if (!p.attributes.tint) paint(p, 0);
+  const geo = merge(parts), alert = new THREE.InstancedBufferAttribute(new Float32Array(n), 1);
+  geo.setAttribute('aAlert', alert);
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float tint, aAlert;\nvarying float vAlert;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\n  vColor.rgb = color.rgb * mix(vec3(1.0), instanceColor.rgb, tint);\n#endif\nvAlert = aAlert;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAlert;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.9, 0.005, 0.005) * vAlert;');
+  };
+  mat.customProgramCacheKey = () => 'stall';
+  const im = new THREE.InstancedMesh(geo, mat, n), zero = new THREE.Matrix4().makeScale(0, 0, 0), m = new THREE.Matrix4(), col = new THREE.Color();
+  for (let i = 0; i < n; i++) { im.setMatrixAt(i, zero); im.setColorAt(i, col.set(T.scarves[i % T.scarves.length][0])); }
+  im.castShadow = true; im.frustumCulled = false;
+  return {
+    mesh: im,
+    /** sx/sy = pulinho da venda; level 0..1 pisca vermelho; on=false esconde */
+    set(i, x, z, sx, sy, level, on) {
+      im.setMatrixAt(i, on ? m.makeScale(sx, sy, sx).setPosition(x, 0, z) : zero); im.instanceMatrix.needsUpdate = true;
+      if (alert.array[i] !== level) { alert.array[i] = level; alert.needsUpdate = true; }
+    },
+  };
 }
 
 /** Bancada quadrada onde entram os ingredientes, com cada item da receita desenhado no tampo e a quantidade dele.
@@ -1437,7 +1489,7 @@ export function makeOven() {
     for (let i = 0; i < n; i++) {
       const a = (i + (row % 2) * 0.5) / n * Math.PI * 2;
       if (row < 2 && Math.cos(a) > 0.8) continue;   // abre a boca do forno
-      const g = new RoundedBoxGeometry(Math.PI * 2 * r / n * 0.93, 0.23, 0.17, 1, 0.05);
+      const g = chamferBox(Math.PI * 2 * r / n * 0.93, 0.23, 0.17, 0.05);
       g.rotateX(tilt); g.translate(0, y + 0.1, r); g.rotateY(a);
       parts.push(bake(g, stones[k++ % stones.length]));
     }
@@ -1837,16 +1889,22 @@ function getChestGeo() {
   return (chestGeo = { box: merge([...box, ...gold]), lid: merge(lid), D, H });
 }
 /** Baú de madeira e gelo. { group, set(tampa 0..1, temMoedas, texto) } */
-export function makeChest() {
-  const G = getChestGeo(), group = new THREE.Group(), mat = vstd(0.75);
-  const lid = mesh(G.lid, mat, 0, G.H + 0.03, -G.D / 2);
-  const tag = makeTag(1.5); tag.sprite.position.set(0, 1.25, 0);
-  group.add(mesh(G.box, mat), lid, tag.sprite);
-  contact(group, 1.5);   // sombra de contato no lugar da sombra projetada (1 draw a menos por baú)
-  return { group, set(open, full, text) {
-    lid.rotation.x = -1.7 * open;
-    tag.sprite.visible = full;
-    if (full) tag.set(text);
+export function makeChests(n) {
+  const G = getChestGeo(), mat = vstd(0.75), zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  const boxes = new THREE.InstancedMesh(G.box, mat, n), lids = new THREE.InstancedMesh(G.lid, mat, n);
+  for (const im of [boxes, lids]) { im.frustumCulled = false; for (let i = 0; i < n; i++) im.setMatrixAt(i, zero); }
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+  return { meshes: [boxes, lids], make(i) {
+    const group = new THREE.Group(), tag = makeTag(1.5); tag.sprite.position.set(0, 1.25, 0);
+    group.add(tag.sprite);
+    contact(group, 1.5);   // sombra de contato no lugar da sombra projetada
+    return { group, set(open, full, text) {
+      const at = group.position;
+      boxes.setMatrixAt(i, m.makeTranslation(at.x, at.y, at.z)); boxes.instanceMatrix.needsUpdate = true;
+      lids.setMatrixAt(i, m.compose(p.set(at.x, at.y + G.H + 0.03, at.z - G.D / 2), q.setFromEuler(e.set(-1.7 * open, 0, 0)), one)); lids.instanceMatrix.needsUpdate = true;
+      tag.sprite.visible = full;
+      if (full) tag.set(text);
+    } };
   } };
 }
 

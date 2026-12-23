@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { config } from './config.js';
-import { makeBill, makeBillInstances, makeChest, makeRegister } from './models.js';
+import { makeBill, makeBillInstances, makeChests, makeRegister } from './models.js';
 import { fly } from './stations.js';
 import { popText } from './fx.js';
 import { fmt } from './state.js';
@@ -43,8 +43,10 @@ function spray(from, c, n) {
 export function init(ctx) {
   im = makeBillInstances(C.max);
   ctx.scene.add(im);
-  for (const c of chests) {
-    const v = makeChest();
+  const lote = makeChests(chests.length);
+  ctx.scene.add(...lote.meshes);
+  for (const [i, c] of chests.entries()) {
+    const v = lote.make(i);
     v.group.position.set(c.x, 0, c.z);
     v.group.visible = false;
     ctx.scene.add(v.group);

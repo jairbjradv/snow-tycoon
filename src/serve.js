@@ -1,20 +1,26 @@
 import * as THREE from 'three';
 import { config } from './config.js';
-import { makeConveyor, makeCookedFish, makeFishInstances } from './models.js';
+import { makeConveyor, joinConveyor, makeCookedFish, makeFishInstances } from './models.js';
 import { kitchen, fly } from './stations.js';
 import { crowds } from './customers.js';
 
 // Esteiras de servir (pads 'serve' / 'serve2'): cozidos saem da plataforma COZIDO (kitchen.cooked--),
 // andam até a bandeja da multidão que mais precisa e fazem tray.stock++ ao cair nela.
-const belts = [];   // { i, belt, fish(InstancedMesh), items[s], pending, t, built }
+const belts = [];   // { i, belt, items[s], pending, t }
+let main = null, fishOn;   // a 1ª esteira desenha todas (mesmo material e mesma velocidade); os peixes são um lote só
 let scene, rr = 0, time = 0, hazardOn = false;
 const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), mm = new THREE.Matrix4(), qq = new THREE.Quaternion(), yAxis = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(0.7, 0.7, 0.7);
 
 function build(i) {
   const path = config.serve.belts[i];
-  const b = { i, belt: makeConveyor(path), fish: makeFishInstances('cooked', 24), items: [], pending: 0, t: 0, start: new THREE.Vector3(path[0].x, 0.25, path[0].z) };
+  const b = { i, belt: makeConveyor(path), items: [], pending: 0, t: 0, start: new THREE.Vector3(path[0].x, 0.25, path[0].z) };
   if (hazardOn) b.belt.setStyle('hazard');
-  scene.add(b.belt.group, b.fish);
+  if (main) joinConveyor(main, b.belt);
+  else {
+    main = b.belt;
+    fishOn = makeFishInstances('cooked', 24 * config.serve.belts.length); fishOn.frustumCulled = false; fishOn.count = 0;
+    scene.add(main.group, fishOn);
+  }
   belts[i] = b;
 }
 
@@ -55,6 +61,7 @@ export function update(dt, ctx) {
     state.emit('cookedServeStart', { crowd: best.i });
   }
 
+  let n = 0;
   for (const b of belts) {
     if (!b) continue;
     for (let k = b.items.length - 1; k >= 0; k--) {
@@ -67,12 +74,12 @@ export function update(dt, ctx) {
       b.pending++;   // em queda: ainda conta na carga da bandeja
       fly(fish, from, new THREE.Vector3(Y.x, 0.6, Y.z), () => { b.pending--; tray.stock++; state.emit('trayDelivered', { crowd: b.i, stock: tray.stock, belt: true }); }, S.dropTime, 0.35);
     }
-    b.items.forEach((s, k) => {
+    b.items.forEach(s => {
       b.belt.pointAt(s, tmpA); b.belt.pointAt(s + 0.1, tmpB);
       const ang = tmpB.distanceToSquared(tmpA) > 1e-6 ? Math.atan2(tmpB.x - tmpA.x, tmpB.z - tmpA.z) : 0;
       tmpA.y = 0.25;
-      b.fish.setMatrixAt(k, mm.compose(tmpA, qq.setFromAxisAngle(yAxis, ang), sc));
+      if (n < fishOn.instanceMatrix.count) fishOn.setMatrixAt(n++, mm.compose(tmpA, qq.setFromAxisAngle(yAxis, ang), sc));
     });
-    b.fish.count = b.items.length; b.fish.instanceMatrix.needsUpdate = true;
   }
+  if (fishOn) { fishOn.count = n; fishOn.instanceMatrix.needsUpdate = true; }
 }

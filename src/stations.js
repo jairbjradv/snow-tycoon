@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { config } from './config.js';
-import { makeTank, makeTankLabel, makePad, makeCrate, makeConveyor, joinConveyor, makeCounter, makeRawFish, makeCookedFish, makeFishInstances, makeStackInstances, makeZoneRing } from './models.js';
+import { makeTank, makeTankLabel, makePad, makeCrates, makeConveyor, joinConveyor, makeCounter, makeRawFish, makeCookedFish, makeFishInstances, makeStackInstances, makeZoneRing } from './models.js';
 import { helperMul, regenAdd } from './events.js';
 import { spring } from './feel.js';
 import { look } from './village.js';
@@ -32,11 +32,34 @@ let scene;
 // ---- voos curtos (item de A até B, destino pode ser dinâmico) ----
 const flights = [];
 const tmpV = new THREE.Vector3();
+// o que está no ar é desenhado em lote, um por forma: vários peixes (ou notas) voando = 1 desenho
+const pools = new Map(), POOL = 48;
+function poolOf(mesh) {
+  if (!mesh.isMesh || mesh.children.length) return null;
+  const key = mesh.geometry.uuid + mesh.material.uuid;
+  let p = pools.get(key);
+  if (!p) {
+    p = new THREE.InstancedMesh(mesh.geometry, mesh.material, POOL);
+    p.count = 0; p.frustumCulled = false; p.castShadow = mesh.castShadow;
+    scene.add(p); pools.set(key, p);
+  }
+  return p;
+}
+function drawFlights() {
+  for (const p of pools.values()) p.count = 0;
+  for (const f of flights) {
+    if (!f.pool) continue;
+    if (f.pool.count >= POOL) { if (!f.mesh.parent) scene.add(f.mesh); continue; }   // lote cheio: desenha solto
+    f.mesh.updateMatrix(); f.pool.setMatrixAt(f.pool.count++, f.mesh.matrix); f.pool.instanceMatrix.needsUpdate = true;
+  }
+}
 /** to: Vector3 ou fn(out)->Vector3. onDone(mesh) é chamado ao chegar (o mesh já foi removido da cena). */
 export function fly(mesh, from, to, onDone, dur = config.fishFlyTime, arc = 0.8) {
+  mesh.removeFromParent();
   mesh.position.copy(from);
-  scene.add(mesh);
-  flights.push({ mesh, from: from.clone(), to, onDone, t: 0, dur, arc });
+  const pool = poolOf(mesh);
+  if (!pool) scene.add(mesh);
+  flights.push({ mesh, pool, from: from.clone(), to, onDone, t: 0, dur, arc });
 }
 
 // ---- pilha visual (InstancedMesh) de peixes ou feixes: grade ou torre (cols=rows=1). redFrom: índices >= ficam vermelhos ----
@@ -71,7 +94,8 @@ function makePile(kind, cx, cz, max, o) {
 }
 
 let tank, tankLabel, cookedPile, belt, beltFish, falling = 0;   // falling: crus em queda da esteira até a bancada
-const crates = [], trayPiles = [], trayRings = [];
+const trayPiles = [], ringAt = new THREE.Matrix4(), noRing = new THREE.Matrix4().makeScale(0, 0, 0);
+let crates, trayRings;
 const beltItems = [];
 const stallPop = [];   // mola de cada barraca (pulinho na venda)
 const tmpSlot = new THREE.Vector3();
@@ -100,12 +124,14 @@ export function init(ctx) {
   beltFish = makeFishInstances('raw', 24);
   scene.add(belt.group, beltFish);
 
-  config.crowds.forEach((cr, i) => {
-    const Y = cr.tray, crate = makeCrate();
-    crate.group.position.set(Y.x, 0, Y.z);
-    const r = makeZoneRing(Y.radius, 0xffe27a); r.position.set(Y.x, 0.02, Y.z);
-    scene.add(crate.group, r);
-    crates.push(crate); trayRings.push(r);
+  // barracas e aros das bandejas: um lote cada (os raios das bandejas são iguais)
+  crates = makeCrates(config.crowds.length);
+  const r = makeZoneRing(config.crowds[0].tray.radius, 0xffe27a);
+  trayRings = new THREE.InstancedMesh(r.geometry, r.material, config.crowds.length);
+  trayRings.frustumCulled = false;
+  scene.add(crates.mesh, trayRings);
+  config.crowds.forEach(cr => {
+    const Y = cr.tray;
     trayPiles.push(makePile('cooked', Y.x, Y.z, Y.displayMax, { cols: 2, rows: 3, dx: 0.8, dz: 0.38, dy: 0.1, y0: 0.14, scale: 0.6 }));
     stallPop.push(spring(24, 9));
   });
@@ -204,12 +230,11 @@ export function update(dt, ctx) {
 
   // 4) Bandejas: descarrega cozidos na bandeja em que o jogador está -> atende aquela multidão
   config.crowds.forEach((cr, i) => {
-    crates[i].group.visible = trayRings[i].visible = cr.active;
-    if (!cr.active) return;
     const Y = cr.tray, tray = kitchen.trays[i];
-    crates[i].setAlert(tray.alert * (0.5 + 0.5 * Math.sin(time * 12)));
-    const q = stallPop[i].step(dt);
-    crates[i].group.scale.set(1 + q * 0.5, 1 - q, 1 + q * 0.5);
+    trayRings.setMatrixAt(i, cr.active ? ringAt.makeTranslation(Y.x, 0.02, Y.z) : noRing); trayRings.instanceMatrix.needsUpdate = true;
+    const q = cr.active ? stallPop[i].step(dt) : 0;
+    crates.set(i, Y.x, Y.z, 1 + q * 0.5, 1 - q, tray.alert * (0.5 + 0.5 * Math.sin(time * 12)), cr.active);
+    if (!cr.active) return;
     if (inRange(p, Y.x, Y.z, Y.radius)) {
       inZone = true;
       if (stack.count('cooked') > 0 && tTray >= D && tray.stock < config.full.tray) {
@@ -253,6 +278,7 @@ export function update(dt, ctx) {
     f.mesh.position.y += Math.sin(k * Math.PI) * f.arc;
     if (f.t >= 1) { scene.remove(f.mesh); flights.splice(i, 1); f.onDone(f.mesh); }
   }
+  drawFlights();
 
   const over = kitchen.rawStock > config.rawLimit;
   counter.setAlert(over ? 0.5 + 0.5 * Math.sin(time * 10) : 0);
