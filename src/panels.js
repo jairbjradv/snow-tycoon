@@ -118,7 +118,7 @@ let leaving = '';
 function onlineHtml() {
   if (!online.available) return '';
   if (online.joined()) return `<p>${leaving}</p><button class="larga" data-sair style="background:#cfe0ea">Sair do online e apagar meus dados</button>`;
-  return `<div class="nota">🌐 <b>Ranking online</b><br>Outros jogadores verão seu apelido e sua pontuação. Não use seu nome verdadeiro. É criança ou adolescente? Peça antes a um responsável. <a href="${esc(config.ranking.remote.privacy)}" target="_blank" rel="noopener noreferrer">Privacidade</a></div><button class="larga" data-entrar>Entrar no ranking online</button>`;
+  return `<div class="nota">🌐 <b>Ranking online</b><br>Outros jogadores verão um nome automático (como “Pinguim 4821”) e a sua pontuação. É criança ou adolescente? Peça antes a um responsável. <a href="${esc(config.ranking.remote.privacy)}" target="_blank" rel="noopener noreferrer">Privacidade</a></div><button class="larga" data-entrar>Entrar no ranking online</button>`;
 }
 async function leaveOnline() {
   leaving = 'Apagando…'; render();

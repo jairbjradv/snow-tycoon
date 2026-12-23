@@ -75,7 +75,7 @@ filas (`crowds`), custo/efeito das melhorias (`upgrades`), chuva final (`rain`),
 - Metas curtas, ganhos com o jogo fechado (exige ajudante) e prêmio diário: `src/retention.js` e `src/panels.js`
 - Eventos curtos (Nevasca, Hora Dourada, Cardume): `src/events.js` · clientes raros e álbum: `src/album.js`
 - Antes de cada commit: `python versionar.py` (versiona os módulos no `index.html` para o celular não misturar arquivos em cache e refaz a CSP: mudar um `<script>` do `index.html` sem rodar isto bloqueia o jogo)
-- Ranking online: pronto e desligado (`src/ranking.js`, `config.ranking.remote`, `docs/ranking-online.md`)
+- Ranking online: ligado, entrada opcional com nome automático (`src/ranking.js`, `config.ranking.remote`, `docs/ranking-online.md`); aviso em `privacidade.html`
 
 ## Pendências conhecidas (bot: 1ª compra ~45 s, 60 níveis ~50 min; jogador estimado ~65–70 min; até ~115 draws)
 - Sem tela de fim além da chuva de moedas. Save não guarda a pilha carregada nas costas nem moedas no chão.

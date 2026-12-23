@@ -1,6 +1,6 @@
-# Ranking online (desligado por padrão)
+# Ranking online (ligado, entrada opcional)
 
-O jogo usa o ranking local (rivais inventados). O código remoto está pronto em `src/ranking.js` e só liga quando
+Sem entrar, o jogador vê o ranking local (rivais inventados). O código remoto está em `src/ranking.js` e só liga quando
 `config.ranking.remote` tem `enabled: true`, `url`, `key` e `privacy` (página do aviso de privacidade).
 Mesmo ligado, nada sai do aparelho antes de o jogador tocar em "Entrar no ranking online".
 
@@ -14,9 +14,9 @@ O SQL não fica neste repositório: está com o responsável pelo jogo, em `ref/
 3. Em Integrations > Cron, ligue o `pg_cron` e rode o agendamento da limpeza que está no fim do arquivo.
 4. Em Authentication, ligue **Anonymous Sign-Ins** e desligue os outros provedores (e-mail incluído).
 5. Rode o Security Advisor. O único aviso esperado é o das três funções acima, abertas a quem fez login de propósito.
-6. Preencha nome e contato em `docs/privacidade.md`, publique o texto como página e anote o endereço.
+6. Preencha nome e contato em `privacidade.html` (a página do aviso, publicada com o jogo).
 7. Em `src/config.js`, `ranking.remote`: `enabled: true`, `url: 'https://SEU-PROJETO.supabase.co'`,
-   `key:` a chave **publishable** (`sb_publishable_...`) e `privacy:` o endereço do passo 6.
+   `key:` a chave **publishable** (`sb_publishable_...`) e `privacy: 'privacidade.html'`.
    **Nunca** use a chave secreta (`sb_secret_...`) nem a `service_role`: elas ignoram toda a proteção.
 8. `python versionar.py` (ele libera o endereço do servidor na CSP do `index.html`), teste e publique.
 

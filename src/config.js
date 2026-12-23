@@ -553,9 +553,9 @@ export const config = {
       ['Lontra Lili', 3500, 800], ['Coruja Nevada', 7000, 1300], ['Rena Rosca', 14000, 2000], ['Urso Pipoca', 27000, 3200],
       ['Raposa Geada', 52000, 5000], ['Pato Trovão', 100000, 8000], ['Alce Teimoso', 190000, 13000], ['Lobo Soneca', 360000, 20000],
       ['Morsa Bigode', 700000, 32000], ['Baleia Bolha', 1400000, 50000], ['Mamute Cofrão', 3000000, 80000]],
-    // ranking online: desligado. Para ligar, siga docs/ranking-online.md. key = só a chave pública (sb_publishable_...), nunca a
+    // ranking online: ligado (entrada opcional; ver docs/ranking-online.md). key = só a chave pública (sb_publishable_...), nunca a
     // secreta/service_role; privacy = página do aviso de privacidade; every, timeout e retry em s
-    remote: { enabled: false, url: 'https://mfdowxqvcfvmmtjjzxux.supabase.co', key: 'sb_publishable_3E23YsdxuFv-gwD6_r2ZTQ_3nrkHyNO', privacy: '', every: 30, timeout: 8, retry: 60, authKey: 'bichosRanking.auth', joinKey: 'bichosRanking.aceite' },
+    remote: { enabled: true, url: 'https://mfdowxqvcfvmmtjjzxux.supabase.co', key: 'sb_publishable_3E23YsdxuFv-gwD6_r2ZTQ_3nrkHyNO', privacy: 'privacidade.html', every: 30, timeout: 8, retry: 60, authKey: 'bichosRanking.auth', joinKey: 'bichosRanking.aceite' },
   },
 
   maxDt: 0.05,
