@@ -28,7 +28,7 @@ Buraco de pesca → ladrilho CRU → chef (fogueira/forno-iglu) → ladrilho COZ
 - Só desbloqueio: 2º chef (1 nível), esteira (2), servir (2), nova fila (2). Bloqueadas aparecem apagadas com o requisito.
 - Preços: `base × upgradeGrowth^nível × pace(total de níveis)` (`config.pace`): cada compra encarece as outras, para uma bolada não comprar várias de uma vez. Renda com o jogo fechado limitada a 30 min.
 - Demanda (`config.demand`): clientes chegam mais rápido e pedem mais conforme o total de níveis comprados (nunca pelo tempo); fila limitada a `queueCap`.
-- Gargalo atual no canto inferior direito (`src/gargalo.js`).
+- Gargalo atual no canto inferior direito (`src/gargalo.js`). Quando há uma melhoria à venda que resolve, o aviso cita o totem (`➜ SERVIR`) e, tocado, liga uma seta até ele.
 - Viagem liberada com `config.travel.levels` (60) níveis. Save antigo vira níveis equivalentes.
 
 Esteira: os peixes crus sobem numa esteira elevada e caem numa bancada de madeira (`config.table`), de onde o chef pega.

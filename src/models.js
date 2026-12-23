@@ -1656,13 +1656,20 @@ export function makeParticles(max) {
 
 /** Seta 3D do tutorial: aponta para baixo (ponta em y=0 do grupo), com contorno escuro. `size` = altura total. */
 export function makeArrow(color = 0xff8a5b, size = 1.1) {
-  const g = new THREE.Group();
-  const fill = new THREE.MeshBasicMaterial({ color, toneMapped: false, depthTest: false });
-  const edge = new THREE.MeshBasicMaterial({ color: 0x14264a, side: THREE.BackSide, toneMapped: false, depthTest: false });
-  // cabeça (pirâmide invertida) e haste; o contorno é uma cópia inflada em volta do próprio centro, com faces invertidas
+  // cabeça (pirâmide invertida) e haste; o contorno é uma cópia inflada em volta do próprio centro, com as faces
+  // viradas. Tudo numa malha só (1 draw): sem teste de profundidade, os triângulos do contorno saem antes dos do miolo.
   const mk = k => [new THREE.ConeGeometry(0.5 * k, 0.7 * k, 4).rotateX(Math.PI).rotateY(Math.PI / 4).translate(0, 0.35, 0), new THREE.BoxGeometry(0.32 * k, 0.55 * k, 0.32 * k).translate(0, 0.98, 0)];
-  for (const geo of mk(1.28)) { const m = new THREE.Mesh(geo, edge); m.renderOrder = 19; g.add(m); }
-  for (const geo of mk(1)) { const m = new THREE.Mesh(geo, fill); m.renderOrder = 20; g.add(m); }
+  const inside = g => {
+    for (const { array, itemSize: n, count } of Object.values(g.attributes)) {
+      for (let i = 0; i < count; i += 3) for (let k = 0; k < n; k++) { const a = (i + 1) * n + k, b = (i + 2) * n + k; [array[a], array[b]] = [array[b], array[a]]; }
+    }
+    return g;
+  };
+  const geo = merge([...mk(1.28).map(g => inside(bake(g, '#14264a'))), ...mk(1).map(g => bake(g, color))]);
+  const arrow = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, depthTest: false }));
+  arrow.renderOrder = 20;
+  const g = new THREE.Group();
+  g.add(arrow);
   g.scale.setScalar(size / 1.25);
   return g;
 }
