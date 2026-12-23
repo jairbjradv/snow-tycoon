@@ -12,7 +12,9 @@ export const def = id => config.upgrades.find(d => d.id === id);
 export const lv = id => levels[id] || 0;
 export const maxLv = d => d.costs?.length ?? (d.intervals?.length ?? (d.carry ?? d.speed ?? d.regen ?? d.cook ?? d.rate ?? d.mul ?? d.add ?? d.count ?? d.cap).length - 1);
 export const maxed = d => lv(d.id) >= maxLv(d);
-export const allMaxed = () => config.upgrades.every(maxed);
+/** não há o que comprar nela: com a esteira de servir o atendente já fica na barraca */
+const moot = d => d.id === 'atendente' && lv('servir') > 0;
+export const allMaxed = () => config.upgrades.every(d => maxed(d) || moot(d));
 export const buys = () => config.upgrades.reduce((a, d) => a + lv(d.id), 0);
 
 const nice = v => { const p = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1); return Math.round(v / p) * p; };
@@ -33,6 +35,7 @@ export function cost(d, level = lv(d.id), n = buys()) {
 
 /** o que falta para comprar o próximo nível: { short, long } ou null */
 export function lock(d) {
+  if (moot(d)) return { short: 'JÁ TEM ESTEIRA', long: 'A esteira de servir já leva a comida: o atendente fica na barraca operando.' };
   for (const [id, n] of d.need?.[lv(d.id) + 1] ?? []) {
     if (id === 'buys') {
       if (buys() < n) return { short: `${n} NÍVEIS`, long: `Compre ${n} níveis no total (você tem ${buys()}).` };

@@ -29,7 +29,7 @@ const FIX = {
   transporte: [['esteira', 'carregador'], ['carga'], ['velocidade']],
   preparo: [['forno', 'chef2']],
   lenha: [['lenhador']],
-  entrega: [['servir'], ['carga'], ['velocidade']],
+  entrega: [['atendente', 'servir'], ['carga'], ['velocidade']],
   fila: [['fila']],
   coleta: [['caixa']],
   clientes: [['clientes', 'fila']],

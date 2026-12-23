@@ -278,7 +278,7 @@ export const config = {
   padPayRate: 40,           // $ debitados por segundo (mínimo)
   padPayTime: 3,            // s no máximo para quitar um nível caro (nunca abaixo de padPayRate)
   // onde parar para pagar, de oeste para leste (slot = posição na fila: as primeiras compras ficam no meio, mais perto da cozinha); o bicho e o totem ficam atrás, na cerca
-  padSlots: Array.from({ length: 14 }, (_, i) => ({ x: -16.5 + i * 33 / 13, z: -24.15 })),
+  padSlots: Array.from({ length: 15 }, (_, i) => ({ x: -16.5 + i * 33 / 14, z: -24.15 })),
 
   // Preço do nível L -> L+1 = base * upgradeGrowth^L (ou costs[L]). As tabelas têm o valor do nível 0 até o máximo.
   // need[n] = o que falta para poder comprar o nível n: ['buys', total de níveis] ou [id, nível de outra melhoria]
@@ -326,9 +326,28 @@ export const config = {
 
     { id: 'servir', slot: 13, icon: 'belt', label: 'SERVIR', does: 'COMIDA VAI PRA BARRACA', costs: [700, 1500], need: { 1: [['buys', 14]], 2: [['buys', 36]] },
       text: (u, n) => (n === 1 ? 'O cozido vai sozinho às barracas.' : 'Esteiras de servir 2x mais rápidas.') },
+    // cap/speed por nível; com a esteira de servir ele fica na barraca (upgrades.lock não deixa comprar à toa)
+    { id: 'atendente', slot: 14, icon: 'helper', label: 'ATENDENTE', does: 'LEVA COMIDA À BARRACA', costs: [500, 1200], need: { 1: [['buys', 8]], 2: [['buys', 28]] },
+      cap: [0, 3, 6], speed: [0, 3.4, 4.8],
+      text: (u, n) => (n === 1 ? `O bicho de cada barraca busca a comida na mesa pronta, ${u.cap[1]} por viagem.` : `${u.cap[n]} por viagem e passo mais rápido.`) },
     { id: 'fila', slot: 0, icon: 'x', label: 'NOVA FILA', does: 'ABRE OUTRA FILA', costs: [650, 1700], need: { 1: [['clientes', 2]], 2: [['clientes', 5]] },
       text: (u, n) => `Abre a ${n + 2}ª fila: chegam 25% mais clientes.` },
   ],
+
+  // ---- Atendentes: um bicho em cada barraca (attendants.js), na ordem de `crowds` ----
+  // spots = onde ele fica (ao lado da barraca, na boca da esteira de servir); picks = onde pega na mesa pronta
+  attendants: {
+    spots: [{ x: 3.85, z: -9.7 }, { x: -1.0, z: -4.2 }, { x: 7.75, z: -17.2 }, { x: -5.35, z: -6.2 }],
+    picks: [{ x: 2.0, z: -8.3 }, { x: 0.1, z: -7.4 }, { x: 2.0, z: -9.8 }, { x: -1.1, z: -8.1 }],
+    scale: 1.2, keep: 4, loadStep: 0.1, dropStep: 0.1, throwTime: 0.3, hopTime: 0.35,
+    // quem atende enquanto o jogador não tem (ou não escolhe) um avatar do álbum
+    looks: [
+      { id: 'tico',  name: 'Tico',  species: 'penguin', coat: '#2f6f8f', belly: '#eef7fb', scarf: '#ff9d3b', acc: 'flower',   accColor: '#ff9d3b' },
+      { id: 'lua',   name: 'Lua',   species: 'seal',    coat: '#8b93b8', belly: '#eceefa', scarf: '#f2c230', acc: 'bow',      accColor: '#f2c230' },
+      { id: 'nico',  name: 'Nico',  species: 'bear',    coat: '#7a5a48', belly: '#e9d3bd', scarf: '#e4475f', acc: 'earmuffs', accColor: '#e4475f' },
+      { id: 'pingo', name: 'Pingo', species: 'penguin', coat: '#3f7a4a', belly: '#f1f8ea', scarf: '#b25fd0', acc: 'pompom',   accColor: '#b25fd0' },
+    ],
+  },
 
   // ---- Demanda: cresce com o que se compra (total de níveis), nunca com o tempo ----
   // rate x chegada de clientes; orders = pesos de pedidos de [1, 2, 3 peixes]

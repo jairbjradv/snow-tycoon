@@ -46,7 +46,7 @@ const base = (extra = {}) => ({
   falta: { carga: [700, 1000] }, chests: [120, 80, 0, 0], kitchen: { raw: 6, cooked: 4, trays: [5, 6, 0, 0], tank: 20, pantry: {} }, player: { x: 0, z: 0 },
   muted: false, tutorialDone: true, reputation: 4, wood: [5, 5], tips: ['pace'],
   volta: { goals: [{ type: 'cook', need: 30, have: 12 }], done: { cook: 2 }, rate: 10, pending: 77, day: '2026-01-05', streak: 3 },
-  album: [], avatar: null, eventWait: 60, missoes: 4, village: 1, stars: 5, cofre: 900, apelido: 'Teste', tempo: 4000, pais: 'aurora', giro: 0,
+  album: [], avatar: null, atendentes: [null, null, null, null], eventWait: 60, missoes: 4, village: 1, stars: 5, cofre: 900, apelido: 'Teste', tempo: 4000, pais: 'aurora', giro: 0,
   selos: ['geleira', 'aurora'], compras: [], pago: {}, marcos: {}, gasto: 0,
   destinos: { geleira: { pais: 'geleira', giro: 0, village: 0, money: 3000, totalEarned: 90000, level: 4, nv: { carga: 10, preco: 10 }, chests: [10, 0, 0, 0], rate: 20, pending: 0, ajuda: false, left: Date.now() } },
   ...extra,
@@ -59,7 +59,7 @@ async function rodar() {
   put(base()); j = await abrir();
   check('save atual abre', !j.morto && j.g.loaded);
   j.s.save(); d = stored(); j = await recarregar(j); j.s.save();
-  const e = stored(), iguais = ['money', 'totalEarned', 'level', 'nv', 'extra', 'falta', 'chests', 'kitchen', 'missoes', 'village', 'stars', 'cofre', 'apelido', 'pais', 'selos', 'compras', 'pago', 'destinos', 'reputation', 'wood'];
+  const e = stored(), iguais = ['money', 'totalEarned', 'level', 'nv', 'extra', 'falta', 'chests', 'kitchen', 'missoes', 'village', 'stars', 'cofre', 'apelido', 'pais', 'selos', 'compras', 'pago', 'destinos', 'reputation', 'wood', 'album', 'atendentes'];
   check('recarregar não muda nada', iguais.every(c => JSON.stringify(d[c]) === JSON.stringify(e[c])), iguais.filter(c => JSON.stringify(d[c]) !== JSON.stringify(e[c])));
   check('valores do save preservados', e.money === 5000 && riqueza(e) === 5200 && e.nv.carga === 4 && e.falta.carga?.[1] - e.falta.carga?.[0] === 300 && e.volta.pending === 77, e);
 
@@ -229,6 +229,40 @@ async function rodar() {
     check(`${nome}: traz trigo e cana à bancada`, (d.trigo > 0 && d.cana > 0) || feitos > 0, { d, feitos, raw: K2.rawStock });
     await fechar(j);
   }
+
+  // 16. atendentes: a escolha fica no save; save antigo entra com os da casa
+  put(base({ album: ['pipoca', 'amora'], atendentes: ['amora', 'padrao', 'faisca', 7] })); j = await abrir();
+  let Al = await j.mod('album');
+  check('atendente escolhido é mantido; o que não foi conquistado é ignorado', Al.stallDef(0).id === 'amora' && Al.stallDef(1).id === j.g.config.attendants.looks[1].id && Al.stallDef(2).id === j.g.config.attendants.looks[2].id, Al.stalls);
+  Al.cycleStall(0); const escolhido = Al.stallDef(0).id; j.s.save(); j = await recarregar(j); Al = await j.mod('album');
+  check('troca de atendente sobrevive ao recarregar', Al.stallDef(0).id === escolhido, { escolhido, agora: Al.stalls });
+  await fechar(j);
+  const antigo = base({ album: ['pipoca'] }); delete antigo.atendentes;
+  put(antigo); j = await abrir(); Al = await j.mod('album');
+  check('save sem o campo: usa os conquistados e os da casa', !j.morto && Al.stallDef(0).id === 'pipoca' && Al.stallDef(1).id === j.g.config.attendants.looks[1].id, Al.stalls);
+  await fechar(j);
+
+  // 17. o atendente só busca comida com a melhoria; com a esteira de servir fica na barraca
+  const parado = { raw: 0, cooked: 20, trays: [0, 0, 0, 0], tank: 0, pantry: {} };
+  for (const [nome, nv, leva] of [['sem a melhoria', {}, false], ['com ATENDENTE', { atendente: 1 }, true]]) {
+    put(base({ kitchen: parado, nv, chests: [0, 0, 0, 0] })); j = await abrir();
+    let entregues = 0; j.g.state.on('trayDelivered', () => entregues++);
+    j.g.player.group.position.set(-12, 0, 6); passos(j, 14);
+    check(`${nome}: ${leva ? 'leva' : 'não leva'} comida à barraca`, leva ? entregues > 0 : entregues === 0, entregues);
+    await fechar(j);
+  }
+  put(base({ kitchen: parado, nv: { atendente: 1 }, chests: [0, 0, 0, 0] })); j = await abrir();
+  const At = await j.mod('attendants'), St2 = await j.mod('stations');
+  j.g.player.group.position.set(-12, 0, 6);
+  for (let n = 0; n < 200 && !At.held(); n++) passos(j, 0.1);
+  j.s.save();
+  check('comida na mão do atendente volta para a mesa no save', At.held() > 0 && stored().kitchen.cooked === St2.kitchen.cooked + At.held(), { mao: At.held(), salvo: stored().kitchen.cooked, mesa: St2.kitchen.cooked });
+  await fechar(j);
+
+  put(base({ nv: { atendente: 1, servir: 1 } })); j = await abrir();
+  const U = await j.mod('upgrades');
+  check('com esteira de servir o ATENDENTE não é vendido e o nível fica', U.lv('atendente') === 1 && !!U.lock(U.def('atendente')), U.lv('atendente'));
+  await fechar(j);
 }
 
 try { await rodar(); } catch (e) { check('teste terminou', false, String(e.stack || e)); }

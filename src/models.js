@@ -996,6 +996,47 @@ export function makeRareCustomer(def) {
   return m;
 }
 
+/** Atendentes das barracas: `n` bichos (os do álbum) numa malha só; cada vértice diz de quem é (`who`) e o shader põe cada
+ *  um no lugar, com o balanço de andar e os braços à frente. 1 desenho + 1 na sombra. { mesh, setLooks(defs), set(i, ...) } */
+export function makeAttendants(n = 4) {
+  const at = Array.from({ length: n }, () => new THREE.Vector4()), act = Array.from({ length: n }, () => new THREE.Vector4());
+  const PARS = `uniform vec4 uAt[${n}], uAct[${n}];\nattribute float who;`;
+  const SETUP = 'int w = int(who + .5); vec4 spot = uAt[w], act = uAct[w];\nfloat swing = sin(act.x), walk = act.y, carry = act.z, seed = who * 2.1;';
+  const PLACE = 'transformed = rotY(spot.z) * (transformed * spot.w) + vec3(spot.x, act.w, spot.y);';
+  const hook = depth => sh => {
+    sh.uniforms.uAt = { value: at }; sh.uniforms.uAct = { value: act };
+    if (depth) {   // a sombra não calcula normais: só o lugar de cada um
+      sh.uniforms.uTime = CLOCK; sh.uniforms.uCheer = CHEER;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${RIG_PARS}\n${PARS}`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\n${SETUP}\n${PLACE}`);
+      return;
+    }
+    rigShader(sh, PARS, SETUP);
+    sh.vertexShader = sh.vertexShader.replace('objectNormal = R * objectNormal;', 'objectNormal = rotY(spot.z) * (R * objectNormal);')
+      .replace('#include <project_vertex>', `${PLACE}\n#include <project_vertex>`);
+  };
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide });
+  mat.onBeforeCompile = hook(false); mat.customProgramCacheKey = () => 'stalls';
+  const m = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+  m.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  m.customDepthMaterial.onBeforeCompile = hook(true); m.customDepthMaterial.customProgramCacheKey = () => 'stalls-depth';
+  m.frustumCulled = false; m.castShadow = true;
+  m.onBeforeRender = tickClock;
+  return {
+    mesh: m,
+    setLooks(defs) {
+      const geos = defs.map((d, i) => {
+        const g = makeRareCustomer(d).geometry.clone();
+        g.setAttribute('who', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(i), 1));
+        return g;
+      });
+      m.geometry.dispose(); m.geometry = merge(geos);
+    },
+    /** scale 0 = escondido (barraca fechada) */
+    set(i, x, z, yaw, scale, phase, walk, carry, hop) { at[i].set(x, z, yaw, scale); act[i].set(phase, walk, carry, hop); },
+  };
+}
+
 const portraits = new Map();
 /** Retrato 2D do raro para o álbum (dataURL); found=false devolve só a silhueta. */
 export function rarePortrait(def, found = true) {
@@ -2702,7 +2743,7 @@ export function makeLights(W) {
 }
 
 // ---------- mestres das melhorias: um bicho por melhoria, atrás do ladrilho ----------
-// Os 14 bichos são UMA malha só (1 draw): cada vértice diz de qual bicho é (`npc`) e o shader põe cada um no lugar
+// Os 15 bichos são UMA malha só (1 draw): cada vértice diz de qual bicho é (`npc`) e o shader põe cada um no lugar
 // (uAt) e diz se está comemorando ou bloqueado (uSt). Os ladrilhos saem de um atlas só (1 draw, InstancedMesh).
 const FIELD_MAX = 16;
 const kEyes = (y, z, dx, r = 0.05) => cEyes(y, z, dx, r);
@@ -2795,6 +2836,13 @@ const KEEPERS = {
   carregador: () => [...otterKeeper(T.otter.vestCarrier, beret(T.otter.vestCarrier, 1.13)),
     rbox(0.42, 0.24, 0.3, '#c98a4e', { x: 0.52, y: 0.13, z: 0.1 }, 0.03), ...[-1, 1].map(s => box(0.44, 0.035, 0.02, '#8a5626', { x: 0.52, y: 0.13 + s * 0.06, z: 0.26 })),
     ...[-1, 0, 1].map(i => fishTail(i ? '#3f8ea8' : '#e9682a', 0.52 + i * 0.12, 0.33, 0.1, -i * 0.35))],
+  // ATENDENTE: raposa de avental com a bandeja de comida pronta
+  atendente: () => [...critter({ coat: '#e8894a', belly: '#fff3e2', foot: '#8a4a2a', hr: 0.26, br: 0.25,
+    head: [...muzzle('#fff3e2', 0.9, 0.2, 0.1), ...kEyes(1.045, 0.23, 0.1),
+      ...[-1, 1].flatMap(s => [cone(0.11, 0.22, '#e8894a', { x: s * 0.17, y: 1.22, z: -0.02, rz: -s * 0.25 }, 7), cone(0.055, 0.13, '#3a2418', { x: s * 0.17, y: 1.22, z: 0.04, rz: -s * 0.25 }, 6)])],
+    body: [rbox(0.34, 0.3, 0.06, '#2f9c8c', { y: 0.34, z: 0.25 }, 0.03)],
+    tail: [ball(0.15, '#e8894a', { sy: 0.9, sz: 1.9, y: 0.3, z: -0.4 }, 8, 6), ball(0.09, '#fff3e2', { y: 0.33, z: -0.66 }, 7, 5)] }),
+    cyl(0.25, 0.22, 0.04, '#c9d6e6', { x: 0.5, y: 0.56, z: 0.14 }, 14), ...[-1, 0, 1].map(i => fishTail('#e9682a', 0.5 + i * 0.1, 0.66, 0.14, -i * 0.3))],
   // LENHADOR: castor de colete xadrez com machado e tora
   lenhador: () => [...critter({ coat: '#8a5a34', belly: '#d9ab7c', foot: '#4a2f1c', br: 0.28,
     head: [...muzzle('#d9ab7c', 0.9, 0.22, 0.12), ...[-1, 1].map(s => box(0.045, 0.085, 0.03, '#fffdf2', { x: s * 0.025, y: 0.815, z: 0.29 })), ...kEyes(1.06, 0.245, 0.11), ...roundEars('#6d4527', '#d9ab7c', 1.19, 0.19), ...beret('#c8402c', 1.15)],
@@ -2892,7 +2940,8 @@ function paintMat(g, x, y, it) {
   g.fillStyle = '#ffffff'; g.beginPath(); g.roundRect(4, 4, 248, 248, 40); g.fill();
   g.fillStyle = '#182a4f'; g.beginPath(); g.roundRect(12, 12, 232, 232, 32); g.fill();
   disc(g, 128, 74, 56, '#d9f1ff', null);
-  const own = { pesca: rawIcon, pescador: rodIcon, lenhador: logIcon, servir: cookedIcon };   // sem repetir desenho entre parecidos
+  const bell = (c, x, y, r) => { c.fillStyle = '#ffc93a'; c.beginPath(); c.arc(x, y + r * 0.35, r * 0.85, Math.PI, 0); c.fill(); c.fillRect(x - r, y + r * 0.3, r * 2, r * 0.24); disc(c, x, y - r * 0.6, r * 0.18, '#14264a', null); c.fillStyle = '#14264a'; c.fillRect(x - r, y + r * 0.6, r * 2, r * 0.14); };
+  const own = { pesca: rawIcon, pescador: rodIcon, lenhador: logIcon, servir: cookedIcon, atendente: bell };   // sem repetir desenho entre parecidos
   (own[it.id] ?? ICONS[it.icon])(g, 128, 74, 42);
   // quebra em duas linhas o mais parelhas possível
   const w = it.does.split(' ');

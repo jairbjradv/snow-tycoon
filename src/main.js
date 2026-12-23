@@ -8,6 +8,7 @@ import * as chef from './chef.js';
 import * as helpers from './helpers.js';
 import * as level from './level.js';
 import * as serve from './serve.js';
+import * as attendants from './attendants.js';
 import * as customers from './customers.js';
 import * as money from './money.js';
 import * as firewood from './firewood.js';
@@ -32,7 +33,7 @@ import * as crops from './crops.js';
 // stations (cozinha/bandeja) antes de chef e customers; pads depois de money, antes de hud.
 // save depois de pads/level (restaura os pads) e antes de tutorial (que não aparece com save carregado) e hud.
 // retention depois de save (calcula a ausência com os ajudantes restaurados); panels depois de hud.
-const systems = [input, village, world, playerMod, stations, firewood, crops, chef, helpers, serve, customers, spoil, missions, events, money, pads, level, save, log, retention, tutorial, fx, audio, hud, panels, gargalo];
+const systems = [input, village, world, playerMod, stations, firewood, crops, chef, helpers, serve, attendants, customers, spoil, missions, events, money, pads, level, save, log, retention, tutorial, fx, audio, hud, panels, gargalo];
 
 // Ordem importa: world.init cria renderer; player.init adiciona à cena.
 const ctx = {

@@ -16,6 +16,7 @@ import { village, villageName, keyOf, preview, nextStop, nextStars, waiting, can
 import { fmt } from './state.js';
 import * as log from './log.js';
 import * as crops from './crops.js';
+import * as attendants from './attendants.js';
 
 // Progresso em localStorage (chave versionada). Salva a cada config.save.interval s e em visibilitychange/pagehide.
 // Restaura: dinheiro, renda total, pads (via pads.restore, silencioso), nível, estoques da cozinha, posição e som.
@@ -34,13 +35,13 @@ export function snapshot() {
     money: state.money, totalEarned: state.totalEarned, level: state.level,
     ...up.snapshot(), falta: pads.snapshot(), livre: village.free,   // níveis (nv) e o que já foi pago do próximo
     chests: money.snapshot(),
-    kitchen: { raw: kitchen.rawStock, cooked: kitchen.cooked, trays: kitchen.trays.map(t => t.stock), tank: kitchen.tankStock, pantry: crops.snapshot() },
+    kitchen: { raw: kitchen.rawStock, cooked: kitchen.cooked + attendants.held(), trays: kitchen.trays.map(t => t.stock), tank: kitchen.tankStock, pantry: crops.snapshot() },
     player: { x: p.x, z: p.z },
     muted: audio.isMuted(), tutorialDone: tut.done,
     // campos dos desafios: opcionais (saves antigos usam os padrões), por isso a versão continua 1
     reputation: state.reputation, wood: wood.fuel, tips: Object.keys(state.tips),
     volta: retention.snapshot(),
-    album: albumMod.album.found, avatar: albumMod.album.avatar, eventWait: ev.wait, missoes: mission.done,
+    album: albumMod.album.found, avatar: albumMod.album.avatar, atendentes: [...albumMod.stalls], eventWait: ev.wait, missoes: mission.done,
     village: village.n, stars: village.stars,   // saves antigos não têm: vila 0, sem estrelas
     cofre: village.vault, apelido: state.nick, tempo: Math.floor(state.played),   // ranking (opcionais)
     pais: village.id, giro: village.lap, selos: village.stamps,   // destino, volta da rota e carimbos do passaporte
@@ -159,6 +160,7 @@ export function restore(d) {
   retention.restore(d.volta, d.t);
   log.restore(d.reg, d.t);
   albumMod.restore(d.album, d.avatar);
+  albumMod.restoreStalls(d.atendentes);
   if (Number.isFinite(d.eventWait)) ev.wait = Math.max(20, d.eventWait);
   mission.done = Math.max(0, Math.floor(d.missoes) || 0);
   if (d.coletado > 0) notice = `💰 Coletado em ${villageName()}: +${fmt(d.coletado)} moedas`;

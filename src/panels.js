@@ -1,7 +1,7 @@
 import { config } from './config.js';
 import { fmt } from './state.js';
 import { coinIcon, rarePortrait, stampIcon } from './models.js';
-import { album, has, albumReward, original, avatarDef, setAvatar } from './album.js';
+import { album, has, albumReward, original, avatarDef, setAvatar, stallDef, cycleStall } from './album.js';
 import { setBlocked } from './input.js';
 import { motion, setReduce } from './feel.js';
 import { tut } from './tutorial.js';
@@ -32,6 +32,8 @@ const CSS = `
 #painel .album > * { min-width:0; min-height:0; padding:4px 2px; border-radius:12px; background:#e2f1f8; box-shadow:none; font:800 11px/1.15 system-ui,sans-serif; color:#5a6b86; }
 #painel .album .ok { background:#ffe27a; color:#14264a; }
 #painel .album .uso { outline:3px solid #1f9c94; }
+#painel .album.banca { grid-template-columns:repeat(4,1fr); }
+#painel .album.banca button { color:#14264a; cursor:pointer; }
 #painel .album img { display:block; width:78%; margin:0 auto; }
 #painel .album small { display:block; font-size:9.5px; }
 #painel .album em { display:block; margin-top:3px; padding:6px 0; border-radius:10px; background:#ff8a5b; font-size:14px; font-style:normal; font-weight:900; }
@@ -186,7 +188,7 @@ const VIEWS = {
       const extra = on ? '<small>✔ Em uso</small>' : pick === d.id ? '<em>Usar</em>' : '<small>Tocar</small>';
       return `<button class="ok${on ? ' uso' : ''}" data-${pick === d.id && !on ? 'usar' : 'ver'}="${d.id}"><img alt="" src="${rarePortrait(d)}">${d.name}${extra}</button>`;
     };
-    return `<h3>Álbum ${n}/${list.length}</h3><p>Clientes raros aparecem de vez em quando na fila. Cada novidade atendida vale ${coin(albumReward())}. Toque num conquistado para jogar com ele.</p><div class="album">${[original, ...list].map(cell).join('')}</div><p>${n === list.length ? `✔ Completo: preço +${pct}% para sempre` : `Complete e ganhe preço +${pct}% para sempre`}</p><button class="larga" data-fechar>Fechar</button>`;
+    return `<h3>Álbum ${n}/${list.length}</h3><p>Clientes raros aparecem de vez em quando na fila. Cada novidade atendida vale ${coin(albumReward())}. Toque num conquistado para jogar com ele.</p><div class="album">${[original, ...list].map(cell).join('')}</div><h3>Atendentes</h3><p>${n ? 'Toque para trocar quem atende cada barraca.' : 'Conquiste um cliente raro para trocar quem atende.'}</p><div class="album banca">${config.crowds.map((c, i) => (c.active ? `<button data-banca="${i}"${n ? '' : ' disabled'}><img alt="" src="${rarePortrait(stallDef(i))}">${stallDef(i).name}</button>` : '')).join('')}</div><p>${n === list.length ? `✔ Completo: preço +${pct}% para sempre` : `Complete e ganhe preço +${pct}% para sempre`}</p><button class="larga" data-fechar>Fechar</button>`;
   },
   // moldura fixa (não redesenha o campo enquanto se digita); só o miolo muda
   ranking: () => '<h3>Ranking</h3><p>Vale o dinheiro que sobra: o caixa de todos os destinos + cofre.</p><input aria-label="Seu apelido" placeholder="Seu apelido" autocomplete="off" enterkeyhint="done"><div></div><button class="larga" data-fechar>Fechar</button>',
@@ -253,6 +255,7 @@ function onClick(e) {
   if (b.dataset.calmo != null) { setReduce(!motion.reduce); render(); return; }
   if (b.dataset.ver != null) { pick = b.dataset.ver; render(); return; }
   if (b.dataset.usar != null) { setAvatar(b.dataset.usar); pick = ''; save(); render(); return; }
+  if (b.dataset.banca != null) { cycleStall(+b.dataset.banca); save(); render(); return; }
   if (b.dataset.meta != null) { claimGoal(+b.dataset.meta); save(); render(); return; }
   if (b.dataset.mudar != null && moveVillage()) return;   // a página recarrega já no novo destino
   if (b.dataset.ir != null && goTo(b.dataset.ir)) return;   // idem, num destino já visitado

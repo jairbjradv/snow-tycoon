@@ -18,6 +18,8 @@ const RECIPE = look().recipe ?? [];
 /** quantidades das matérias-primas na bancada (crops.js escreve; o peixe é kitchen.rawStock) */
 export const counts = {};
 let counter = null, counterPiles = [];
+/** torre de cozidos: { mesh, shown } (attendants.js desenha nela o que os atendentes levam) */
+export const cookedStack = () => cookedPile;
 /** pilha do tipo `k` na bancada: { mesh, shown, max } (crops.js desenha nela os feixes a caminho) */
 export const counterPile = k => counterPiles.find(p => p.kind === k);
 /** lugar do i-ésimo item do tipo `k` ('raw' ou matéria-prima) na bancada */
@@ -39,7 +41,7 @@ export function fly(mesh, from, to, onDone, dur = config.fishFlyTime, arc = 0.8)
 
 // ---- pilha visual (InstancedMesh) de peixes ou feixes: grade ou torre (cols=rows=1). redFrom: índices >= ficam vermelhos ----
 function makePile(kind, cx, cz, max, o) {
-  const im = kind === 'raw' || kind === 'cooked' ? makeFishInstances(kind, max) : makeStackInstances(kind, max + (o.extra ?? 0));
+  const room = max + (o.extra ?? 0), im = kind === 'raw' || kind === 'cooked' ? makeFishInstances(kind, room) : makeStackInstances(kind, room);
   scene.add(im);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(o.scale, o.scale, o.scale), p = new THREE.Vector3();
   const white = new THREE.Color(1, 1, 1), red = new THREE.Color(1, 0.25, 0.25);
@@ -90,7 +92,7 @@ export function init(ctx) {
   scene.add(counter.group, cookedPad.group);
   counterPiles = ['raw', ...RECIPE].map(k => makePile(k, R.x, R.z, RECIPE.length ? 8 : 36, { scale: k === 'raw' ? 0.6 : 0.68, extra: k === 'raw' ? 0 : 48, slot: (i, out) => counter.slot(k, i, out) }));
   const tower = { cols: 1, rows: 1, dx: 0, dz: 0, dy: config.towerStep, y0: 0.12, scale: 0.75, tower: true };
-  cookedPile = makePile('cooked', C.x, C.z, C.displayMax, tower);
+  cookedPile = makePile('cooked', C.x, C.z, C.displayMax, { ...tower, extra: 48 });
 
   belt = makeConveyor(config.conveyor.path, undefined, config.conveyor.lift);
   if (RECIPE.length) { const c = config.conveyor.crops; cropBelt = makeConveyor(c.path, c.width); joinConveyor(belt, cropBelt); }

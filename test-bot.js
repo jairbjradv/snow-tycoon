@@ -21,7 +21,7 @@ state.on('padBought', e => { firsts.buy ??= +simT.toFixed(1); if (e.travel) firs
 // o que ajuda em cada gargalo
 const HELP = {
   peixe: ['pesca', 'pescador'], transporte: ['carregador', 'esteira', 'carga', 'velocidade'], preparo: ['forno', 'chef2'],
-  lenha: ['lenhador'], entrega: ['servir', 'carga', 'velocidade'], fila: ['fila', 'preco'], coleta: ['caixa', 'velocidade'], clientes: ['clientes', 'fila', 'preco'],
+  lenha: ['lenhador'], entrega: ['atendente', 'servir', 'carga', 'velocidade'], fila: ['fila', 'preco'], coleta: ['caixa', 'velocidade'], clientes: ['clientes', 'fila', 'preco'],
   ...Object.fromEntries(Cr.recipe.map(id => [id, ['carregador', 'pescador', 'esteira', 'carga', 'velocidade']])),
 };
 // Matérias-primas (países): como o peixe. Sem ninguém buscando, quando a bancada fica com menos de um lote o bot enche
