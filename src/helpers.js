@@ -4,21 +4,22 @@ import { makeHelper, makeFisher } from './models.js';
 import { kitchen, takeTankFish, deliverRaw } from './stations.js';
 import { helperMul } from './events.js';
 import { speedBonus } from './village.js';
+import * as crops from './crops.js';
 
 // Ajudantes: pescador (melhoria 'pescador', só anima; o regen é somado em stations.tankRegen) e
-// carregadores (melhoria 'carregador'): tanque -> pega até `cap` peixes -> mesa/plataforma CRU.
-// Estados do carregador: idle -> load -> toDrop -> unload -> toHome -> idle
+// carregadores (melhoria 'carregador'): buscam o que falta na bancada (matérias-primas nos canteiros, peixe no tanque),
+// até `cap` de cada item por viagem. Estados: idle -> go -> load (uma parada por item) -> toDrop -> unload -> toHome
 const carriers = [];
 let scene, fisher = null, time = 0;
 
 const popScale = t => { const k = Math.min(1, t / 0.45); return k < 1 ? k * (1 + Math.sin(k * Math.PI) * 0.25) : 1; };
 
 function addCarrier(i) {
-  const model = makeHelper(), H = config.helpers.carrier;
+  const model = makeHelper(crops.recipe), H = config.helpers.carrier;
   const home = H.homes[i];
   model.group.position.set(home.x, 0, home.z);
   scene.add(model.group);
-  carriers.push({ i, model, home, state: 'idle', t: 0, n: 0, carry: 0, heading: 0, moving: false, born: 0 });
+  carriers.push({ i, model, home, state: 'idle', t: 0, plan: {}, held: {}, stops: [], heading: 0, moving: false, born: 0 });
 }
 
 // caminho reto até (tx,tz) com leve desvio lateral (sem colisão); true ao chegar
@@ -32,6 +33,22 @@ function moveTo(c, tx, tz, dt, speed) {
   return false;
 }
 
+const total = o => Object.values(o).reduce((a, n) => a + n, 0);
+const show = c => c.model.setCarry(c.held.raw ?? 0, total(c.held) - (c.held.raw ?? 0));
+
+/** o que este carregador vai buscar agora: { item: quantos } (vazio = nada a fazer) */
+function plan(cap) {
+  const want = {};
+  for (const id of crops.recipe) {   // canteiro é longe: só vai quando vale meia carga
+    const n = Math.min(cap, crops.short(id));
+    if (n >= Math.ceil(cap / 2)) want[id] = n;
+  }
+  const inbound = carriers.reduce((a, o) => a + (o.plan.raw ?? 0), 0);   // já a caminho da bancada
+  const fish = Math.min(cap, Math.floor(kitchen.tankStock), config.rawLimit - kitchen.rawStock - inbound);
+  if (fish >= 1) want.raw = fish;
+  return want;
+}
+
 function updateCarrier(c, dt, state) {
   const H = config.helpers.carrier, { speed, cap } = H;
   const pos = c.model.group.position;
@@ -40,30 +57,43 @@ function updateCarrier(c, dt, state) {
   switch (c.state) {
     case 'idle': {
       moveTo(c, c.home.x, c.home.z, dt, speed);
-      const inbound = carriers.reduce((a, o) => a + o.carry, 0);   // já a caminho da mesa
-      const free = config.rawLimit - kitchen.rawStock - inbound;   // respeita rawLimit como o jogador
-      const want = Math.min(cap, Math.floor(kitchen.tankStock), free);
-      if (want >= 1 && Math.hypot(pos.x - c.home.x, pos.z - c.home.z) < 0.3) { c.n = want; c.carry = 0; c.t = 0; c.state = 'load'; }
+      if (Math.hypot(pos.x - c.home.x, pos.z - c.home.z) >= 0.3) break;
+      const want = plan(cap);
+      if (!total(want)) break;
+      c.plan = want; c.held = {}; crops.book(c, want);
+      c.stops = [...crops.recipe.filter(id => want[id]), ...(want.raw ? ['raw'] : [])];   // o tanque é o último: é o mais perto da bancada
+      c.state = 'go';
       break;
     }
-    case 'load':
-      c.moving = false; c.t += dt;
-      while (c.t >= H.loadStep && c.carry < c.n) {
-        c.t -= H.loadStep;
-        if (takeTankFish(1)) { c.carry++; c.model.setCarry(c.carry); } else c.n = c.carry;   // tanque secou: leva o que pegou
-      }
-      if (c.carry >= c.n) c.state = c.carry > 0 ? 'toDrop' : 'idle';
+    case 'go': {
+      const k = c.stops[0], s = k === 'raw' ? null : config.crops.spots[crops.recipe.indexOf(k)];
+      if (moveTo(c, s ? s.x + (c.i ? 0.8 : -0.8) : c.home.x, s ? s.z + 1.5 : c.home.z, dt, speed)) { c.state = 'load'; c.t = 0; }
       break;
+    }
+    case 'load': {
+      const k = c.stops[0];
+      c.moving = false; c.t += dt;
+      while (c.t >= H.loadStep && (c.held[k] ?? 0) < c.plan[k]) {
+        c.t -= H.loadStep;
+        if (k === 'raw') { if (!takeTankFish(1)) { c.plan.raw = c.held.raw ?? 0; break; } }   // tanque secou: leva o que pegou
+        else if (!crops.harvest(k, pos.x, pos.z)) break;   // tudo rebrotando: espera
+        c.held[k] = (c.held[k] ?? 0) + 1; show(c);
+      }
+      if ((c.held[k] ?? 0) >= c.plan[k]) { c.stops.shift(); c.state = c.stops.length ? 'go' : total(c.held) ? 'toDrop' : 'idle'; }
+      break;
+    }
     case 'toDrop':
       if (moveTo(c, H.drops[c.i].x, H.drops[c.i].z, dt, speed)) { c.state = 'unload'; c.t = 0; c.heading = 0; }
       break;
     case 'unload':
       c.t += dt;
-      while (c.t >= H.dropStep && c.carry > 0) {
-        c.t -= H.dropStep; c.carry--; c.model.setCarry(c.carry);
-        deliverRaw(new THREE.Vector3(pos.x, 0.9, pos.z - 0.4), 1, state);
+      while (c.t >= H.dropStep && total(c.held) > 0) {
+        c.t -= H.dropStep;
+        const k = Object.keys(c.held).find(id => c.held[id] > 0), from = new THREE.Vector3(pos.x, 0.9, pos.z - 0.4);
+        c.held[k]--; c.plan[k]--; show(c);
+        if (k === 'raw') deliverRaw(from, 1, state); else crops.unload(k, from);
       }
-      if (c.carry <= 0) c.state = 'toHome';
+      if (!total(c.held)) { c.plan = {}; crops.book(c, null); c.state = 'toHome'; }
       break;
     case 'toHome':
       if (moveTo(c, c.home.x, c.home.z, dt, speed)) c.state = 'idle';

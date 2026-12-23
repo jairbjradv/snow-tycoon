@@ -34,15 +34,11 @@ const FIX = {
   coleta: [['caixa']],
   clientes: [['clientes', 'fila']],
 };
-/** matéria-prima dos países: pescador e carregador trazem cada um uma lontra colhedora (crops.js) */
-function cropFix(id) {
-  const hired = ['pescador', 'carregador'].filter(b => up.lv(b) > 0);
-  // com as duas, só melhora a que cuida desse canteiro
-  return [hired.length === 2 ? [hired[crops.recipe.indexOf(id)]] : ['pescador', 'carregador'], ['carga'], ['velocidade']];
-}
+/** matéria-prima dos países: o carregador busca, a lontra do pescador colhe e a esteira traz tudo */
+const CROP_FIX = [['esteira', 'carregador', 'pescador'], ['carga'], ['velocidade']];
 /** melhoria à venda que resolve o gargalo (ou null) */
 export function fix(cause) {
-  for (const group of (crops.recipe.includes(cause) ? cropFix(cause) : FIX[cause]) ?? []) {
+  for (const group of (crops.recipe.includes(cause) ? CROP_FIX : FIX[cause]) ?? []) {
     const open = group.map(up.def).filter(d => d && !up.maxed(d) && !up.lock(d));
     if (open.length) return open.reduce((a, d) => (up.cost(d) < up.cost(a) ? d : a));
   }

@@ -752,17 +752,21 @@ function otterParts(vest, hat = [], arms = true) {
   return parts;
 }
 
-/** Carregador (lontra de colete coral); os peixes crus ficam nas costas (InstancedMesh, 1 draw). { group, body, setCarry(n) } */
-export function makeHelper() {
+/** Carregador (lontra de colete coral): peixes crus nas costas (InstancedMesh, 1 draw) e, nos países, um feixe misto
+ *  com o que veio dos canteiros (1 draw). { group, body, setCarry(peixes, feixes) } */
+export function makeHelper(crops = []) {
   const group = new THREE.Group(), body = new THREE.Group();
   group.add(body);
   const c = T.otter.vestCarrier;
   const cap = [dome(0.19, c, { sy: 0.75, y: 1.17 }), rbox(0.2, 0.035, 0.14, c, { y: 1.19, z: 0.2 }, 0.012)];
   const pile = makeFishInstances('raw', 12);
-  body.add(alive(mesh(rigged(otterParts(c, cap)), null, 0, 0, 0, false), 0.75, () => pile.count > 0), pile);
+  const load = crops.length ? new THREE.Mesh(merge([0, 1, 2, 3].map(i => getBundleGeo(crops[i % crops.length]).clone().rotateY(Math.PI / 2 + (i % 2 ? 0.2 : -0.16)).translate(0, i * 0.11, 0))), cropMat()) : null;
+  if (load) { load.visible = false; body.add(load); }
+  body.add(alive(mesh(rigged(otterParts(c, cap)), null, 0, 0, 0, false), 0.75, () => pile.count > 0 || !!load?.visible), pile);
   contact(group, 1.0);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(0.8, 0.8, 0.8), p = new THREE.Vector3();
-  return { group, body, setCarry(n) {
+  return { group, body, setCarry(n, bundles = 0) {
+    if (load) { load.visible = bundles > 0; load.position.set(0, 0.52 + n * 0.13, -0.46); load.scale.setScalar(0.62 + 0.3 * Math.min(1, bundles / 16)); }
     for (let i = 0; i < n; i++) {
       e.set(0, Math.PI / 2 + (i % 2 ? 0.2 : -0.14) + Math.sin(i * 2.3) * 0.08, 0); q.setFromEuler(e);
       pile.setMatrixAt(i, m.compose(p.set(0, 0.5 + i * 0.13, -0.46), q, s));
@@ -1230,21 +1234,64 @@ export function makeCrate(w = 2.0, d = 1.4, h = 0.45, color = T.scarves[stallCou
   return { group, w, d, h, setAlert(level) { cm.emissiveIntensity = level * 0.9; } };
 }
 
-/** Bancada de madeira clara com friso laranja e pés azuis, onde caem os peixes crus. { group, w, d, h, setAlert(0..1) }. Topo em y=h. */
-export function makeTable(w = 2.6, d = 1.6, h = 0.45) {
-  const wood = ['#f6dcae', '#efd09c', '#f9e2ba', '#f2d6a4', '#eacb96'], tt = 0.08, rim = 0.05, rw = 0.09;
-  const bx = (bw, bh, bd, x, y, z, c) => rbox(bw, bh, bd, c, { x, y, z }, 0.02);
-  const parts = [];
-  const nb = 5, bd = d / nb;
-  for (let i = 0; i < nb; i++) parts.push(bx(w, tt, bd - 0.015, 0, h - tt / 2, -d / 2 + (i + 0.5) * bd, wood[i]));   // tábuas do tampo
-  parts.push(bx(w, rim, rw, 0, h + rim / 2 - 0.01, -d / 2 + rw / 2, '#ff8a3d'), bx(w, rim, rw, 0, h + rim / 2 - 0.01, d / 2 - rw / 2, '#ff8a3d'),
-    bx(rw, rim, d - 2 * rw, -w / 2 + rw / 2, h + rim / 2 - 0.01, 0, '#2a86b8'), bx(rw, rim, d - 2 * rw, w / 2 - rw / 2, h + rim / 2 - 0.01, 0, '#2a86b8'));   // friso
-  parts.push(bx(w - 0.3, 0.07, 0.07, 0, h - tt - 0.04, d / 2 - 0.2, '#2a86b8'), bx(w - 0.3, 0.07, 0.07, 0, h - tt - 0.04, -d / 2 + 0.2, '#2a86b8'));   // travessas
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) parts.push(cyl(0.085, 0.11, h - tt, '#2a86b8', { x: sx * (w / 2 - 0.16), y: (h - tt) / 2, z: sz * (d / 2 - 0.16) }));   // pés
+/** Bancada quadrada onde entram os ingredientes, com cada item da receita desenhado no tampo e a quantidade dele.
+ *  kinds = ['raw', ...matérias-primas]. Metade de trás: desenho e número (quem entrega não tapa); da frente: as pilhas.
+ *  1 desenho (tampo e laterais na mesma malha). { group, h, slot(k, i, out) = lugar do i-ésimo item da pilha k,
+ *  set({ k: n }), setAlert(0..1) } */
+export function makeCounter(kinds, size = 2.6, h = 0.3) {
+  const S = 512, H = S + 64, cv = canvas(S, H), g = cv.getContext('2d'), tex = canvasTex(cv), n = kinds.length, cell = S / n;
+  // o tampo usa a parte de cima do canvas; as laterais usam a faixa branca de baixo, tingida pela cor do vértice
+  const flat = geo => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, 32 / H); return geo; };
+  const top = new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), uv = top.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setY(i, (64 + uv.getY(i) * S) / H);
+  const side = (w, ht, d, c, x, y, z) => flat(rbox(w, ht, d, c, { x, y, z }, 0.02));
+  const parts = [bake(top, '#ffffff', { y: h + 0.004 }), flat(bake(new THREE.BoxGeometry(size, h - 0.06, size), (x, y, z, c) => c.set(z > size / 2 - 0.01 ? '#d69a5c' : '#b47c44'), { y: (h - 0.06) / 2 + 0.06 }))];
+  for (const k of [-1, 1]) parts.push(side(size + 0.1, 0.07, 0.09, '#ff8a3d', 0, h, k * (size / 2 + 0.005)), side(0.09, 0.07, size - 0.08, '#2a86b8', k * (size / 2 + 0.005), h, 0));   // friso
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) parts.push(side(0.2, 0.1, 0.2, '#2a86b8', sx * (size / 2 - 0.12), 0.05, sz * (size / 2 - 0.12)));   // pés
+  const mat = new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, toneMapped: false });
   const group = new THREE.Group();
-  const tm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, emissive: 0xff1010, emissiveIntensity: 0 });
-  group.add(mesh(merge(parts), tm, 0, 0, 0, true));
-  return { group, w, d, h, setAlert(level) { tm.emissiveIntensity = level * 0.9; } };
+  group.add(new THREE.Mesh(merge(parts), mat));
+
+  let last = null;
+  function set(counts) {
+    const key = kinds.map(k => counts[k] ?? 0).join('|');
+    if (key === last) return;
+    last = key;
+    g.fillStyle = '#ffffff'; g.fillRect(0, S, S, 64);
+    g.fillStyle = '#f2d6a4'; g.fillRect(0, 0, S, S);
+    g.strokeStyle = 'rgba(150,100,45,.35)'; g.lineWidth = 3;
+    for (let y = 102; y < S; y += 102) { g.beginPath(); g.moveTo(0, y); g.lineTo(S, y); g.stroke(); }   // tábuas
+    kinds.forEach((k, i) => {
+      const x = i * cell, v = counts[k] ?? 0, one = n === 1;
+      g.fillStyle = 'rgba(120,75,30,.2)'; g.beginPath(); g.roundRect(x + 14, S * 0.56, cell - 28, S * 0.4, 26); g.fill();   // onde a pilha fica
+      g.fillStyle = v > 0 ? '#14264a' : '#cf3d63'; g.strokeStyle = v > 0 ? '#6fe0d6' : '#ffc0ce'; g.lineWidth = 9;
+      g.beginPath(); g.roundRect(x + 10, S * 0.02, cell - 20, S * 0.49, 30); g.fill(); g.stroke();
+      const cx = one ? S * 0.3 : x + cell / 2, cy = one ? S * 0.265 : S * 0.18, r = one ? 104 : Math.min(66, cell / 2 - 18);
+      disc(g, cx, cy, r, '#fff6e6', null);
+      if (k === 'raw') rawIcon(g, cx, cy, r * 0.9); else cropIcon(g, k, cx, cy, r * 0.82);
+      g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = `900 ${one ? 170 : 104}px Arial Black, Arial, sans-serif`;
+      g.fillText(String(v), one ? S * 0.69 : x + cell / 2, one ? S * 0.28 : S * 0.4, one ? S * 0.5 : cell - 30);
+    });
+    tex.needsUpdate = true;
+  }
+  set({});
+  return {
+    group, h, set,
+    /** pilha do item k: coluna própria, atrás do desenho */
+    slot(k, i, out) {
+      const cols = n === 1 ? 3 : 1, rows = n === 1 ? 3 : 2, per = cols * rows, j = i % per;
+      return out.set(group.position.x - size / 2 + (kinds.indexOf(k) + 0.5) * size / n + (j % cols - (cols - 1) / 2) * 0.74,
+        h + 0.09 + Math.floor(i / per) * 0.13, group.position.z + size * 0.26 + (Math.floor(j / cols) - (rows - 1) / 2) * 0.3);
+    },
+    setAlert(level) { mat.color.setRGB(1, 1 - level * 0.45, 1 - level * 0.45); },
+  };
+}
+
+/** junta a esteira `b` nos mesmos dois desenhos de `a` (faixa com faixa, carcaça com carcaça); `b.pointAt` continua valendo */
+export function joinConveyor(a, b) {
+  a.group.children.forEach((m, i) => { m.geometry = merge([m.geometry, b.group.children[i].geometry]); });
+  return a;
 }
 
 /** Ladrilho redondo de gelo no chão, com ícone, número e rótulo.
@@ -2171,28 +2218,6 @@ const TOOL_GEOS = {
 };
 export function makeTool(kind) {
   return mesh(merge(TOOL_GEOS[kind]()), vstd(0.55, { side: THREE.DoubleSide, metalness: 0.2 }), 0.34, 0.52, 0.16);
-}
-
-/** Placa da despensa junto ao ladrilho CRU: ícone e porções de cada matéria-prima; vermelha quando acaba. */
-export function makePantrySign() {
-  const cv = canvas(384, 128), g = cv.getContext('2d'), tex = canvasTex(cv);
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, toneMapped: false }));
-  sprite.scale.set(2.4, 0.8, 1); sprite.renderOrder = 9;
-  let last = '';
-  return { sprite, set(list, max) {
-    const key = list.join('|');
-    if (key === last) return; last = key;
-    g.clearRect(0, 0, 384, 128);
-    list.forEach(([id, n], i) => {
-      const x = 8 + i * 188;
-      g.fillStyle = n <= 0 ? '#cf3d63' : n < max * 0.2 ? '#b96a12' : '#14264a';
-      g.strokeStyle = n <= 0 ? '#ffc0ce' : '#6fe0d6'; g.lineWidth = 6; g.beginPath(); g.roundRect(x, 24, 180, 80, 36); g.fill(); g.stroke();
-      disc(g, x + 44, 64, 34, '#fff6e6', null); cropIcon(g, id, x + 44, 64, 27);
-      g.fillStyle = '#fff'; g.font = '900 52px Arial Black, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(String(Math.max(0, n)), x + 126, 67, 90);
-    });
-    tex.needsUpdate = true;
-  } };
 }
 
 // ---------- mundo ----------

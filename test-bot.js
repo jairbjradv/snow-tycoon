@@ -22,19 +22,19 @@ state.on('padBought', e => { firsts.buy ??= +simT.toFixed(1); if (e.travel) firs
 const HELP = {
   peixe: ['pesca', 'pescador'], transporte: ['carregador', 'esteira', 'carga', 'velocidade'], preparo: ['forno', 'chef2'],
   lenha: ['lenhador'], entrega: ['servir', 'carga', 'velocidade'], fila: ['fila', 'preco'], coleta: ['caixa', 'velocidade'], clientes: ['clientes', 'fila', 'preco'],
-  ...Object.fromEntries(Cr.recipe.map(id => [id, ['pescador', 'carregador']])),
+  ...Object.fromEntries(Cr.recipe.map(id => [id, ['carregador', 'pescador', 'esteira', 'carga', 'velocidade']])),
 };
-// Matérias-primas (países): quando uma acaba quase, o bot colhe o que está abaixo de 60% e entrega no ladrilho CRU.
-// Com lontra colhedora contratada, só vai se a despensa zerar.
+// Matérias-primas (países): como o peixe. Sem ninguém buscando, quando a bancada fica com menos de um lote o bot enche
+// as costas do que falta e leva; com carregador, pescador ou esteira, só vai se zerar.
 let harvesting = false;
 function harvestTarget() {
   if (!Cr.recipe.length) return null;
-  const C = config.crops, s = player.stack, hired = up.lv('pescador') > 0 || up.lv('carregador') > 0;
-  const low = id => Cr.pantry[id] + s.count(id) * C.yield;
-  if (!harvesting && Cr.recipe.some(id => (hired ? Cr.pantry[id] < 1 : low(id) < C.max * 0.2))) harvesting = true;
+  const s = player.stack, hired = up.lv('pescador') > 0 || up.lv('carregador') > 0 || state.unlocked.belt;
+  const low = id => Cr.pantry[id] + s.count(id);
+  if (!harvesting && Cr.recipe.some(id => (hired ? Cr.pantry[id] < 1 : low(id) < config.chef.batch))) harvesting = true;
   if (!harvesting) return null;
-  const i = Cr.recipe.findIndex(id => low(id) < C.max * (s.count(id) ? 1 : 0.6) && s.count(id) < state.carryCap);
-  if (i >= 0) return C.spots[i];
+  const i = Cr.recipe.findIndex(id => low(id) < config.rawLimit && s.count(id) < state.carryCap);
+  if (i >= 0) return config.crops.spots[i];
   if (Cr.recipe.some(id => s.count(id) > 0)) return config.rawPad;
   return (harvesting = false) || null;
 }

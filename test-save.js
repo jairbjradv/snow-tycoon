@@ -192,6 +192,43 @@ async function rodar() {
   const premio = j.g.config.villages.marks.reduce((a, m) => a + (m.coins ? Math.round(preco * m.coins) : 0), 0);
   check('país cobrado uma vez só', Vi.isOpen(id) && m0 - m1 === preco - premio && j.g.state.money === m1, { cobrado: m0 - m1, preco, premio });
   await fechar(j);
+
+  // 13. matérias-primas: destino novo começa sem nada; save de antes não perde estoque
+  const desp = async () => ({ ...(await j.mod('crops')).pantry });
+  const coz = pantry => ({ raw: 6, cooked: 4, trays: [5, 6, 0, 0], tank: 20, ...(pantry && { pantry }) });
+  const br = extra => base({ pais: 'brasil', compras: ['brasil'], destinos: {}, chests: [0, 0, 0, 0], ...extra });
+  put(br({ kitchen: undefined })); j = await abrir(); d = await desp();
+  check('destino novo: 0 de matéria-prima', d.trigo === 0 && d.cana === 0, d);
+  j.s.save(); j = await recarregar(j); d = await desp();
+  check('destino novo: continua 0 ao recarregar', d.trigo === 0 && d.cana === 0, d);
+  await fechar(j);
+  put(br({ kitchen: coz({ trigo: 48, cana: 17 }) })); j = await abrir(); d = await desp(); j.s.save();
+  check('estoque guardado é mantido', d.trigo === 48 && d.cana === 17 && stored().kitchen.pantry.cana === 17 && stored().kitchen.raw === 6, { d, k: stored().kitchen });
+  await fechar(j);
+  put(br({ kitchen: coz() })); j = await abrir(); d = await desp();
+  check('save de antes das matérias-primas: bancada cheia', d.trigo === j.g.config.crops.max && d.cana === d.trigo, d);
+  await fechar(j);
+
+  // 14. a matéria-prima só conta na bancada: colher põe nas costas; costas cheias de peixe não impedem
+  put(br({ kitchen: { raw: 0, cooked: 0, trays: [0, 0, 0, 0], tank: 20, pantry: { trigo: 80, cana: 0 } } })); j = await abrir();
+  const C = j.g.config.crops, P = j.g.player;
+  P.group.position.set(j.g.config.tank.zone.x, 0, j.g.config.tank.zone.z); passos(j, 6);
+  P.group.position.set(C.spots[1].x, 0, C.spots[1].z); passos(j, 4);
+  d = await desp();
+  check('colher vai para as costas, não para a bancada', P.stack.count('cana') > 0 && P.stack.count('raw') > 0 && d.cana === 0, { costas: [P.stack.count('raw'), P.stack.count('cana')], d });
+  P.group.position.set(j.g.config.rawPad.x, 0, j.g.config.rawPad.z); passos(j, 4); d = await desp();
+  const K1 = (await j.mod('stations')).kitchen;
+  check('entregar na bancada conta', P.stack.count('cana') === 0 && P.stack.count('raw') === 0 && d.cana + K1.cooked > 0, { d, cozidos: K1.cooked });
+  await fechar(j);
+
+  // 15. carregador e esteira buscam os itens da receita sozinhos
+  for (const [nome, id] of [['carregador', 'carregador'], ['pescador', 'pescador'], ['esteira', 'esteira']]) {
+    put(br({ kitchen: undefined, nv: { [id]: 1 } })); j = await abrir();
+    j.g.player.group.position.set(0, 0, 6); passos(j, 40); d = await desp();
+    const K2 = (await j.mod('stations')).kitchen, feitos = K2.cooked + K2.trays.reduce((a, t) => a + t.stock, 0);
+    check(`${nome}: traz trigo e cana à bancada`, (d.trigo > 0 && d.cana > 0) || feitos > 0, { d, feitos, raw: K2.rawStock });
+    await fechar(j);
+  }
 }
 
 try { await rodar(); } catch (e) { check('teste terminou', false, String(e.stack || e)); }

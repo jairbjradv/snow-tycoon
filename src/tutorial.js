@@ -22,7 +22,7 @@ const inZone = (p, x, z, r) => Math.hypot(p.x - x, p.z - z) < r;
 const STEPS = [
   { tip: () => (look().country ? 'Vá até o lago de pesca!' : 'Vá até o buraco de pesca!'), at: () => tank, ok: (p) => inZone(p, tank.x, tank.z, tank.radius + 0.4) || seen.fish > 0 },
   { tip: 'Pesque alguns peixes!', at: () => tank, ok: () => seen.fish >= 3 || seen.raw > 0 },
-  { tip: 'Leve os peixes ao ladrilho de peixe cru!', at: () => (ctxRef.state.unlocked.belt ? config.table : rawP), ok: () => seen.raw > 0 },
+  { tip: 'Leve os peixes à bancada!', at: () => rawP, ok: () => seen.raw > 0 },
   { tip: () => (kitchen.cooked > 0 ? config.food.take : config.food.busy), at: () => cookedP, ok: () => seen.cooked > 0 },
   { tip: 'Leve até a barraca!', at: () => config.crowds[0].tray, ok: () => seen.tray > 0 },
   { tip: 'Encoste no baú para pegar as moedas!', at: () => chests.find(c => ready(c) > 0) || chests[0], ok: () => seen.bill > 0 },

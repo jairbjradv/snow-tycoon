@@ -143,11 +143,16 @@ function applyCountry(L) {
     const d = pad(id), text = d.text;
     d.text = (u, n, c) => text(u, n, c).replace('buraco', 'lago');
   }
-  // quem contrata ganha também uma lontra para os canteiros (crops.js)
-  if (L.recipe) for (const id of ['pescador', 'carregador']) {
-    const d = pad(id), text = d.text;
-    d.text = (u, n, c) => text(u, n, c) + (n === 1 ? ' Outra lontra cuida dos canteiros.' : '');
-    d.does = id === 'pescador' ? 'PESCA E COLHE' : 'LEVA PEIXE E COLHE';
+  // a receita do país: quem contrata, e a esteira, cuidam também dos canteiros
+  if (L.recipe) {
+    const names = L.recipe.map(id => config.crops.kinds[id].name).join(' e ');
+    const fisher = pad('pescador'), fisherText = fisher.text, carrier = pad('carregador'), carrierText = carrier.text;
+    fisher.does = 'PESCA E COLHE';
+    fisher.text = (u, n, c) => fisherText(u, n, c) + (n === 1 ? ' Outra lontra cuida dos canteiros.' : '');
+    carrier.does = 'LEVA TUDO À BANCADA';
+    carrier.text = (u, n, c) => (n === 1 ? `Contrata: leva peixe, ${names} à bancada, ${u.cap[1]} de cada por viagem.` : carrierText(u, n, c).replace('peixes por viagem', 'de cada por viagem'));
+    pad('esteira').does = 'TUDO VAI SOZINHO';
+    pad('esteira').text = (u, n) => (n === 1 ? `Peixe, ${names} vão sozinhos à bancada.` : 'Esteiras mais de 2x mais rápidas.');
   }
   config.stackKinds.cooked[0] = F.label;
   const G = config.retention.goals.types;

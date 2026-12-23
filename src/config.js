@@ -72,14 +72,15 @@ export const config = {
           zone: { x: -8.3, z: -9.5, radius: 1.9 } },
 
   // ---- Matérias-primas dos países (crops.js; a receita de cada um está em villages.list[].recipe) ----
-  // cada prato usa 1 peixe + 1 porção de cada matéria-prima; um feixe colhido vale `yield` porções na despensa.
-  // max = o que dá para colher de uma vez; start = despensa ao chegar; regrow = s para uma planta rebrotar.
-  // Ajudantes: pescador e carregador trazem cada um uma lontra colhedora (só um contratado: ela colhe tudo),
-  // com a carga e o passo do carregador no nível de quem a trouxe; refill = só sai quando falta esta fração.
+  // cada prato usa 1 peixe + 1 de cada matéria-prima; como o peixe, cada item colhido é uma unidade na bancada.
+  // max = o que o jogador pode deixar de cada uma na bancada; start = destino novo; regrow = s para uma planta rebrotar
+  // (encurta se preciso, para os canteiros darem sempre `supply` vezes o que o tanque dá de peixe).
+  // Ajudantes: o carregador busca peixe e matérias-primas; a lontra do pescador só colhe, com a carga e o passo do
+  // carregador no nível de quem a trouxe. Eles mantêm de cada item o mesmo que de peixe (rawLimit).
   crops: {
-    yield: 8, max: 80, start: 48, regrow: 9, cols: 5, rows: 3, takeMul: 0.7,   // takeMul: colher é mais rápido que pescar
+    max: 80, start: 0, regrow: 6, supply: 1.4, cols: 5, rows: 3, takeMul: 0.7,   // takeMul: colher é mais rápido que pescar
     spots: [{ x: -2.1, z: -16.4 }, { x: 2.3, z: -16.4 }], radius: 1.7,   // canteiros atrás dos fogões
-    helper: { homes: [{ x: -2.6, z: -18.9 }, { x: 2.8, z: -18.9 }], drops: [{ x: -6, z: -10.1 }, { x: -2, z: -9.9 }], loadStep: 0.12, dropStep: 0.1, refill: 0.35 },
+    helper: { home: { x: 2.8, z: -18.9 }, drop: { x: -2.1, z: -9.3 }, loadStep: 0.12, dropStep: 0.1 },
     // tool: ferramenta na mão do pinguim (models.makeTool); water = canteiro alagado
     kinds: {
       trigo:   { name: 'trigo',   verb: 'colha', tool: 'foice',  emoji: '🌾', color: '#9a6e08' },
@@ -96,7 +97,7 @@ export const config = {
   helpers: {
     fisher: { x: -15.1, z: -9.5, regen: 0 },                    // borda oeste do tanque; regen soma ao do tanque (tabela da melhoria)
     // homes/drops: um ponto por carregador (afastados para não se sobreporem); count/cap/speed vêm da melhoria
-    carrier: { homes: [{ x: -8.7, z: -7.9 }, { x: -7.3, z: -6.9 }], drops: [{ x: -5.2, z: -7.3 }, { x: -3.9, z: -7.8 }], count: 0, speed: 3.6, cap: 5, loadStep: 0.12, dropStep: 0.1, wobble: 0.35 },
+    carrier: { homes: [{ x: -8.7, z: -7.9 }, { x: -7.3, z: -6.9 }], drops: [{ x: -5.7, z: -7.9 }, { x: -2.1, z: -8.2 }], count: 0, speed: 3.6, cap: 5, loadStep: 0.12, dropStep: 0.1, wobble: 0.35 },
   },
 
   // ---- Pedidos (peixes por cliente) e VIP ----
@@ -175,16 +176,17 @@ export const config = {
     full: 'Barracas cheias! Os chefs descansam até esvaziar.',
   },
   tipTime: 4.5,
-  rawPad:    { x: -4,  z: -9, size: 2.4, radius: 1.5, displayMax: 60 },   // estoque cru em torre
+  rawPad:    { x: -4,  z: -9, size: 2.6, radius: 1.5 },   // bancada quadrada dos ingredientes (peixe e receita do país)
   cookedPad: { x: 0.5, z: -9, size: 2.4, radius: 1.5, displayMax: 60 },   // cozido em torre laranja
-  rawLimit: 12,             // acima disto a plataforma CRU e a torre ficam vermelhas
-  towerStep: 0.1,           // altura entre peixes nas torres
+  rawLimit: 12,             // acima disto a bancada fica vermelha (os ajudantes param aqui)
+  towerStep: 0.1,           // altura entre peixes na torre de cozidos
 
-  // esteira (pad 'belt'): peixes andam sozinhos do tanque até a plataforma CRU
+  // esteira (pad 'belt'): peixes andam sozinhos do tanque até a bancada; nos países, `crops` traz também o que vem dos canteiros
   // lift: altura da esteira acima do chão (fica mais alta que a mesa, o peixe cai nela)
-  conveyor: { path: [{ x: -9.4, z: -9 }, { x: -5.4, z: -9 }], lift: 0.5, speed: 2.6, interval: 1.4, hazardInterval: 0.6, hazardSpeed: 4 },
-  // mesa de chegada (aparece com o pad 'belt'): onde os peixes crus caem e ficam amontoados
-  table: { x: -4, z: -9, w: 2.6, d: 1.6, h: 0.45, displayMax: 36, fallTime: 0.35, fallArc: 0.3 },
+  conveyor: { path: [{ x: -9.4, z: -9 }, { x: -5.4, z: -9 }], lift: 0.5, speed: 2.6, interval: 1.4, hazardInterval: 0.6, hazardSpeed: 4,
+    crops: { path: [{ x: 0.1, z: -15.4 }, { x: 0.1, z: -10.3 }, { x: -2.8, z: -10.3 }], width: 0.8 } },
+  // queda do fim da esteira até a bancada
+  table: { fallTime: 0.35, fallArc: 0.3 },
 
   // esteiras de servir (pads 'serve' / 'serve2'): cozido -> bandeja de cada multidão (índice = config.crowds)
   // path[0] = ponto onde o peixe sai da plataforma COZIDO; o último ponto encosta na bandeja
@@ -206,7 +208,7 @@ export const config = {
     turnRate: 12,
     // um ponto de trabalho por chef (lado a lado, sem sobrepor); atrás da mesa (tampo vai até z=-9.8)
     rawStands:    [{ x: -4.7, z: -10.6 }, { x: -3.0, z: -10.6 }],
-    cookedStands: [{ x: -0.4, z: -11 }, { x: 1.4, z: -11 }],
+    cookedStands: [{ x: -0.7, z: -11.1 }, { x: 1.4, z: -11 }],
     // uma fogueira (ou forno) por chef
     fires: [{ x: -3.8, z: -13.6 }, { x: 1.4, z: -13.6 }],
     fireStandDx: 1.8,       // o chef fica ao lado (+x) da fogueira para ela aparecer da câmera
@@ -313,7 +315,7 @@ export const config = {
     { id: 'pescador', slot: 2, icon: 'rod', label: 'PESCADOR', does: 'PESCA SOZINHO', base: 500, need: { 1: [['pesca', 2]] },
       add: [0, 0.4, 0.6, 0.8, 1.05, 1.3, 1.6, 1.9, 2.25, 2.6, 3],
       text: (u, n) => `${n === 1 ? 'Contrata uma lontra: ' : ''}+${dec(u.add[n])} peixes por segundo no buraco.` },
-    { id: 'carregador', slot: 1, icon: 'helper', label: 'CARREGADOR', does: 'LEVA PEIXE AO CHEF', base: 700, need: { 1: [['buys', 10]] },
+    { id: 'carregador', slot: 1, icon: 'helper', label: 'CARREGADOR', does: 'LEVA PEIXE À BANCADA', base: 700, need: { 1: [['buys', 10]] },
       count: [0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2], cap: [0, 4, 5, 6, 7, 8, 8, 9, 10, 11, 12], speed: [0, 3.4, 3.6, 3.9, 4.2, 4.6, 5.1, 5.4, 5.7, 6, 6.4],
       text: (u, n) => (n === 1 ? `Contrata: leva o peixe cru, ${u.cap[1]} por viagem.` : n === 6 ? 'Entra o 2º carregador!' : `${u.cap[n]} peixes por viagem e passo mais rápido.`) },
     { id: 'lenhador', slot: 10, icon: 'helper', label: 'LENHADOR', does: 'BUSCA LENHA SOZINHO', base: 400, need: { 1: [['forno', 1]] },
