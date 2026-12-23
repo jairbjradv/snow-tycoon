@@ -451,6 +451,8 @@ export const config = {
     starEvery: 50000,                // estrelas = renda da vila / (starEvery x custo médio da vila)
     priceStar: 0.08,                // +8% de preço por estrela
     speedStar: 0.015, speedMax: 0.6,   // +1,5% de velocidade (você e ajudantes), até +60%
+    // destino deixado para trás (antes do mais adiantado): 1 estrela a cada `every` níveis acima de `from`, +`full` com tudo comprado
+    levelStars: { from: 60, every: 10, full: 2 },
   },
 
   // chefs descansam quando a plataforma COZIDO chega a spoil.limit e todas as barracas abertas estão em `tray`

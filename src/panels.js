@@ -6,7 +6,7 @@ import { setBlocked } from './input.js';
 import { motion, setReduce } from './feel.js';
 import { tut } from './tutorial.js';
 import { save, moveVillage, goTo, hasSave, resetGame } from './save.js';
-import { village, look, villageName, nextStop, preview, nextStars, priceBonus, speedBonus, canMove, moveBuys, ahead, waiting, cashAway, isOpen, pay } from './village.js';
+import { village, look, villageName, nextStop, preview, nextStars, priceBonus, speedBonus, canMove, moveBuys, ahead, waiting, cashAway, isOpen, pay, totalStars, levelStars, levelBonus } from './village.js';
 import { start as startEvent } from './events.js';
 import { volta, goalText, goalReady, goalReward, claimGoal, claimAway, daily, dailyReward, claimDaily } from './retention.js';
 import { ranking, online, cleanName } from './ranking.js';
@@ -157,10 +157,18 @@ const VIEWS = {
   // Destinos já visitados têm botão "Ir" (o quanto há neles é preenchido em render, sem redesenhar os botões).
   // País se compra (aos poucos); depois a viagem é confirmada: o que começa do zero, o que fica e o bônus que se ganha
   viagem: () => {
-    const to = nextStop(), L = look(to.id), can = canMove(ctx.state), open = isOpen(to.id), gain = nextStars(ctx.state), total = village.stars + gain;
+    // viajando, este destino também fica para trás: os níveis dele passam a valer estrelas
+    const to = nextStop(), L = look(to.id), can = canMove(ctx.state), open = isOpen(to.id), gain = nextStars(ctx.state);
+    const later = levelBonus(Infinity), total = village.stars + gain + later, extra = later - village.bonus;
     const top = ahead();
+    const stars = totalStars() ? `<p>⭐ Estrelas do Norte: <b>${totalStars()}</b>${village.bonus ? ` (${village.stars} das viagens + ${village.bonus} dos níveis)` : ''}</p>` : '';
+    const goal = r => {   // destino antigo: estrelas que já deu e quanto falta para a próxima
+      if (r.village >= Math.max(village.n, top?.village ?? 0)) return '';
+      const g = levelStars(r.pais, r.nv);
+      return `<br><small>⭐ ${g.stars} dos níveis · ${g.left ? `próxima: ${g.left > 1 ? 'faltam' : 'falta'} ${g.left} ${g.left > 1 ? 'níveis' : 'nível'}` : 'completo'}</small>`;
+    };
     const mine = Object.entries(village.dest).sort((a, b) => a[1].village - b[1].village)
-      .map(([k, r]) => `<div class="meta"><div><b>${villageName(r.pais, r.giro)}</b><br><span data-caixa="${k}"></span></div><button data-ir="${k}">Ir</button></div>`).join('');
+      .map(([k, r]) => `<div class="meta"><div><b>${villageName(r.pais, r.giro)}</b><br><span data-caixa="${k}"></span>${goal(r)}</div><button data-ir="${k}">Ir</button></div>`).join('');
     const visited = mine ? `<p>Seus destinos (ida e volta grátis)</p>${mine}` : '';
     const stops = config.villages.list.map((v, i) => {
       const here = v.id === village.id, next = v.id === to.id, own = village.owned.includes(v.id), seen = own || village.stamps.includes(v.id);
@@ -174,11 +182,11 @@ const VIEWS = {
 <button class="larga" data-pagar ${ctx.state.money >= 1 ? '' : 'disabled'}>Pagar ${coin(Math.min(Math.floor(ctx.state.money), L.ticket - paid))}</button><p>Dá para pagar aos poucos, com o caixa de qualquer destino: o que já foi pago fica guardado.</p><button class="larga" data-fechar style="background:#cfe0ea">Fechar</button>`;
     const go = `<div class="nota">🆕 <b>O destino novo começa do zero:</b> moedas, melhorias, nível e estoques. Os preços são maiores.</div>
 <div class="nota">✔ <b>Nada se perde:</b> o que é daqui fica guardado, com o caixa. Volte quando quiser; os ajudantes seguem juntando moedas.</div>
-<div class="grande">+${gain} ⭐</div><p>Estrelas do Norte (total ${total}): preço +${pct(priceBonus(total))}% e velocidade +${pct(speedBonus(total))}%, para sempre.</p>
+<div class="grande">+${gain} ⭐</div><p>Estrelas do Norte (total ${total}): preço +${pct(priceBonus(total))}% e velocidade +${pct(speedBonus(total))}%, para sempre.${extra > 0 ? ` Já conta +${extra} pelos níveis que ficam aqui.` : ''}</p>
 <button class="larga" data-mudar>✈️ Viajar para ${villageName(to.id, to.lap)}</button><button class="larga" data-fechar style="background:#cfe0ea">Agora não</button>`;
     const need = config.travel.levels, have = Math.min(need, moveBuys(ctx.state));
     const locked = `<div class="nota">🔒 Compre ${need} níveis de melhorias ${top ? `em ${villageName(top.pais, top.giro)}` : 'neste destino'} para ${open ? 'liberar o próximo' : `começar a pagar (${coin(L.ticket)})`}.<div class="barra grossa"><b style="width:${Math.floor(100 * have / need)}%"></b></div>${have} de ${need} níveis</div><button class="larga" data-fechar>Fechar</button>`;
-    return `<h3>Passaporte</h3><div class="rota">${stops}</div>${visited}<div class="destaque"><img alt="" src="${stampIcon(to.id)}"><p><b>Próximo: ${villageName(to.id, to.lap)}</b><br>${L.rule}</p></div>${gift}${!can ? locked : open ? go : buy}`;
+    return `<h3>Passaporte</h3>${stars}<div class="rota">${stops}</div>${visited}<div class="destaque"><img alt="" src="${stampIcon(to.id)}"><p><b>Próximo: ${villageName(to.id, to.lap)}</b><br>${L.rule}</p></div>${gift}${!can ? locked : open ? go : buy}`;
   },
   album: () => {
     const list = config.rares.list, n = list.filter(d => has(d.id)).length, pct = Math.round(config.rares.completeBonus * 100);

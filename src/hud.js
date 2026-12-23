@@ -4,7 +4,7 @@ import { mission, missionText } from './missions.js';
 import { spoil } from './spoil.js';
 import { coinIcon } from './models.js';
 import { fmt } from './state.js';
-import { village, villageName, preview } from './village.js';
+import { village, villageName, preview, totalStars, behind, levelStars } from './village.js';
 import { motion, spring } from './feel.js';
 import { open as openPanel } from './panels.js';
 import { recipe } from './crops.js';
@@ -53,6 +53,17 @@ function initChallenges(ctx, row) {
   ctx.state.on('tip', e => tipQueue.push(e.text));
 }
 
+// destino deixado para trás: quanto falta para a próxima estrela (recalcula só quando se compra um nível)
+let goalBuys = -1, goalHtml = '';
+function starGoal(state) {
+  if (state.buys === goalBuys) return goalHtml;
+  goalBuys = state.buys;
+  const g = behind() ? levelStars(village.id, village.nv) : null;
+  return (goalHtml = g?.left
+    ? `<div style="display:flex;flex-direction:column;height:100%;justify-content:center;text-align:center;white-space:nowrap"><div>${g.full ? `⭐ Comprar tudo: +${config.prestige.levelStars.full}` : '⭐ Próxima estrela'}</div><div style="color:#fff">${g.left > 1 ? 'faltam' : 'falta'} ${g.left} ${g.left > 1 ? 'níveis' : 'nível'}</div></div>`
+    : '');
+}
+
 function updateChallenges(dt, { state }) {
   const rep = patienceOn(state) ? state.reputation.toFixed(1) : '';
   if (rep !== lastRep) {
@@ -62,10 +73,13 @@ function updateChallenges(dt, { state }) {
     repEl.innerHTML = `<div>${'★'.repeat(full)}<span style="opacity:.3">${'★'.repeat(5 - full)}</span></div><div style="font-size:11px;color:#fff">preço x${priceMul(state).toFixed(2)}</div>`;
   }
   const m = mission.cur;
-  const key = m ? `${m.type}:${m.have}:${Math.ceil(m.left)}` : mission.flash > 0 ? mission.result : '';
+  const goal = m || mission.flash > 0 ? '' : starGoal(state);   // sem missão, o mesmo espaço mostra a próxima estrela
+  const key = m ? `${m.type}:${m.have}:${Math.ceil(m.left)}` : mission.flash > 0 ? mission.result : goal;
   if (key !== lastMis) {
     lastMis = key;
     misEl.style.visibility = key ? 'visible' : 'hidden';
+    misEl.style.background = goal ? NAVY : '#f4fdff';
+    misEl.style.color = goal ? '#ffe27a' : '#14264a';
     if (m) misEl.innerHTML = `<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${missionText(m)}</div><div style="height:6px;margin:3px 0;border-radius:4px;background:#cfe0ea;overflow:hidden"><div style="height:100%;width:${Math.round(100 * m.have / m.goal)}%;background:#1f9c94"></div></div><div style="display:flex;justify-content:space-between;white-space:nowrap;font-size:11px"><span>${m.have}/${m.goal}</span><span style="color:${m.left < 10 ? '#cf3d63' : '#14264a'}">${Math.ceil(m.left)}s</span><span style="color:#8a5a00">${coin(13)}${fmt(m.reward)}</span></div>`;
     else misEl.innerHTML = `<div style="display:flex;height:100%;align-items:center;justify-content:center;text-align:center">${key}</div>`;
   }
@@ -104,8 +118,8 @@ function initTitle(ctx, root) {
   if (!ctx.paused) return;
   const t = el('', root);
   t.id = 'titulo';
-  const trip = village.n || village.stars || preview;   // quem já viajou e voltou à 1ª vila também vê o destino
-  const sub = preview ? `PRÉVIA · ${villageName().toUpperCase()}` : trip ? `${villageName().toUpperCase()} · ⭐ ${village.stars}` : 'BICHOS DO GELO';
+  const trip = village.n || totalStars() || preview;   // quem já viajou e voltou à 1ª vila também vê o destino
+  const sub = preview ? `PRÉVIA · ${villageName().toUpperCase()}` : trip ? `${villageName().toUpperCase()} · ⭐ ${totalStars()}` : 'BICHOS DO GELO';
   t.innerHTML = `<h1>Snow<br>Tycoon</h1><h2 style="${trip ? 'letter-spacing:.02em;font-size:min(4.1vw,20px);padding:6px 12px;white-space:nowrap' : ''}">${sub}</h2><p>Toque para começar</p>`;
   root.classList.add('titulo');
   if (ctx.loaded) {   // só com progresso salvo
@@ -142,7 +156,8 @@ export function init(ctx) {
   lvTxt = el('white-space:nowrap;', lvEl); lvTxt.textContent = 'NV 1';
   const track = el('height:5px;margin-top:3px;border-radius:3px;background:rgba(255,255,255,.2);overflow:hidden;', lvEl);
   lvBar = el('height:100%;width:0;background:linear-gradient(90deg,#6fe0d6,#b9a6ee);', track);
-  if (village.stars) el('margin-top:1px;font-size:11px;line-height:12px;color:#ffe27a;white-space:nowrap;', lvEl).textContent = `⭐ ${village.stars}`;
+  starEl = el('margin-top:1px;font-size:11px;line-height:12px;color:#ffe27a;white-space:nowrap;', lvEl);
+  renderStars();
 
   // 2ª linha: estrelas | missão | pilha nas costas
   const row = el('position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 62px);display:flex;gap:6px;align-items:flex-start;', bar);
@@ -208,9 +223,18 @@ function renderPile({ player, state }) {
 
 function render(v) { moneyTxt.textContent = fmt(v); }
 
+let starEl, lastStars = -1;
+function renderStars() {
+  const n = totalStars();
+  if (n === lastStars) return;
+  lastStars = n;
+  starEl.textContent = n ? `⭐ ${n}` : '';
+}
+
 export function update(dt, ctx) {
   updateMoney(dt);
   renderPile(ctx);
+  renderStars();
   updateChallenges(dt, ctx);
   const { state } = ctx, L = config.levels, lv = state.level, lo = L[lv - 1], hi = L[lv];
   const pct = hi == null ? 100 : Math.round(Math.max(0, Math.min(1, (state.totalEarned - lo) / (hi - lo))) * 100);

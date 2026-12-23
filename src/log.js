@@ -4,7 +4,7 @@ import * as pads from './pads.js';
 import * as up from './upgrades.js';
 import * as retention from './retention.js';
 import { input } from './input.js';
-import { village, villageName, look, keyOf, nextStop, preview, canMove, isOpen, waiting } from './village.js';
+import { village, villageName, look, keyOf, nextStop, preview, canMove, isOpen, waiting, totalStars } from './village.js';
 
 // Registro de ritmo: quando cada compra aconteceu, em segundos jogados (state.played). Só neste aparelho, nada vai pela rede.
 // Vai no save, no campo opcional `reg`: d = tempo jogado quando a medição começou, p = parado (sem toque), o = fora do jogo,
@@ -142,7 +142,7 @@ export function report() {
       `${Object.values(r.nv ?? {}).reduce((a, v) => a + v, 0)} níveis, caixa ${fmt(r.money || 0)}, esperando ${fmt(waiting(r) + (r.pending || 0))}`,
     ]),
     ['Cofre', fmt(village.vault)],
-    ['Estrelas', String(village.stars)],
+    ['Estrelas', village.bonus ? `${totalStars()} (viagem ${village.stars} + níveis ${village.bonus})` : String(village.stars)],
     ['Renda por minuto', fmt(Math.round(perSec * 60))],
     ['Próximo objetivo', next],
   ];

@@ -1,5 +1,6 @@
 import { config } from './config.js';
-import { village, look, perk, costRange } from './village.js';
+import { village, look, perk, costRange, maxLv, recount } from './village.js';
+export { maxLv };
 
 // Níveis das melhorias (config.upgrades). Os números do jogo são sempre recalculados a partir dos níveis (apply),
 // nunca acumulados: assim o save só precisa dos níveis. Os ladrilhos no campo ficam em pads.js.
@@ -10,7 +11,6 @@ const BASE = { price: config.salePrice, spawn: config.customerSpawnInterval, raw
 
 export const def = id => config.upgrades.find(d => d.id === id);
 export const lv = id => levels[id] || 0;
-export const maxLv = d => d.costs?.length ?? (d.intervals?.length ?? (d.carry ?? d.speed ?? d.regen ?? d.cook ?? d.rate ?? d.mul ?? d.add ?? d.count ?? d.cap).length - 1);
 export const maxed = d => lv(d.id) >= maxLv(d);
 /** não há o que comprar nela: com a esteira de servir o atendente já fica na barraca */
 const moot = d => d.id === 'atendente' && lv('servir') > 0;
@@ -76,6 +76,7 @@ export function apply(state) {
   config.crowds[2].active = lv('fila') >= 1;
   config.crowds[3].active = lv('fila') >= 2;
   state.unlocked = flags();
+  recount(levels);   // estrelas dos níveis (só contam em destino deixado para trás)
 }
 
 // nomes que os outros sistemas usam para saber o que já existe na cena

@@ -263,6 +263,64 @@ async function rodar() {
   const U = await j.mod('upgrades');
   check('com esteira de servir o ATENDENTE não é vendido e o nível fica', U.lv('atendente') === 1 && !!U.lock(U.def('atendente')), U.lv('atendente'));
   await fechar(j);
+
+  // 18. estrelas dos níveis: destino deixado para trás vale 1 a cada 10 acima de 60, +2 com tudo comprado
+  const G85 = { carga: 4, velocidade: 8, pesca: 10, forno: 10, clientes: 10, preco: 10, caixa: 3, chef2: 1, pescador: 10, carregador: 8, lenhador: 5, esteira: 2, servir: 2, fila: 2 };
+  const TUDO = { ...G85, carga: 10, velocidade: 10, caixa: 10, carregador: 10, lenhador: 10 };
+  const dest = nv => ({ pais: 'geleira', giro: 0, village: 0, money: 355900, totalEarned: 900000, level: 6, nv });
+  const dele = extra => base({ pais: 'brasil', village: 1, stars: 16, compras: ['brasil'], nv: { preco: 7, clientes: 5 }, falta: {}, destinos: { geleira: dest(G85) }, ...extra });
+  const avisos = jj => { const lista = []; jj.g.state.on('tip', e => { if (e.text.startsWith('⭐ +')) lista.push(e.text); }); return lista; };
+  const hud = jj => jj.w.document.getElementById('hud').textContent;
+  const ir = async (jj, key) => { const q = loaded(jj.f); (await jj.mod('save')).goTo(key); await q; return jogo(jj.f); };
+
+  put(dele()); j = await abrir(); let S = await j.mod('village'), tips = avisos(j);
+  passos(j, 8); d = j.s.snapshot();
+  check('save antigo dele: 2 estrelas retroativas, sem mexer nas de viagem', S.totalStars() === 18 && d.stars === 16 && Math.abs(S.saleBonus() - S.priceBonus(18)) < 1e-9, { total: S.totalStars(), viagem: d.stars, preco: S.saleBonus() });
+  check('retroativas: um aviso só', tips.length === 1 && tips[0].startsWith('⭐ +2 estrelas') && d.avisadas === 2, { tips, avisadas: d.avisadas });
+  check('total no HUD', hud(j).includes('⭐ 18'), hud(j).slice(0, 300));
+  check('no destino mais adiante não há contagem da próxima', !hud(j).includes('Próxima estrela'), hud(j).slice(0, 300));
+  const L2 = await j.mod('log');
+  check('total no relatório copiado', L2.text().includes('Estrelas: 18 (viagem 16 + níveis 2)'), L2.text().slice(0, 700));
+  (await j.mod('panels')).open('viagem');
+  check('total e próxima estrela no passaporte', /Estrelas do Norte: 18/.test(hud(j)) && hud(j).includes('faltam 5 níveis'), hud(j).slice(0, 700));
+  j.s.save(); j = await recarregar(j); S = await j.mod('village'); tips = avisos(j); passos(j, 8);
+  check('recarregar: não avisa nem paga de novo', tips.length === 0 && S.totalStars() === 18, { tips, total: S.totalStars() });
+
+  j = await ir(j, 'geleira'); S = await j.mod('village'); tips = avisos(j); passos(j, 8);
+  check('voltar pelo passaporte: mesmo total', S.totalStars() === 18 && j.s.snapshot().stars === 16 && tips.length === 0, { total: S.totalStars(), tips });
+  check('destino antigo mostra o que falta', hud(j).includes('Próxima estrela') && hud(j).includes('faltam 5 níveis'), hud(j).slice(0, 300));
+  const U2 = await j.mod('upgrades'), antesVel = S.speedBonus();
+  for (const id of ['carga', 'carga', 'carga', 'caixa', 'carga']) U2.raise(j.g.state, id);
+  passos(j, 2); d = j.s.snapshot();
+  check('90 níveis: ganha a 3ª na hora, com aviso', S.totalStars() === 19 && S.speedBonus() > antesVel && tips.length === 1 && tips[0].startsWith('⭐ +1 estrela!') && d.stars === 16, { total: S.totalStars(), tips });
+  check('HUD acompanha', hud(j).includes('⭐ 19') && hud(j).includes('faltam 10 níveis'), hud(j).slice(0, 300));
+  j = await ir(j, 'brasil'); j = await ir(j, 'geleira'); j = await ir(j, 'brasil'); S = await j.mod('village'); tips = avisos(j); passos(j, 8);
+  check('ida e volta várias vezes: nada dobra', S.totalStars() === 19 && j.s.snapshot().stars === 16 && tips.length === 0, { total: S.totalStars(), tips });
+  p = loaded(j.f); (await j.mod('save')).resetGame(); await p; j = await jogo(j.f); S = await j.mod('village');
+  check('reiniciar zera as estrelas dos níveis', S.totalStars() === 0 && !stored()?.avisadas, { total: S.totalStars() });
+
+  // contagem pura
+  const conta = (id, nv) => S.levelStars(id, nv);
+  const niv = k => ({ pesca: Math.min(10, k), forno: Math.min(10, Math.max(0, k - 10)), clientes: Math.min(10, Math.max(0, k - 20)), preco: Math.min(10, Math.max(0, k - 30)), pescador: Math.min(10, Math.max(0, k - 40)), carregador: Math.min(10, Math.max(0, k - 50)), lenhador: Math.min(10, Math.max(0, k - 60)) });
+  check('1ª estrela só aos 70', conta('geleira', niv(60)).stars === 0 && conta('geleira', niv(69)).stars === 0 && conta('geleira', niv(69)).left === 1 && conta('geleira', niv(70)).stars === 1, [conta('geleira', niv(69)), conta('geleira', niv(70))]);
+  const sem1 = { ...TUDO, caixa: 9 }, japao = { ...TUDO }; delete japao.lenhador;
+  check('100% na Geleira: 107 ou 109 níveis valem 6', conta('geleira', TUDO).stars === 6 && conta('geleira', TUDO).left === 0 && conta('geleira', { ...TUDO, atendente: 2 }).stars === 6, [conta('geleira', TUDO), conta('geleira', { ...TUDO, atendente: 2 })]);
+  check('falta 1 para 100%', conta('geleira', sem1).stars === 4 && conta('geleira', sem1).left === 1 && conta('geleira', sem1).full, conta('geleira', sem1));
+  check('100% no Japão (sem lenhador) vale 5', conta('japao', japao).stars === 5 && conta('japao', TUDO).stars === 5 && conta('geleira', japao).stars === 3, [conta('japao', japao), conta('geleira', japao)]);
+
+  put(base({ pais: 'japao', village: 2, compras: ['brasil', 'japao'], destinos: { geleira: dest(TUDO) } })); j = await abrir(); S = await j.mod('village');
+  check('jogando no Japão, o 100% da Geleira continua contando o lenhador', S.totalStars() === 5 + 6, { total: S.totalStars() });
+  await fechar(j);
+
+  // viajar: o destino deixado passa a contar; as estrelas de viagem seguem a conta de sempre
+  put(base({ pais: 'geleira', village: 0, stars: 0, compras: ['brasil'], destinos: {}, falta: {}, totalEarned: 900000, nv: { ...niv(70), carga: 10 } })); j = await abrir(); S = await j.mod('village');
+  const viagem = S.nextStars(j.g.state);
+  check('destino mais adiante não dá estrelas de nível', S.totalStars() === 0 && !hud(j).includes('Próxima estrela'), { total: S.totalStars() });
+  (await j.mod('panels')).open('viagem');
+  check('passaporte mostra o total depois de viajar', hud(j).includes(`total ${viagem + 2}`) && hud(j).includes('+2 pelos níveis'), hud(j).slice(-500));
+  p = loaded(j.f); (await j.mod('save')).moveVillage(); await p; j = await jogo(j.f); S = await j.mod('village'); tips = avisos(j); passos(j, 8);
+  check('depois de viajar: viagem + 2 dos níveis, avisado', j.s.snapshot().pais === 'brasil' && j.s.snapshot().stars === viagem && S.totalStars() === viagem + 2 && tips.length === 1, { viagem, total: S.totalStars(), tips });
+  await fechar(j);
 }
 
 try { await rodar(); } catch (e) { check('teste terminou', false, String(e.stack || e)); }

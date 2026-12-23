@@ -7,6 +7,8 @@ import { config } from './config.js';
 // Cada destino guarda o próprio progresso: o atual fica em `village` e no state; os outros em village.dest, com os
 // mesmos campos do save (village = n, pais, giro, money, nv...) mais rate, ajuda, pending e left (quando foi deixado).
 const V = config.villages, P = config.prestige;
+const UPGRADES = config.upgrades;   // a lista inteira: applyCountry troca config.upgrades pela do país atual
+export const maxLv = d => d.costs?.length ?? (d.intervals?.length ?? (d.carry ?? d.speed ?? d.regen ?? d.cook ?? d.rate ?? d.mul ?? d.add ?? d.count ?? d.cap).length - 1);
 export const look = (id = village.id) => V.list.find(v => v.id === id) ?? V.list[0];
 
 const int = v => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -20,7 +22,9 @@ export const keyOf = (id, lap) => (lap ? `${id}:${lap}` : id);
 // free = save antigo que já podia viajar (continua podendo neste destino),
 // spent = quanto desta vila foi para o bilhete (não conta para estrelas: guardar para viajar não infla o prestígio),
 // vault = cofre do ranking (sobras de viagens de antes dos destinos guardados; não dá para gastar)
-export const village = { n: 0, stars: 0, vault: 0,id: preview ?? V.list[0].id, lap: 0, stamps: [preview ?? V.list[0].id], owned: [], paid: {}, marks: {}, spent: 0, free: false, dest: {} };
+// stars = estrelas das viagens; bonus = estrelas dos níveis nos destinos antigos (recalculado, nunca somado em stars);
+// nv = níveis do destino atual (upgrades.apply); told = quantas do bonus o jogador já foi avisado
+export const village = { n: 0, stars: 0, vault: 0,id: preview ?? V.list[0].id, lap: 0, stamps: [preview ?? V.list[0].id], owned: [], paid: {}, marks: {}, spent: 0, free: false, dest: {}, nv: {}, bonus: 0, told: 0 };
 
 function load() {
   if (preview || new URLSearchParams(location.search).has('reset')) return;
@@ -28,7 +32,7 @@ function load() {
   try { d = JSON.parse(localStorage.getItem(config.save.key) || 'null'); } catch (e) { /* sem storage */ }
   if (!d || d.v !== config.save.version) return;
   village.n = int(d.village); village.stars = int(d.stars); village.spent = int(d.gasto); village.vault = int(d.cofre);
-  village.free = !!d.livre;
+  village.free = !!d.livre; village.told = int(d.avisadas);
   const old = V.legacy, known = V.list.some(v => v.id === d.pais);   // save sem `pais`: continua na mesma vila
   village.id = known ? d.pais : old[village.n % old.length];
   village.lap = known ? int(d.giro) : Math.floor(village.n / old.length);
@@ -75,8 +79,36 @@ export const nextStars = state => {
   const a = ahead();
   return a ? starsFor(int(a.totalEarned), int(a.gasto), a.village) : starsFor(state.totalEarned);
 };
-export const priceBonus = (stars = village.stars) => 1 + P.priceStar * stars;
-export const speedBonus = (stars = village.stars) => 1 + Math.min(P.speedMax, P.speedStar * stars);
+/** estrelas dos níveis `nv` do destino `id`; left = níveis que faltam para a próxima (0 = não há mais), full = ela vem de comprar tudo */
+export function levelStars(id, nv) {
+  const R = P.levelStars;
+  let total = 0, missing = 0;   // missing: o que falta para ter tudo (o atendente não entra: com a esteira de servir ele não é vendido)
+  for (const d of UPGRADES) {
+    if (d.id === 'lenhador' && look(id).lenha === 'nunca') continue;
+    const n = Math.min(maxLv(d), int(nv?.[d.id]));
+    total += n;
+    if (d.id !== 'atendente') missing += maxLv(d) - n;
+  }
+  const tiers = Math.floor(Math.max(0, total - R.from) / R.every);
+  const toTier = R.from + (tiers + 1) * R.every - total;
+  return { stars: tiers + (missing ? 0 : R.full), left: Math.min(toTier, missing), full: missing <= toTier };
+}
+/** posição do destino mais adiante da viagem */
+const frontier = () => Math.max(village.n, ...Object.values(village.dest).map(r => int(r.village)));
+/** o destino atual ficou para trás? */
+export const behind = () => village.n < frontier();
+/** estrelas dos níveis de todos os destinos antes da posição `top` (Infinity: como se fosse viajar agora) */
+export function levelBonus(top = frontier()) {
+  const here = keyOf(village.id, village.lap);
+  let sum = village.n < top ? levelStars(village.id, village.nv).stars : 0;
+  for (const [k, r] of Object.entries(village.dest)) if (k !== here && int(r.village) < top) sum += levelStars(r.pais, r.nv).stars;
+  return sum;
+}
+/** os níveis do destino atual mudaram */
+export function recount(nv) { village.nv = nv; village.bonus = levelBonus(); }
+export const totalStars = () => village.stars + village.bonus;
+export const priceBonus = (stars = totalStars()) => 1 + P.priceStar * stars;
+export const speedBonus = (stars = totalStars()) => 1 + Math.min(P.speedMax, P.speedStar * stars);
 /** multiplicador das lembranças dos países comprados ('sale', 'away') */
 export const perk = key => village.owned.reduce((m, id) => m * (look(id).souvenir?.[key] ?? 1), 1);
 /** multiplicador de venda: estrelas x regra da vila x lembranças */
@@ -184,6 +216,13 @@ export function init() {
   window.__village = { village, starsFor, costRange, villageName, nextStop, preview, pay, ahead, waiting, canMove, moveBuys };
 }
 
-export function update(dt, { state }) {
+let settle = 0;   // s jogados nesta página, sem painel aberto: o aviso não fica escondido atrás dos painéis de chegada
+export function update(dt, { state, modal }) {
   if (config.tips[`vila${village.n}`]) state.tip(`vila${village.n}`);   // a regra do destino, uma vez na chegada
+  if (modal) return;
+  settle += dt;
+  const n = village.bonus - village.told;
+  if (settle < 2.5 || n <= 0) return;
+  village.told = village.bonus;
+  state.emit('tip', { text: `⭐ +${n} ${n > 1 ? 'estrelas' : 'estrela'}! Nos lugares antigos, cada ${P.levelStars.every} níveis acima de ${P.levelStars.from} valem 1.` });
 }
