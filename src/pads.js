@@ -81,7 +81,7 @@ export function init(ctx) {
   const { scene, state } = ctx;
   st = state;
   up.apply(st);
-  field = makeUpgradeField(config.upgrades.map(d => ({ id: d.id, label: d.label, ...config.padSlots[d.slot] })));
+  field = makeUpgradeField(config.upgrades.map(d => ({ id: d.id, label: d.label, does: d.does, icon: d.icon, ...config.padSlots[d.slot] })));
   scene.add(field.group);
   config.upgrades.forEach((def, i) => {
     const p = { def, i, pos: config.padSlots[def.slot], paid: 0, left: 0, lv: -1, acc: 0, pop: -1, dwell: 0, hold: false, locked: false };
@@ -152,6 +152,6 @@ export function update(dt, ctx) {
     draw(p);   // só redesenha quando algo muda
   }
   if (near) field.near(near.i);
-  field.tick();
+  field.tick(ctx.camera);
   showCard(near);
 }

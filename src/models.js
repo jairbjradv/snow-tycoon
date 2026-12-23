@@ -2853,9 +2853,39 @@ function paintSign(g, x, y, label, o) {
   g.restore();
 }
 
+/** tapete no chão diante do totem: ícone grande e, em até duas linhas, o que a melhoria faz */
+function paintMat(g, x, y, it) {
+  g.save(); g.translate(x, y);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  g.fillStyle = '#ffffff'; g.beginPath(); g.roundRect(4, 4, 248, 248, 40); g.fill();
+  g.fillStyle = '#182a4f'; g.beginPath(); g.roundRect(12, 12, 232, 232, 32); g.fill();
+  disc(g, 128, 74, 56, '#d9f1ff', null);
+  const own = { pesca: rawIcon, pescador: rodIcon, lenhador: logIcon, servir: cookedIcon };   // sem repetir desenho entre parecidos
+  (own[it.id] ?? ICONS[it.icon])(g, 128, 74, 42);
+  // quebra em duas linhas o mais parelhas possível
+  const w = it.does.split(' ');
+  let lines = [it.does], best = Infinity;
+  for (let i = 1; i < w.length; i++) {
+    const two = [w.slice(0, i).join(' '), w.slice(i).join(' ')], len = Math.max(two[0].length, two[1].length);
+    if (len < best) { best = len; lines = two; }
+  }
+  g.font = '900 44px Arial Black, Arial, sans-serif';
+  const px = Math.min(44, ...lines.map(t => Math.floor(44 * 214 / g.measureText(t).width)));
+  g.font = `900 ${px}px Arial Black, Arial, sans-serif`;
+  g.fillStyle = '#ffffff';
+  lines.forEach((t, i) => g.fillText(t, 128, (lines.length > 1 ? 165 : 188) + i * 48));
+  g.restore();
+}
+function logIcon(g, cx, cy, s) {   // toras empilhadas
+  for (const [dx, dy] of [[-0.5, 0.36], [0.5, 0.36], [0, -0.4]]) {
+    disc(g, cx + s * dx, cy + s * dy, s * 0.48, '#a8713f');
+    disc(g, cx + s * dx, cy + s * dy, s * 0.28, '#e8bd7c', '#8a5a2c', s * 0.07);
+  }
+}
+
 /** Fila dos mestres junto à cerca: items = [{ id, label, x, z }] (x,z = onde parar para pagar). Atrás ficam o bicho,
- *  com o nome sobre a cabeça, e ao lado o totem que enche com o que já foi pago.
- *  { group, set(i, {style,sub,text,coin,frac}), pop(i, scale, y), lock(i, b), cheer(i), near(i), mouth(i), tick() } — 4 draw calls. */
+ *  com o nome sobre a cabeça, ao lado o totem que enche com o que já foi pago e, no chão à frente, o que a melhoria faz.
+ *  { group, set(i, {style,sub,text,coin,frac}), pop(i, scale, y), lock(i, b), cheer(i), near(i), mouth(i), tick() } — 5 draw calls. */
 export function makeUpgradeField(items) {
   const group = new THREE.Group(), n = items.length;
   const at = Array.from({ length: FIELD_MAX }, () => new THREE.Vector3()), st = Array.from({ length: FIELD_MAX }, () => new THREE.Vector2(-99, 0));
@@ -2908,6 +2938,21 @@ export function makeUpgradeField(items) {
   signs.renderOrder = 2;
 
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), color = new THREE.Color();
+  // tapetes no chão (atlas próprio, pintado uma vez só)
+  const mcv = canvas(1024), mg = mcv.getContext('2d');
+  items.forEach((it, i) => paintMat(mg, (i % 4) * 256, Math.floor(i / 4) * 256, it));
+  const matPlane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  matPlane.setAttribute('cell', new THREE.InstancedBufferAttribute(new Float32Array(items.flatMap((_, i) => [(i % 4) * 0.25, 1 - (Math.floor(i / 4) + 1) * 0.25])), 2));
+  const mm = new THREE.MeshBasicMaterial({ map: canvasTex(mcv), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, toneMapped: false });
+  mm.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 cell;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vMapUv * .25 + cell;');
+  };
+  mm.customProgramCacheKey = () => 'mats';
+  const mats = new THREE.InstancedMesh(matPlane, mm, n);
+  items.forEach((it, i) => { mats.setMatrixAt(i, m.compose(p.set(it.x, 0.024, it.z + 0.3), q, s.set(2.36, 1, 2.3))); mats.setColorAt(i, color.set('#ffffff')); });
+  mats.computeBoundingSphere();
+  group.add(mats);
   const frac = new Array(n).fill(0), scale = new Array(n).fill(1), lift = new Array(n).fill(0);
   const put = (mesh, i, x, y, z, sx, sy = sx, sz = sx) => { mesh.setMatrixAt(i, m.compose(p.set(x, y, z), q, s.set(sx, sy, sz))); mesh.instanceMatrix.needsUpdate = true; };
   const place = i => {
@@ -2923,6 +2968,9 @@ export function makeUpgradeField(items) {
   posts.receiveShadow = true;
   const keys = [];
   let dirty = false, sent = -1;
+  // a fila é comprida e as esferas de corte dela são enormes: fora da tela some inteira (poupa 5 desenhos na cozinha)
+  const row = new THREE.Box3().setFromPoints(items.flatMap(it => [new THREE.Vector3(it.x - 1.6, 0, it.z - BACK - 1), new THREE.Vector3(it.x + 1.6, 3.6, it.z + 1.5)])).expandByScalar(1.5);
+  const frustum = new THREE.Frustum(), view = new THREE.Matrix4();
   return {
     group,
     set(i, o) {
@@ -2938,13 +2986,15 @@ export function makeUpgradeField(items) {
       if ((st[i].y === 1) === b) return;
       st[i].y = b ? 1 : 0;
       posts.setColorAt(i, color.set(b ? '#8b93a3' : '#ffffff')); posts.instanceColor.needsUpdate = true;
+      mats.setColorAt(i, color.set(b ? '#a9aeb8' : '#ffffff')); mats.instanceColor.needsUpdate = true;
     },
     cheer(i) { st[i].x = tickClock(); },
     /** com o jogador perto, o mestre acena de tempos em tempos */
     near(i) { if (!st[i].y && tickClock() - st[i].x > 2.2) st[i].x = CLOCK.value; },
     /** por onde as notas entram no totem */
     mouth(i) { return new THREE.Vector3(items[i].x + TX, 1.3, items[i].z - BACK + TZ + 0.2); },
-    tick() {
+    tick(camera) {
+      group.visible = frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)).intersectsBox(row);
       const now = tickClock();
       if (dirty && now - sent > 0.06) { dirty = false; sent = now; tex.needsUpdate = true; }   // atlas grande: no máx. ~16 envios/s
     },

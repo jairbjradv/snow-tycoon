@@ -135,6 +135,9 @@ function applyCountry(L) {
   if (L.lenha === 'nunca') config.upgrades = config.upgrades.filter(d => d.id !== 'lenhador');
   const oven = pad('forno'), plain = oven.text;
   oven.label = F.station;
+  oven.does = `${{ Frite: 'FRITA', Corte: 'CORTA', Asse: 'ASSA', Prepare: 'PREPARA' }[F.verb] ?? 'COZINHA'} MAIS RÁPIDO`;
+  pad('pesca').does = 'MAIS PEIXE NO LAGO';
+  pad('servir').does = `${F.label} VAI PRA BARRACA`;
   oven.text = (u, n, c) => (n === 1 ? F.stationHint : plain(u, n, c));
   for (const id of ['pesca', 'pescador']) {
     const d = pad(id), text = d.text;
@@ -144,6 +147,7 @@ function applyCountry(L) {
   if (L.recipe) for (const id of ['pescador', 'carregador']) {
     const d = pad(id), text = d.text;
     d.text = (u, n, c) => text(u, n, c) + (n === 1 ? ' Outra lontra cuida dos canteiros.' : '');
+    d.does = id === 'pescador' ? 'PESCA E COLHE' : 'LEVA PEIXE E COLHE';
   }
   config.stackKinds.cooked[0] = F.label;
   const G = config.retention.goals.types;
