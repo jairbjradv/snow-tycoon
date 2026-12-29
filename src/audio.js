@@ -138,6 +138,8 @@ export function init(ctx) {
   st.on('missionEnd', e => play(e.ok ? 'level' : 'buzz'));
   st.on('eventStart', e => { play(e.type === 'nevasca' ? 'gust' : 'event'); vibrate(F.vibMs.level); });
   st.on('rareArrived', () => play('rare'));
+  st.on('goldenSpawn', () => play('rare'));                       // peixe dourado
+  st.on('goldenSold', () => { play('vip'); vibrate(F.vibMs.vip); });
   st.on('albumNew', () => play('level'));
 }
 

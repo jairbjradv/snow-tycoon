@@ -57,6 +57,7 @@ Ao comprar o último pad (e aos 5 min) cai uma chuva de moedas. Com tudo comprad
 - Prévia: `?pais=brasil|japao|italia|mexico` abre o país com moedas de teste, sem ler nem gravar o save; botão "Sair da prévia".
 - Estrelas do Norte: ficam para sempre (+8% preço e +1,5% velocidade cada, velocidade até +60%); álbum, metas e sequência diária também ficam.
 - Estrelas pelos níveis (`config.prestige.levelStars`, `levelStars` em `village.js`): num destino deixado para trás, cada 10 níveis acima de 60 valem 1 estrela e comprar tudo vale mais 2. São recalculadas dos níveis guardados (nunca somadas às das viagens), valem retroativo e somam no HUD, no passaporte, no preço e na velocidade. No destino antigo, o topo mostra quantos níveis faltam para a próxima.
+- Peixe dourado (`src/golden.js`, `config.golden`): a cada 3 min aparece um no buraco/lago e só o jogador pega; vendido numa barraca paga 20 s de renda. Não é venda: fica fora da renda com o destino fechado.
 - Barracas cheias (`config.full`): com 30 por barraca e o ladrilho COZIDO no limite, os chefs param (balão "CHEIO").
 
 ## Sensação

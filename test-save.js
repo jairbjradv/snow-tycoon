@@ -46,7 +46,7 @@ const base = (extra = {}) => ({
   falta: { carga: [700, 1000] }, chests: [120, 80, 0, 0], kitchen: { raw: 6, cooked: 4, trays: [5, 6, 0, 0], tank: 20, pantry: {} }, player: { x: 0, z: 0 },
   muted: false, tutorialDone: true, reputation: 4, wood: [5, 5], tips: ['pace'],
   volta: { goals: [{ type: 'cook', need: 30, have: 12 }], done: { cook: 2 }, rate: 10, pending: 77, day: '2026-01-05', streak: 3 },
-  album: [], avatar: null, atendentes: [null, null, null, null], eventWait: 60, missoes: 4, village: 1, stars: 5, cofre: 900, apelido: 'Teste', tempo: 4000, pais: 'aurora', giro: 0,
+  album: [], avatar: null, atendentes: [null, null, null, null], dourado: 90, eventWait: 60, missoes: 4, village: 1, stars: 5, cofre: 900, apelido: 'Teste', tempo: 4000, pais: 'aurora', giro: 0,
   selos: ['geleira', 'aurora'], compras: [], pago: {}, marcos: {}, gasto: 0,
   destinos: { geleira: { pais: 'geleira', giro: 0, village: 0, money: 3000, totalEarned: 90000, level: 4, nv: { carga: 10, preco: 10 }, chests: [10, 0, 0, 0], rate: 20, pending: 0, ajuda: false, left: Date.now() } },
   ...extra,
@@ -59,7 +59,7 @@ async function rodar() {
   put(base()); j = await abrir();
   check('save atual abre', !j.morto && j.g.loaded);
   j.s.save(); d = stored(); j = await recarregar(j); j.s.save();
-  const e = stored(), iguais = ['money', 'totalEarned', 'level', 'nv', 'extra', 'falta', 'chests', 'kitchen', 'missoes', 'village', 'stars', 'cofre', 'apelido', 'pais', 'selos', 'compras', 'pago', 'destinos', 'reputation', 'wood', 'album', 'atendentes'];
+  const e = stored(), iguais = ['money', 'totalEarned', 'level', 'nv', 'extra', 'falta', 'chests', 'kitchen', 'missoes', 'village', 'stars', 'cofre', 'apelido', 'pais', 'selos', 'compras', 'pago', 'destinos', 'reputation', 'wood', 'album', 'atendentes', 'dourado'];
   check('recarregar não muda nada', iguais.every(c => JSON.stringify(d[c]) === JSON.stringify(e[c])), iguais.filter(c => JSON.stringify(d[c]) !== JSON.stringify(e[c])));
   check('valores do save preservados', e.money === 5000 && riqueza(e) === 5200 && e.nv.carga === 4 && e.falta.carga?.[1] - e.falta.carga?.[0] === 300 && e.volta.pending === 77, e);
 
@@ -343,6 +343,29 @@ async function rodar() {
   }
   put({ v: 1, money: 100, pads: ['carry', 'speed', 'serve'], tutorialDone: true }); j = await abrir(); d = j.morto ? {} : j.s.snapshot();
   check('save antigo (ladrilhos) com esteira de servir: continua com ela', d.nv?.servir === 1 && d.money === 100, d.nv);
+  await fechar(j);
+
+  // 20. peixe dourado: só o jogador pega, paga 20 s de renda e não entra na renda que o destino junta fechado
+  const semDourado = base(); delete semDourado.dourado;
+  put(semDourado); j = await abrir();
+  check('save sem o campo do dourado: conta do zero', j.s.snapshot().dourado === j.g.config.golden.every, j.s.snapshot().dourado);
+  await fechar(j);
+  put(base({ dourado: 6, chests: [0, 0, 0, 0] })); j = await abrir();
+  const Gd = (await j.mod('golden')).golden, R3 = await j.mod('retention'), cfg = j.g.config, pos = j.g.player.group.position;
+  pos.set(0, 0, 6); passos(j, 8);
+  check('dourado aparece no buraco e espera o jogador', Gd.phase === 'water' && j.s.snapshot().dourado === 0, { fase: Gd.phase });
+  passos(j, 20);
+  check('um por vez, e ninguém mais pega', Gd.phase === 'water');
+  pos.set(cfg.tank.zone.x, 0, cfg.tank.zone.z); passos(j, 0.2);
+  check('encostar no buraco pega o dourado', Gd.phase === 'held', Gd.phase);
+  j.s.save(); check('dourado na mão volta a aparecer depois de recarregar', stored().dourado === 0);
+  let vendas = 0, ganho = 0; j.g.state.on('sale', () => vendas++); j.g.state.on('goldenSold', e => { ganho = e.amount; });
+  const antes$ = j.g.state.money, taxa = R3.rate(), premio$ = R3.prize(cfg.golden.seconds);
+  pos.set(cfg.crowds[0].tray.x, 0, cfg.crowds[0].tray.z);
+  j.g.systems.find(s => s.init && s.update && s.restore && s.snapshot && s.golden).update(1 / 30, j.g);
+  check('entregar na barraca paga o prêmio de 20 s', Gd.phase === 'none' && ganho === premio$ && j.g.state.money === antes$ + ganho && ganho > 0, { ganho, premio$, money: j.g.state.money - antes$ });
+  check('o prêmio não é venda nem muda a renda guardada', vendas === 0 && R3.rate() === taxa, { vendas, antes: taxa, depois: R3.rate() });
+  check('o próximo vem 3 min depois', j.s.snapshot().dourado === cfg.golden.every, j.s.snapshot().dourado);
   await fechar(j);
 }
 

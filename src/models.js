@@ -518,6 +518,31 @@ export function makeStackInstances(kind, max) {
 export function makeRawFish() { const m = new THREE.Mesh(rawFishGeo, rawFishMat); m.userData.kind = 'raw'; return m; }
 /** Peixe cozido (Mesh, laranja listrado). */
 export function makeCookedFish() { const m = new THREE.Mesh(cookedFishGeo, cookedFishMat); m.userData.kind = 'cooked'; return m; }
+/** Peixe dourado (golden.js): o peixe cru repintado em ouro, com brilho próprio (olhos continuam escuros). */
+let goldenGeo = null, goldenMat = null;
+export function makeGoldenFish() {
+  if (!goldenGeo) {
+    goldenGeo = rawFishGeo.clone();
+    const c = goldenGeo.attributes.color, a = new THREE.Color('#c07800'), b = new THREE.Color('#fff06a'), t = new THREE.Color();
+    for (let i = 0; i < c.count; i++) {
+      const l = 0.3 * c.getX(i) + 0.6 * c.getY(i) + 0.1 * c.getZ(i);
+      if (l < 0.02) continue;
+      t.lerpColors(a, b, Math.min(1, l * 2.2)); c.setXYZ(i, t.r, t.g, t.b);
+    }
+    goldenMat = vstd(0.3, { side: THREE.DoubleSide, metalness: 0.3, emissive: 0x7a5200, emissiveIntensity: 0.9 });
+  }
+  return new THREE.Mesh(goldenGeo, goldenMat);
+}
+/** halo dourado atrás do peixe dourado (1 sprite) */
+export function makeGoldenGlow() {
+  const cv = canvas(128), g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 2, 64, 64, 62);
+  gr.addColorStop(0, 'rgba(255,225,90,.25)'); gr.addColorStop(0.4, 'rgba(255,205,40,.85)'); gr.addColorStop(1, 'rgba(255,170,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  // por cima (sem teste de profundidade), senão a água corta o halo; o miolo é fraco para o peixe continuar nítido
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(cv), depthWrite: false, depthTest: false, toneMapped: false }));
+  s.scale.set(2.1, 2.1, 1); s.renderOrder = 8;
+  return s;
+}
 /** InstancedMesh de peixes ('raw'|'cooked') para pilhas em plataformas/bandeja. count=0 inicial. */
 export function makeFishInstances(kind, max) {
   const im = new THREE.InstancedMesh(kind === 'raw' ? rawFishGeo : cookedFishGeo, kind === 'raw' ? rawFishMat : cookedFishMat, max);

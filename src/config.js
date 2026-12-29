@@ -467,6 +467,10 @@ export const config = {
   // registro de ritmo (log.js, tela Admin): eventos guardados no save, s sem toque para contar "parado", toques no título para abrir
   log: { max: 300, idle: 30, taps: 5 },
 
+  // ---- Peixe dourado (golden.js): aparece no buraco e só o jogador pega; vendido numa barraca paga `seconds` s da renda
+  // de vendas. every = s entre a venda de um e o próximo; só depois de `unlockPads` compras
+  golden: { every: 180, seconds: 20, unlockPads: 3 },
+
   // payoff final: chuva de notas ao comprar o último pad (e aos 5 min de jogo)
   rain: { count: 300, time: 3, fall: 1.3, height: 9, spreadX: 20, spreadZ: 14, atSeconds: 300 },
 

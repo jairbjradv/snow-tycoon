@@ -17,6 +17,7 @@ import { fmt } from './state.js';
 import * as log from './log.js';
 import * as crops from './crops.js';
 import * as attendants from './attendants.js';
+import * as golden from './golden.js';
 
 // Progresso em localStorage (chave versionada). Salva a cada config.save.interval s e em visibilitychange/pagehide.
 // Restaura: dinheiro, renda total, pads (via pads.restore, silencioso), nível, estoques da cozinha, posição e som.
@@ -43,6 +44,7 @@ export function snapshot() {
     volta: retention.snapshot(),
     album: albumMod.album.found, avatar: albumMod.album.avatar, atendentes: [...albumMod.stalls], eventWait: ev.wait, missoes: mission.done,
     village: village.n, stars: village.stars,   // saves antigos não têm: vila 0, sem estrelas
+    dourado: golden.snapshot(),   // s até o próximo peixe dourado (vale para o jogo todo)
     avisadas: village.told,   // estrelas dos níveis já avisadas (o total delas se recalcula pelos níveis)
     cofre: village.vault, apelido: state.nick, tempo: Math.floor(state.played),   // ranking (opcionais)
     pais: village.id, giro: village.lap, selos: village.stamps,   // destino, volta da rota e carimbos do passaporte
@@ -163,6 +165,7 @@ export function restore(d) {
   albumMod.restore(d.album, d.avatar);
   albumMod.restoreStalls(d.atendentes);
   if (Number.isFinite(d.eventWait)) ev.wait = Math.max(20, d.eventWait);
+  golden.restore(d.dourado);
   mission.done = Math.max(0, Math.floor(d.missoes) || 0);
   if (d.coletado > 0) notice = `💰 Coletado em ${villageName()}: +${fmt(d.coletado)} moedas`;
   state.emit('moneyChanged', state.money);
