@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { config } from './config.js';
-import { makeHelper, makeFisher } from './models.js';
-import { kitchen, takeTankFish, deliverRaw } from './stations.js';
+import { makeHelper, makeFisher, makeRawFish } from './models.js';
+import { kitchen, takeTankFish, deliverRaw, fly } from './stations.js';
 import { helperMul } from './events.js';
 import { speedBonus } from './village.js';
 import * as crops from './crops.js';
 
-// Ajudantes: pescador (melhoria 'pescador', só anima; o regen é somado em stations.tankRegen) e
+// Ajudantes: pescador (melhoria 'pescador': anima e joga peixes no buraco; o regen é somado em stations.tankRegen) e
 // carregadores (melhoria 'carregador'): buscam o que falta na bancada (matérias-primas nos canteiros, peixe no tanque),
 // até `cap` de cada item por viagem. Estados: idle -> go -> load (uma parada por item) -> toDrop -> unload -> toHome
 const carriers = [];
@@ -105,7 +105,21 @@ function updateCarrier(c, dt, state) {
   b.position.y = c.moving ? Math.abs(Math.sin(time * 11 + c.i)) * 0.06 : 0;
 }
 
-function updateFisher(dt) {
+// peixe visível da vara para dentro do buraco: mostra o que o PESCADOR faz (quem enche o tanque é o regen, em stations)
+function toss(state) {
+  const F = config.helpers.fisher, T = config.tank, k = ++fisher.tossed;
+  const from = new THREE.Vector3(F.x + 1.2, 1.5, F.z - 0.3);
+  const to = new THREE.Vector3(T.x - 0.6 + Math.sin(k * 2.4) * 1.1, 0.3, T.z + Math.sin(k * 1.7) * 1.8);
+  const fish = makeRawFish(); fish.scale.setScalar(0.9); fish.rotation.y = k;
+  fly(fish, from, to, () => state.emit('fisherSplash', { x: to.x, z: to.z }), 0.7, 1.3);
+}
+
+function updateFisher(dt, state) {
+  const F = config.helpers.fisher;
+  if (kitchen.tankStock < config.tank.stockMax - 0.5 && F.regen > 0 && (fisher.wait -= dt) <= 0) {
+    fisher.wait = Math.min(F.toss[1], Math.max(F.toss[0], 1 / (F.regen * helperMul())));
+    toss(state);
+  }
   fisher.born += dt;
   fisher.model.group.scale.setScalar(popScale(fisher.born));
   const { rod, bob } = fisher.model;
@@ -124,9 +138,9 @@ export function update(dt, ctx) {
     model.group.position.set(F.x, 0, F.z);
     model.body.rotation.y = Math.PI / 2;   // de frente para o tanque (+x)
     scene.add(model.group);
-    fisher = { model, born: 0 };
+    fisher = { model, born: 0, wait: 0, tossed: 0 };
   }
-  if (fisher) updateFisher(dt);
+  if (fisher && dt) updateFisher(dt, state);
   while (carriers.length < config.helpers.carrier.count) addCarrier(carriers.length);
   for (const c of carriers) updateCarrier(c, dt * helperMul() * speedBonus(), state);
 }

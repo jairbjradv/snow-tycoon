@@ -130,6 +130,8 @@ export function init(ctx) {
   // moeda coletada: faíscas douradas; peixe tirado da água: respingo azul
   ctx.state.on('billPick', e => burst(e.x, e.z, 0xffd85a, F.sparkN, { ring: false, y: 0.2, spd: 0.55, up: 0.7, size: 0.5, grav: 7 }));
   ctx.state.on('tankPick', e => burst(e.x, e.z, 0x6cc8ff, F.splashN, { ring: false, y: 0.9, spd: 0.4, up: 0.8, size: 0.6 }));
+  // peixe que o PESCADOR joga caindo no buraco (sem som, para não repetir o tempo todo)
+  ctx.state.on('fisherSplash', e => burst(e.x, e.z, 0xbfe6ff, 6, { ring: false, y: 0.4, spd: 0.3, up: 0.8, size: 0.5 }));
   // cozido estragando: fumaça cinza subindo da pilha
   ctx.state.on('fishSpoiled', e => {
     const C = config.cookedPad;

@@ -95,7 +95,7 @@ export const config = {
 
   // ---- Ajudantes (melhorias 'pescador' e 'carregador'; lógica em helpers.js) ----
   helpers: {
-    fisher: { x: -15.1, z: -9.5, regen: 0 },                    // borda oeste do tanque; regen soma ao do tanque (tabela da melhoria)
+    fisher: { x: -15.1, z: -9.5, regen: 0, toss: [0.45, 2.5] },   // toss: intervalo mín/máx (s) entre os peixes que ela joga no buraco                    // borda oeste do tanque; regen soma ao do tanque (tabela da melhoria)
     // homes/drops: um ponto por carregador (afastados para não se sobreporem); count/cap/speed vêm da melhoria
     carrier: { homes: [{ x: -8.7, z: -7.9 }, { x: -7.3, z: -6.9 }], drops: [{ x: -5.7, z: -7.9 }, { x: -2.1, z: -8.2 }], count: 0, speed: 3.6, cap: 5, loadStep: 0.12, dropStep: 0.1, wobble: 0.35 },
   },
@@ -312,9 +312,9 @@ export const config = {
     { id: 'chef2', slot: 11, icon: 'chef', label: '2º CHEF', does: 'MAIS UM COZINHEIRO', costs: [700], need: { 1: [['forno', 3]] },
       text: () => 'Mais um cozinheiro: dobra o preparo.' },
 
-    { id: 'pescador', slot: 2, icon: 'rod', label: 'PESCADOR', does: 'PESCA SOZINHO', base: 500, need: { 1: [['pesca', 2]] },
+    { id: 'pescador', slot: 2, icon: 'rod', label: 'PESCADOR', does: 'ENCHE O BURACO', base: 500, need: { 1: [['pesca', 2]] },
       add: [0, 0.4, 0.6, 0.8, 1.05, 1.3, 1.6, 1.9, 2.25, 2.6, 3],
-      text: (u, n) => `${n === 1 ? 'Contrata uma lontra: ' : ''}+${dec(u.add[n])} peixes por segundo no buraco.` },
+      text: (u, n) => `${n === 1 ? 'Contrata uma lontra: ' : ''}+${dec(u.add[n])} peixes por segundo no buraco. Não leva peixe até você.` },
     { id: 'carregador', slot: 1, icon: 'helper', label: 'CARREGADOR', does: 'LEVA PEIXE À BANCADA', base: 700, need: { 1: [['buys', 10]] },
       count: [0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2], cap: [0, 4, 5, 6, 7, 8, 8, 9, 10, 11, 12], speed: [0, 3.4, 3.6, 3.9, 4.2, 4.6, 5.1, 5.4, 5.7, 6, 6.4],
       text: (u, n) => (n === 1 ? `Contrata: leva o peixe cru, ${u.cap[1]} por viagem.` : n === 6 ? 'Entra o 2º carregador!' : `${u.cap[n]} peixes por viagem e passo mais rápido.`) },

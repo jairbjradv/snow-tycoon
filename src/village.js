@@ -169,6 +169,7 @@ function applyCountry(L) {
   oven.label = F.station;
   oven.does = `${{ Frite: 'FRITA', Corte: 'CORTA', Asse: 'ASSA', Prepare: 'PREPARA' }[F.verb] ?? 'COZINHA'} MAIS RÁPIDO`;
   pad('pesca').does = 'MAIS PEIXE NO LAGO';
+  pad('pescador').does = 'ENCHE O LAGO';
   pad('servir').does = `${F.label} VAI PRA BARRACA`;
   oven.text = (u, n, c) => (n === 1 ? F.stationHint : plain(u, n, c));
   for (const id of ['pesca', 'pescador']) {
@@ -179,7 +180,7 @@ function applyCountry(L) {
   if (L.recipe) {
     const names = L.recipe.map(id => config.crops.kinds[id].name).join(' e ');
     const fisher = pad('pescador'), fisherText = fisher.text, carrier = pad('carregador'), carrierText = carrier.text;
-    fisher.does = 'PESCA E COLHE';
+    fisher.does = 'ENCHE O LAGO E COLHE';
     fisher.text = (u, n, c) => fisherText(u, n, c) + (n === 1 ? ' Outra lontra cuida dos canteiros.' : '');
     carrier.does = 'LEVA TUDO À BANCADA';
     carrier.text = (u, n, c) => (n === 1 ? `Contrata: leva peixe, ${names} à bancada, ${u.cap[1]} de cada por viagem.` : carrierText(u, n, c).replace('peixes por viagem', 'de cada por viagem'));
