@@ -324,12 +324,12 @@ export const config = {
     { id: 'esteira', slot: 12, icon: 'belt', label: 'ESTEIRA', does: 'PEIXE CRU VAI SOZINHO', costs: [350, 900], need: { 1: [['buys', 4]], 2: [['buys', 22]] },
       text: (u, n) => (n === 1 ? 'O peixe cru vai sozinho ao chef.' : 'Esteira de peixe cru mais de 2x mais rápida.') },
 
-    { id: 'servir', slot: 13, icon: 'belt', label: 'SERVIR', does: 'COMIDA VAI PRA BARRACA', costs: [700, 1500], need: { 1: [['buys', 14]], 2: [['buys', 36]] },
+    { id: 'servir', slot: 13, icon: 'belt', label: 'SERVIR', does: 'COMIDA VAI PRA BARRACA', costs: [700, 1500], need: { 1: [['buys', 28]], 2: [['buys', 36]] },
       text: (u, n) => (n === 1 ? 'O cozido vai sozinho às barracas.' : 'Esteiras de servir 2x mais rápidas.') },
     // cap/speed por nível; com a esteira de servir ele fica na barraca (upgrades.lock não deixa comprar à toa)
-    { id: 'atendente', slot: 14, icon: 'helper', label: 'ATENDENTE', does: 'LEVA COMIDA À BARRACA', costs: [500, 1200], need: { 1: [['buys', 8]], 2: [['buys', 28]] },
+    { id: 'atendente', slot: 14, icon: 'helper', label: 'ATENDENTE', does: 'SERVE ATÉ A ESTEIRA', costs: [500, 1200], need: { 1: [['buys', 8]], 2: [['buys', 28]] },
       cap: [0, 3, 6], speed: [0, 3.4, 4.8],
-      text: (u, n) => (n === 1 ? `O bicho de cada barraca busca a comida na mesa pronta, ${u.cap[1]} por viagem.` : `${u.cap[n]} por viagem e passo mais rápido.`) },
+      text: (u, n) => `${n === 1 ? `O bicho de cada barraca busca a comida na mesa pronta, ${u.cap[1]} por viagem.` : `${u.cap[n]} por viagem e passo mais rápido.`} Até chegar a esteira de SERVIR.` },
     { id: 'fila', slot: 0, icon: 'x', label: 'NOVA FILA', does: 'ABRE OUTRA FILA', costs: [650, 1700], need: { 1: [['clientes', 2]], 2: [['clientes', 5]] },
       text: (u, n) => `Abre a ${n + 2}ª fila: chegam 25% mais clientes.` },
   ],
@@ -340,6 +340,7 @@ export const config = {
     spots: [{ x: 3.85, z: -9.7 }, { x: -1.0, z: -4.2 }, { x: 7.75, z: -17.2 }, { x: -5.35, z: -6.2 }],
     picks: [{ x: 2.0, z: -8.3 }, { x: 0.1, z: -7.4 }, { x: 2.0, z: -9.8 }, { x: -1.1, z: -8.1 }],
     scale: 1.2, keep: 4, loadStep: 0.1, dropStep: 0.1, throwTime: 0.3, hopTime: 0.35,
+    beltHold: 0.5,   // s: ainda mexe os braços entre um peixe e outro na esteira
     // quem atende enquanto o jogador não tem (ou não escolhe) um avatar do álbum
     looks: [
       { id: 'tico',  name: 'Tico',  species: 'penguin', coat: '#2f6f8f', belly: '#eef7fb', scarf: '#ff9d3b', acc: 'flower',   accColor: '#ff9d3b' },

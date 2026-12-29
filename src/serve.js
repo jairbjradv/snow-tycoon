@@ -26,6 +26,9 @@ function build(i) {
 
 export function init(ctx) { scene = ctx.scene; }
 
+/** há comida na esteira da barraca i (o atendente dela mexe os braços) */
+export const feeding = i => !!belts[i] && belts[i].items.length + belts[i].pending > 0;
+
 export function update(dt, ctx) {
   const { state } = ctx, S = config.serve;
   if (!state.unlocked.serve) return;

@@ -6,13 +6,14 @@ import { helperMul } from './events.js';
 import { speedBonus } from './village.js';
 import { lv, def } from './upgrades.js';
 import { stallDef } from './album.js';
+import { feeding } from './serve.js';
 
 // Um bicho em cada barraca aberta, desde o começo: atende (pulinho a cada venda) e usa um avatar do álbum (escolhe no
 // álbum). Buscar comida é a melhoria ATENDENTE: da mesa pronta até a barraca. Com a esteira de SERVIR ele fica no lugar,
 // operando a esteira. Os 4 são uma malha só; a comida na mão usa as instâncias da torre de cozidos (sem draw a mais).
 const A = config.attendants;
 let model = null, looks = '', time = 0;
-const list = A.spots.map((s, i) => ({ i, x: s.x, z: s.z, yaw: 0, phase: i * 2, walk: 0, state: 'idle', t: 0, carry: 0, hop: 0 }));
+const list = A.spots.map((s, i) => ({ i, x: s.x, z: s.z, yaw: 0, phase: i * 2, walk: 0, state: 'idle', t: 0, carry: 0, hop: 0, feed: 0 }));
 const flying = [];   // { crowd, from, to, t }
 
 export function init(ctx) {
@@ -90,8 +91,9 @@ export function update(dt, ctx) {
     if (on && dt) update1(a, dt, state);
     a.hop = Math.max(0, a.hop - dt);
     const hop = a.hop > 0 ? Math.sin(Math.PI * a.hop / A.hopTime) * 0.16 : 0;
-    // na esteira: braços à frente, mexendo, enquanto há comida para mandar
-    const work = state.unlocked.serve && kitchen.cooked > 0 ? 0.55 + 0.45 * Math.sin(time * 7 + a.i * 2) : 0;
+    // na esteira: braços à frente, mexendo, enquanto há comida na esteira dele
+    a.feed = feeding(a.i) ? A.beltHold : Math.max(0, a.feed - dt);
+    const work = a.feed > 0 ? 0.55 + 0.45 * Math.sin(time * 7 + a.i * 2) : 0;
     model.set(a.i, a.x, a.z, a.yaw, on ? A.scale : 0, a.phase, a.walk, a.carry ? 1 : work, hop);
     for (let k = 0; on && k < a.carry; k++) put(a.x + Math.sin(a.yaw) * 0.36, 0.55 + hop + k * 0.11, a.z + Math.cos(a.yaw) * 0.36, a.yaw + Math.PI / 2);
   }

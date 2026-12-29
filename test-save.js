@@ -321,6 +321,29 @@ async function rodar() {
   p = loaded(j.f); (await j.mod('save')).moveVillage(); await p; j = await jogo(j.f); S = await j.mod('village'); tips = avisos(j); passos(j, 8);
   check('depois de viajar: viagem + 2 dos níveis, avisado', j.s.snapshot().pais === 'brasil' && j.s.snapshot().stars === viagem && S.totalStars() === viagem + 2 && tips.length === 1, { viagem, total: S.totalStars(), tips });
   await fechar(j);
+
+  // 19. SERVIR pede 28 níveis: entre 14 e 27 sem ele fica trancado sem perder o que foi pago; quem já tinha continua
+  const n19 = { carga: 4, velocidade: 3, pesca: 3, preco: 3, forno: 2, clientes: 3, atendente: 1 };
+  const falta = { servir: [3000, 5000] };
+  put(base({ nv: n19, falta })); j = await abrir();
+  let U3 = await j.mod('upgrades');
+  const pago = d => (d.falta.servir ? d.falta.servir[1] - d.falta.servir[0] : 0);
+  d = j.s.snapshot();
+  check('19 níveis sem SERVIR: trancado, pagamento e moedas guardados', U3.buys() === 19 && U3.lock(U3.def('servir'))?.short === '28 NÍVEIS' && pago(d) === 2000 && d.money === 5000 && !d.nv.servir, { lock: U3.lock(U3.def('servir')), falta: d.falta, money: d.money });
+  j.s.save(); j = await recarregar(j); U3 = await j.mod('upgrades'); d = j.s.snapshot();
+  check('19 níveis sem SERVIR: igual ao recarregar', pago(d) === 2000 && d.money === 5000 && d.nv.atendente === 1, { falta: d.falta, money: d.money });
+  for (let i = 0; i < 9; i++) U3.raise(j.g.state, i < 7 ? 'velocidade' : 'pesca');
+  check('aos 28 níveis o SERVIR abre com o que já estava pago', U3.buys() === 28 && !U3.lock(U3.def('servir')) && pago(j.s.snapshot()) === 2000, { buys: U3.buys(), falta: j.s.snapshot().falta });
+  await fechar(j);
+  for (const nivel of [1, 2]) {
+    put(base({ nv: { ...n19, servir: nivel }, falta: {} })); j = await abrir(); U3 = await j.mod('upgrades');
+    d = j.s.snapshot();
+    check(`19 níveis com SERVIR ${nivel}: continua com ele`, d.nv.servir === nivel && j.g.state.unlocked.serve && U3.lock(U3.def('atendente'))?.short === 'JÁ TEM ESTEIRA' && d.money === 5000, d.nv);
+    await fechar(j);
+  }
+  put({ v: 1, money: 100, pads: ['carry', 'speed', 'serve'], tutorialDone: true }); j = await abrir(); d = j.morto ? {} : j.s.snapshot();
+  check('save antigo (ladrilhos) com esteira de servir: continua com ela', d.nv?.servir === 1 && d.money === 100, d.nv);
+  await fechar(j);
 }
 
 try { await rodar(); } catch (e) { check('teste terminou', false, String(e.stack || e)); }
