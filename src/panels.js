@@ -28,6 +28,7 @@ const CSS = `
 #painel li { display:flex; gap:6px; margin-bottom:3px; padding:5px 8px; border-radius:10px; background:#e2f1f8; text-align:left; }
 #painel li span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #painel li.eu { background:#ffe27a; outline:2px solid #ff8a5b; }
+#painel li.eu small { display:block; font-size:11px; white-space:normal; }
 #painel .album { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin:8px 0; }
 #painel .album > * { min-width:0; min-height:0; padding:4px 2px; border-radius:12px; background:#e2f1f8; box-shadow:none; font:800 11px/1.15 system-ui,sans-serif; color:#5a6b86; }
 #painel .album .ok { background:#ffe27a; color:#14264a; }
@@ -112,15 +113,18 @@ function boardHtml() {
   if (!board) return '<p>Carregando…</p>';
   const { rows, offline, refused } = board, i = rows.findIndex(r => r.eu), me = rows[i], next = rows[i - 1];
   const goal = next ? `Faltam ${coin(next.pontos - me.pontos + 1, Math.ceil)} para passar ${esc(next.nome)}` : 'Ninguém tem mais que você!';
+  // apelido só nesta tela: o servidor devolve o nome automático, que é o que os outros veem
+  const nick = !offline && online.joined() ? ctx.state.nick.trim() : '';
+  const nome = r => (r.eu && nick ? `${esc(nick)}<small>os outros veem ${esc(r.nome)}</small>` : esc(r.nome));
   return `${offline ? '<p>Ranking online indisponível: mostrando o local.</p>' : ''}${refused ? '<p>O servidor não aceitou esta pontuação: vale a última aceita.</p>' : ''}<div class="nota">Você está em <b>${me.pos}º</b> com ${coin(me.pontos)}<br>${goal}<br><small>Caixas ${coin(Math.floor(ctx.state.money) + cashAway())} + cofre ${coin(village.vault)}</small></div>
-<ol>${rows.map(r => `<li class="${r.eu ? 'eu' : ''}"><b>${r.pos}º</b>${r.eu ? `<img alt="" src="${rarePortrait(avatarDef())}">` : ''}<span>${esc(r.nome)}</span>${coin(r.pontos)}</li>`).join('')}</ol>`;
+<ol>${rows.map(r => `<li class="${r.eu ? 'eu' : ''}"><b>${r.pos}º</b>${r.eu ? `<img alt="" src="${rarePortrait(avatarDef())}">` : ''}<span>${nome(r)}</span>${coin(r.pontos)}</li>`).join('')}</ol>`;
 }
 // entrar e sair do ranking online: nada aparece enquanto ele estiver desligado (config.ranking.remote)
 let leaving = '';
 function onlineHtml() {
   if (!online.available) return '';
   if (online.joined()) return `<p>${leaving}</p><button class="larga" data-sair style="background:#cfe0ea">Sair do online e apagar meus dados</button>`;
-  return `<div class="nota">🌐 <b>Ranking online</b><br>Outros jogadores verão um nome automático (como “Pinguim 4821”) e a sua pontuação. É criança ou adolescente? Peça antes a um responsável. <a href="${esc(config.ranking.remote.privacy)}" target="_blank" rel="noopener noreferrer">Privacidade</a></div><button class="larga" data-entrar>Entrar no ranking online</button>`;
+  return `<div class="nota">🌐 <b>Ranking online</b><br>Outros jogadores verão um nome automático (como “Pinguim 4821”) e a sua pontuação. O apelido que você digitar aparece só na sua tela. É criança ou adolescente? Peça antes a um responsável. <a href="${esc(config.ranking.remote.privacy)}" target="_blank" rel="noopener noreferrer">Privacidade</a></div><button class="larga" data-entrar>Entrar no ranking online</button>`;
 }
 async function leaveOnline() {
   leaving = 'Apagando…'; render();
@@ -199,7 +203,7 @@ const VIEWS = {
     return `<h3>Álbum ${n}/${list.length}</h3><p>Clientes raros aparecem de vez em quando na fila. Cada novidade atendida vale ${coin(albumReward())}. Toque num conquistado para jogar com ele.</p><div class="album">${[original, ...list].map(cell).join('')}</div><h3>Atendentes</h3><p>${n ? 'Toque para trocar quem atende cada barraca.' : 'Conquiste um cliente raro para trocar quem atende.'}</p><div class="album banca">${config.crowds.map((c, i) => (c.active ? `<button data-banca="${i}"${n ? '' : ' disabled'}><img alt="" src="${rarePortrait(stallDef(i))}">${stallDef(i).name}</button>` : '')).join('')}</div><p>${n === list.length ? `✔ Completo: preço +${pct}% para sempre` : `Complete e ganhe preço +${pct}% para sempre`}</p><button class="larga" data-fechar>Fechar</button>`;
   },
   // moldura fixa (não redesenha o campo enquanto se digita); só o miolo muda
-  ranking: () => '<h3>Ranking</h3><p>Vale o dinheiro que sobra: o caixa de todos os destinos + cofre.</p><input aria-label="Seu apelido" placeholder="Seu apelido" autocomplete="off" enterkeyhint="done"><div></div><button class="larga" data-fechar>Fechar</button>',
+  ranking: () => '<h3>Ranking</h3><p>Vale o dinheiro que sobra: o caixa de todos os destinos + cofre.</p><p><small>O apelido aparece só na sua tela.</small></p><input aria-label="Seu apelido" placeholder="Seu apelido" autocomplete="off" enterkeyhint="done"><div></div><button class="larga" data-fechar>Fechar</button>',
   metas: () => `<h3>Metas</h3>${volta.goals.map((g, i) => `<div class="meta"><div>${goalText(g)}<div class="barra"><b style="width:${Math.round(100 * g.have / g.need)}%"></b></div><span>${fmt(g.have)}/${fmt(g.need)} · ${coin(goalReward())}</span></div><button data-meta="${i}" ${goalReady(g) ? '' : 'disabled'}>Receber</button></div>`).join('')}${preview ? '' : '<button class="larga" data-passaporte style="background:#cfe0ea">🗺️ Passaporte</button>'}<button class="larga" data-calmo style="background:#cfe0ea">Tremida e pulos: ${motion.reduce ? 'reduzidos' : 'ligados'}</button><button class="larga" data-fechar>Fechar</button>${hasSave() ? '<button class="larga" data-reiniciar style="background:#cfe0ea">↺ Reiniciar jogo</button>' : ''}`,
   reset: () => `<h3>Reiniciar o jogo?</h3><p>Você volta para o começo. Será apagado:</p>
 <div class="nota">❌ Moedas<br>❌ Melhorias<br>❌ Viagens, todos os destinos e estrelas<br>❌ Álbum<br>❌ Metas<br>❌ Sequência diária</div>
