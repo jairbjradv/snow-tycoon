@@ -2962,8 +2962,17 @@ const TILE_PAL = {
   locked: { fill: '#6d7a92', hi: '#8793a9', edge: '#c9d1de', num: '#eef2f8', line: '#323c50' },
   max: { fill: '#b27d0c', hi: '#e8b534', edge: '#fff3b0', num: '#ffffff', line: '#5a3a00' },
 };
+// Campo de melhorias: cada tipo de texto tem UM tamanho de letra em todos os totens. Texto comprido não encolhe:
+// as letras ficam mais estreitas (no mesmo tanto em todos os totens daquele tipo) e requisito e tapete usam duas linhas.
+const fieldFont = px => `900 ${px}px Arial Black, Arial, sans-serif`;
+/** aperto horizontal (<= 1) para a mais larga de `strs`, no tamanho `px`, caber em `w` */
+function squeeze(g, px, w, strs) {
+  g.font = fieldFont(px);
+  return Math.min(1, w / Math.max(1, ...strs.map(t => g.measureText(t).width)));
+}
+
 /** placa do bicho (metade de cima da célula: nome e nível) e do totem (metade de baixo: preço, requisito ou MÁX) */
-function paintSign(g, x, y, label, o) {
+function paintSign(g, x, y, label, o, nameSx) {
   const pal = TILE_PAL[o.style];
   g.save(); g.translate(x, y); g.clearRect(0, 0, 256, 256);
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
@@ -2972,27 +2981,44 @@ function paintSign(g, x, y, label, o) {
     const gr = g.createLinearGradient(0, py, 0, py + h); gr.addColorStop(0, pal.hi); gr.addColorStop(1, pal.fill);
     g.fillStyle = gr; g.beginPath(); g.roundRect(px + 7, py + 7, w - 14, h - 14, 24); g.fill();
   };
-  const font = (str, px, w) => {
-    g.font = `900 ${px}px Arial Black, Arial, sans-serif`;
-    const k = Math.min(px, Math.floor(px * w / Math.max(1, g.measureText(str).width)));
-    g.font = `900 ${k}px Arial Black, Arial, sans-serif`;
+  // sx = aperto comum daquele tipo de texto; o limite pela largura `w` é só trava contra estouro
+  const text = (str, cx, cy, px, fill, line, sx = 1, w = 226) => {
+    g.font = fieldFont(px); g.lineWidth = line; g.strokeStyle = pal.line; g.fillStyle = fill;
+    g.save(); g.translate(cx, cy); g.scale(Math.min(sx, w / g.measureText(str).width), 1);
+    g.strokeText(str, 0, 0); g.fillText(str, 0, 0); g.restore();
   };
-  const text = (str, cx, cy, fill, line) => { g.lineWidth = line; g.strokeStyle = pal.line; g.strokeText(str, cx, cy); g.fillStyle = fill; g.fillText(str, cx, cy); };
   plate(4, 120, 2, 252);
-  font(label, 48, 228); text(label, 128, 45, '#ffffff', 9);
-  font(o.sub, 34, 180); text(o.sub, 128, 94, '#cfe6ff', 7);
+  text(label, 128, 45, 40, '#ffffff', 9, nameSx, 232);
+  text(o.sub, 128, 94, 34, '#cfe6ff', 7);
   plate(134, 116, 2, 252);
-  if (o.coin) {
-    font(o.text, 68, 170);
-    const w = g.measureText(o.text).width, x0 = 128 - (w + 62) / 2;
-    coinShape(g, x0 + 26, 192, 27);
-    g.textAlign = 'left'; text(o.text, x0 + 62, 195, pal.num, 11);
-  } else { font(o.text, o.style === 'max' ? 74 : 44, 226); text(o.text, 128, 195, pal.num, 9); }
+  if (o.coin || o.style === 'max') {   // preço e MÁX: mesma letra
+    const sx = squeeze(g, 64, 170, ['888k']);
+    if (o.coin) {
+      const w = g.measureText(o.text).width * sx, x0 = 128 - (w + 62) / 2;
+      coinShape(g, x0 + 26, 192, 27);
+      g.textAlign = 'left'; text(o.text, x0 + 62, 195, 64, pal.num, 11, sx, 170);
+    } else text(o.text, 128, 195, 64, pal.num, 11, sx);
+  } else {   // requisito em duas linhas: "CLIENTES / Nv2", "10 / NÍVEIS", "JÁ TEM / ESTEIRA"
+    const cut = o.text.lastIndexOf(' ');
+    text(o.text.slice(0, cut), 128, 173, 38, pal.num, 8);
+    text(o.text.slice(cut + 1), 128, 216, 38, pal.num, 8);
+  }
   g.restore();
 }
 
+/** a frase do tapete em duas linhas o mais parelhas possível */
+function twoLines(str) {
+  const w = str.split(' ');
+  let lines = [str], best = Infinity;
+  for (let i = 1; i < w.length; i++) {
+    const two = [w.slice(0, i).join(' '), w.slice(i).join(' ')], len = Math.max(two[0].length, two[1].length);
+    if (len < best) { best = len; lines = two; }
+  }
+  return lines;
+}
+
 /** tapete no chão diante do totem: ícone grande e, em até duas linhas, o que a melhoria faz */
-function paintMat(g, x, y, it) {
+function paintMat(g, x, y, it, sx) {
   g.save(); g.translate(x, y);
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
   g.fillStyle = '#ffffff'; g.beginPath(); g.roundRect(4, 4, 248, 248, 40); g.fill();
@@ -3001,18 +3027,11 @@ function paintMat(g, x, y, it) {
   const bell = (c, x, y, r) => { c.fillStyle = '#ffc93a'; c.beginPath(); c.arc(x, y + r * 0.35, r * 0.85, Math.PI, 0); c.fill(); c.fillRect(x - r, y + r * 0.3, r * 2, r * 0.24); disc(c, x, y - r * 0.6, r * 0.18, '#14264a', null); c.fillStyle = '#14264a'; c.fillRect(x - r, y + r * 0.6, r * 2, r * 0.14); };
   const own = { pesca: rawIcon, pescador: rodIcon, lenhador: logIcon, servir: cookedIcon, atendente: bell };   // sem repetir desenho entre parecidos
   (own[it.id] ?? ICONS[it.icon])(g, 128, 74, 42);
-  // quebra em duas linhas o mais parelhas possível
-  const w = it.does.split(' ');
-  let lines = [it.does], best = Infinity;
-  for (let i = 1; i < w.length; i++) {
-    const two = [w.slice(0, i).join(' '), w.slice(i).join(' ')], len = Math.max(two[0].length, two[1].length);
-    if (len < best) { best = len; lines = two; }
-  }
-  g.font = '900 44px Arial Black, Arial, sans-serif';
-  const px = Math.min(44, ...lines.map(t => Math.floor(44 * 214 / g.measureText(t).width)));
-  g.font = `900 ${px}px Arial Black, Arial, sans-serif`;
+  const lines = twoLines(it.does);
+  g.font = fieldFont(36);
   g.fillStyle = '#ffffff';
-  lines.forEach((t, i) => g.fillText(t, 128, (lines.length > 1 ? 165 : 188) + i * 48));
+  g.translate(128, 0); g.scale(sx, 1);
+  lines.forEach((t, i) => g.fillText(t, 0, (lines.length > 1 ? 167 : 188) + i * 46));
   g.restore();
 }
 function logIcon(g, cx, cy, s) {   // toras empilhadas
@@ -3079,7 +3098,9 @@ export function makeUpgradeField(items) {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), color = new THREE.Color();
   // tapetes no chão (atlas próprio, pintado uma vez só)
   const mcv = canvas(1024), mg = mcv.getContext('2d');
-  items.forEach((it, i) => paintMat(mg, (i % 4) * 256, Math.floor(i / 4) * 256, it));
+  const matSx = squeeze(mg, 36, 214, items.flatMap(it => twoLines(it.does)));
+  items.forEach((it, i) => paintMat(mg, (i % 4) * 256, Math.floor(i / 4) * 256, it, matSx));
+  const nameSx = squeeze(g2, 40, 232, items.map(it => it.label));
   const matPlane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   matPlane.setAttribute('cell', new THREE.InstancedBufferAttribute(new Float32Array(items.flatMap((_, i) => [(i % 4) * 0.25, 1 - (Math.floor(i / 4) + 1) * 0.25])), 2));
   const mm = new THREE.MeshBasicMaterial({ map: canvasTex(mcv), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, toneMapped: false });
@@ -3118,7 +3139,7 @@ export function makeUpgradeField(items) {
       if (keys[i] === k) return;
       keys[i] = k; dirty = true;
       fills.setColorAt(i, color.set(o.style === 'max' ? '#ffcb3d' : '#5feba0')); fills.instanceColor.needsUpdate = true;
-      paintSign(g2, (i % 4) * 256, Math.floor(i / 4) * 256, items[i].label, o);
+      paintSign(g2, (i % 4) * 256, Math.floor(i / 4) * 256, items[i].label, o, nameSx);
     },
     pop(i, k, y) { scale[i] = k; lift[i] = y; place(i); },
     lock(i, b) {
