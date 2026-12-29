@@ -5,6 +5,7 @@ import { kitchen, takeTankFish, deliverRaw, fly } from './stations.js';
 import { helperMul } from './events.js';
 import { speedBonus } from './village.js';
 import * as crops from './crops.js';
+import { napper, rest, pose, zzz } from './nap.js';
 
 // Ajudantes: pescador (melhoria 'pescador': anima e joga peixes no buraco; o regen é somado em stations.tankRegen) e
 // carregadores (melhoria 'carregador'): buscam o que falta na bancada (matérias-primas nos canteiros, peixe no tanque),
@@ -19,7 +20,7 @@ function addCarrier(i) {
   const home = H.homes[i];
   model.group.position.set(home.x, 0, home.z);
   scene.add(model.group);
-  carriers.push({ i, model, home, state: 'idle', t: 0, plan: {}, held: {}, stops: [], heading: 0, moving: false, born: 0 });
+  carriers.push({ i, model, home, state: 'idle', t: 0, plan: {}, held: {}, stops: [], heading: 0, moving: false, born: 0, nap: napper() });
 }
 
 // caminho reto até (tx,tz) com leve desvio lateral (sem colisão); true ao chegar
@@ -124,8 +125,14 @@ function updateFisher(dt, state) {
   fisher.model.group.scale.setScalar(popScale(fisher.born));
   const { rod, bob } = fisher.model;
   const bite = Math.pow(Math.max(0, Math.sin(time * 2.1)), 8);   // fisgada a cada ~3 s
-  rod.rotation.x = -0.75 + Math.sin(time * 1.4) * 0.04 - bite * 0.22;
-  bob.position.y = 2.0 + Math.sin(time * 2.4) * 0.03 - bite * 0.3;
+  // tanque cheio há um tempo: cochila; só levanta quando baixa de 90% (sem ficar levantando a cada peixe tirado)
+  const fill = kitchen.tankStock / config.tank.stockMax;
+  fisher.full = fisher.full ? fill > 0.9 : kitchen.tankStock >= config.tank.stockMax - 0.5;
+  const k = rest(fisher.nap, fisher.full, dt), awake = 1 - k;
+  fisher.model.body.position.y = 0;
+  pose(fisher.model.body, k, config.helpers.fisher.x, config.helpers.fisher.z);
+  rod.rotation.x = -0.75 + k * 0.4 + (Math.sin(time * 1.4) * 0.04 - bite * 0.22) * awake;   // a vara baixa junto com o sono
+  bob.position.set(0.3, 2.0 - k * 0.72 + (Math.sin(time * 2.4) * 0.03 - bite * 0.3) * awake, 1.87 + k * 0.43);
 }
 
 export function init(ctx) { scene = ctx.scene; }
@@ -138,9 +145,13 @@ export function update(dt, ctx) {
     model.group.position.set(F.x, 0, F.z);
     model.body.rotation.y = Math.PI / 2;   // de frente para o tanque (+x)
     scene.add(model.group);
-    fisher = { model, born: 0, wait: 0, tossed: 0 };
+    fisher = { model, born: 0, wait: 0, tossed: 0, full: false, nap: napper() };
   }
   if (fisher && dt) updateFisher(dt, state);
   while (carriers.length < config.helpers.carrier.count) addCarrier(carriers.length);
-  for (const c of carriers) updateCarrier(c, dt * helperMul() * speedBonus(), state);
+  for (const c of carriers) {
+    updateCarrier(c, dt * helperMul() * speedBonus(), state);
+    const p = c.model.group.position;
+    pose(c.model.body, rest(c.nap, c.state === 'idle' && !c.moving, dt), p.x, p.z);
+  }
 }

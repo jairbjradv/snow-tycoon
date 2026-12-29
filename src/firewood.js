@@ -4,6 +4,7 @@ import { makeWoodpile, makeWoodLabel, makeLog, makeZoneRing, makeLumberjack } fr
 import { fly, dropTop } from './stations.js';
 import { helperMul } from './events.js';
 import { speedBonus, usesWood } from './village.js';
+import { napper, rest, pose } from './nap.js';
 
 // Lenha (pad 'oven'): cada forno tem sua reserva; o chef só assa se houver toras (chef.js usa burn()).
 // O jogador pega toras na pilha e leva à frente do forno; o pad 'lenhador' faz isso sozinho.
@@ -77,6 +78,10 @@ export function update(dt, ctx) {
     if (i < n) l.set(Math.ceil(wood.fuel[i]), W.max);
   });
   updateJack(dt * helperMul() * speedBonus(), state, n);
+  if (jack) {
+    const at = jack.model.group.position;
+    pose(jack.model.body, rest(jack.nap, jack.state === 'idle' && !jack.moving, dt), at.x, at.z);
+  }
 }
 
 // ---- lenhador: idle -> load -> go -> unload -> back ----
@@ -92,7 +97,7 @@ function updateJack(dt, state, n) {
   const H = W.helper;
   if (!jack) {
     const model = makeLumberjack(); model.group.position.set(H.home.x, 0, H.home.z); scene.add(model.group);
-    jack = { model, state: 'idle', t: 0, carry: 0, n: 0, oven: 0, moving: false };
+    jack = { model, state: 'idle', t: 0, carry: 0, n: 0, oven: 0, moving: false, nap: napper() };
   }
   const j = jack;
   switch (j.state) {

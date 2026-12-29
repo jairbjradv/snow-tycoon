@@ -340,6 +340,7 @@ export const config = {
     spots: [{ x: 3.85, z: -9.7 }, { x: -1.0, z: -4.2 }, { x: 7.75, z: -17.2 }, { x: -5.35, z: -6.2 }],
     picks: [{ x: 2.0, z: -8.3 }, { x: 0.1, z: -7.4 }, { x: 2.0, z: -9.8 }, { x: -1.1, z: -8.1 }],
     scale: 1.2, keep: 4, loadStep: 0.1, dropStep: 0.1, throwTime: 0.3, hopTime: 0.35,
+    sit: 0.26,       // quanto o atendente afunda ao sentar
     beltHold: 0.5,   // s: ainda mexe os braços entre um peixe e outro na esteira
     // quem atende enquanto o jogador não tem (ou não escolhe) um avatar do álbum
     looks: [
@@ -470,6 +471,9 @@ export const config = {
   // ---- Peixe dourado (golden.js): aparece no buraco e só o jogador pega; vendido numa barraca paga `seconds` s da renda
   // de vendas. every = s entre a venda de um e o próximo; só depois de `unlockPads` compras
   golden: { every: 180, seconds: 20, unlockPads: 3 },
+
+  // ajudante sem trabalho e parado há `delay` s senta e cochila (nap.js)
+  nap: { delay: 6 },
 
   // payoff final: chuva de notas ao comprar o último pad (e aos 5 min de jogo)
   rain: { count: 300, time: 3, fall: 1.3, height: 9, spreadX: 20, spreadZ: 14, atSeconds: 300 },

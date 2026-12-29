@@ -543,6 +543,18 @@ export function makeGoldenGlow() {
   s.scale.set(2.1, 2.1, 1); s.renderOrder = 8;
   return s;
 }
+/** "zz" dos ajudantes cochilando (nap.js): um desenho só para todos, virado para a câmera. */
+export function makeZzz(max) {
+  const cv = canvas(128, 128), g = cv.getContext('2d');
+  g.font = '900 64px Arial Black, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 12; g.lineJoin = 'round'; g.strokeStyle = '#14264a'; g.fillStyle = '#fff';
+  const z = (x, y, px) => { g.font = `900 ${px}px Arial Black, Arial, sans-serif`; g.strokeText('z', x, y); g.fillText('z', x, y); };
+  z(44, 78, 80); z(92, 38, 58);
+  const mat = new THREE.MeshBasicMaterial({ map: canvasTex(cv), transparent: true, depthWrite: false, depthTest: false, toneMapped: false });
+  const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.85, 0.85), mat, max);
+  im.count = 0; im.visible = false; im.frustumCulled = false; im.renderOrder = 8;
+  return im;
+}
 /** InstancedMesh de peixes ('raw'|'cooked') para pilhas em plataformas/bandeja. count=0 inicial. */
 export function makeFishInstances(kind, max) {
   const im = new THREE.InstancedMesh(kind === 'raw' ? rawFishGeo : cookedFishGeo, kind === 'raw' ? rawFishMat : cookedFishMat, max);

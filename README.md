@@ -59,6 +59,7 @@ Ao comprar o último pad (e aos 5 min) cai uma chuva de moedas. Com tudo comprad
 - Estrelas pelos níveis (`config.prestige.levelStars`, `levelStars` em `village.js`): num destino deixado para trás, cada 10 níveis acima de 60 valem 1 estrela e comprar tudo vale mais 2. São recalculadas dos níveis guardados (nunca somadas às das viagens), valem retroativo e somam no HUD, no passaporte, no preço e na velocidade. No destino antigo, o topo mostra quantos níveis faltam para a próxima.
 - Peixe dourado (`src/golden.js`, `config.golden`): a cada 3 min aparece um no buraco/lago e só o jogador pega; vendido numa barraca paga 20 s de renda. Não é venda: fica fora da renda com o destino fechado.
 - PESCADOR: a lontra joga peixes à vista no buraco (só efeito; o estoque sobe pelo regen). Ela não leva peixe até o jogador.
+- Cochilo (`src/nap.js`, `config.nap`): ajudante sem trabalho há 6 s senta e dorme com "zz" (carregadores, lenhador, pescador com o tanque cheio, lontra dos canteiros e atendentes contratados); volta ao serviço na hora.
 - Barracas cheias (`config.full`): com 30 por barraca e o ladrilho COZIDO no limite, os chefs param (balão "CHEIO").
 
 ## Sensação

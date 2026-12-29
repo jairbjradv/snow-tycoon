@@ -7,19 +7,20 @@ import { speedBonus } from './village.js';
 import { lv, def } from './upgrades.js';
 import { stallDef } from './album.js';
 import { feeding } from './serve.js';
+import { napper, rest, zzz } from './nap.js';
 
 // Um bicho em cada barraca aberta, desde o começo: atende (pulinho a cada venda) e usa um avatar do álbum (escolhe no
 // álbum). Buscar comida é a melhoria ATENDENTE: da mesa pronta até a barraca. Com a esteira de SERVIR ele fica no lugar,
 // operando a esteira. Os 4 são uma malha só; a comida na mão usa as instâncias da torre de cozidos (sem draw a mais).
 const A = config.attendants;
 let model = null, looks = '', time = 0;
-const list = A.spots.map((s, i) => ({ i, x: s.x, z: s.z, yaw: 0, phase: i * 2, walk: 0, state: 'idle', t: 0, carry: 0, hop: 0, feed: 0 }));
+const list = A.spots.map((s, i) => ({ i, x: s.x, z: s.z, yaw: 0, phase: i * 2, walk: 0, state: 'idle', t: 0, carry: 0, hop: 0, feed: 0, nap: napper() }));
 const flying = [];   // { crowd, from, to, t }
 
 export function init(ctx) {
   model = makeAttendants(list.length);
   ctx.scene.add(model.mesh);
-  ctx.state.on('fishServed', e => { const a = list[e.crowd]; if (a) a.hop = A.hopTime; });
+  ctx.state.on('fishServed', e => { const a = list[e.crowd]; if (a) { a.hop = A.hopTime; a.nap.still = 0; } });
 }
 
 /** cozidos a caminho da barraca i (na mão ou no ar): contam na lotação da bandeja */
@@ -94,7 +95,11 @@ export function update(dt, ctx) {
     // na esteira: braços à frente, mexendo, enquanto há comida na esteira dele
     a.feed = feeding(a.i) ? A.beltHold : Math.max(0, a.feed - dt);
     const work = a.feed > 0 ? 0.55 + 0.45 * Math.sin(time * 7 + a.i * 2) : 0;
-    model.set(a.i, a.x, a.z, a.yaw, on ? A.scale : 0, a.phase, a.walk, a.carry ? 1 : work, hop);
+    // contratado (ou com esteira) e sem nada para levar nem vender: senta atrás da barraca e cochila
+    const hired = lv('atendente') > 0 || state.unlocked.serve;
+    const k = rest(a.nap, on && !!hired && a.state === 'idle' && !a.walk && a.feed === 0, dt);
+    if (k > 0.9) zzz(a.x, 1.9, a.z);
+    model.set(a.i, a.x, a.z, a.yaw, on ? A.scale : 0, a.phase, a.walk, a.carry ? 1 : work, hop - k * (A.sit - 0.03 * Math.sin(time * 2.2 + a.i)));
     for (let k = 0; on && k < a.carry; k++) put(a.x + Math.sin(a.yaw) * 0.36, 0.55 + hop + k * 0.11, a.z + Math.cos(a.yaw) * 0.36, a.yaw + Math.PI / 2);
   }
   for (let k = flying.length - 1; k >= 0; k--) {

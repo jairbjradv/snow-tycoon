@@ -5,6 +5,7 @@ import { kitchen, fly, dropTop, counts, counterSlot, counterPile, cropBelt, tank
 import { helperMul } from './events.js';
 import { look, speedBonus } from './village.js';
 import { lv, def } from './upgrades.js';
+import { napper, rest, pose } from './nap.js';
 
 // Matérias-primas dos países: cada uma tem um canteiro (plantas somem na colheita e rebrotam), vai nas costas em feixes
 // como o peixe e só conta quando chega à bancada. O chef só começa um lote com a receita completa (free/claim/consume).
@@ -257,9 +258,11 @@ export function update(dt, ctx) {
       const model = makeHarvester(recipe);
       model.group.position.set(C.helper.home.x, 0, C.helper.home.z);
       scene.add(model.group);
-      picker = { model, state: 'idle', t: 0, carry: 0, id: recipe[0], plan: null, moving: false };
+      picker = { model, state: 'idle', t: 0, carry: 0, id: recipe[0], plan: null, moving: false, nap: napper() };
     }
     updatePicker(picker, dt * helperMul() * speedBonus(), state);
+    const p = picker.model.group.position;
+    pose(picker.model.body, rest(picker.nap, picker.state === 'idle' && !picker.moving, dt), p.x, p.z);
   }
 
   for (const id of recipe) counts[id] = Math.floor(pantry[id]);
