@@ -147,7 +147,8 @@ function walk(c, x, z, dt, speed) {
 }
 
 function updatePicker(c, dt, state) {
-  const H = C.helper, level = lv('pescador'), table = def('carregador'), cap = table.cap[level], speed = table.speed[level];
+  // o carregador tem 5 níveis e o pescador 10: a lontra usa a tabela dele na escala certa
+  const H = C.helper, table = def('carregador'), level = Math.ceil(lv('pescador') / table.peso), cap = table.cap[level], speed = table.speed[level];
   switch (c.state) {
     case 'idle': {
       walk(c, H.home.x, H.home.z, dt, speed);

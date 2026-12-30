@@ -122,7 +122,7 @@ async function rodar() {
   // 7. saves antigos: ladrilhos únicos viram níveis, o pago pela metade volta
   put({ v: 1, t: Date.now(), money: 100, totalEarned: 20000, level: 2, pads: ['carry', 'speed', 'price', 'oven', 'pesca', 'caixa', 'queue1', 'pescador'], repeat: { r_price: { lv: 2, cost: 500, left: 200 } }, chests: [5, 0, 0, 0], tutorialDone: true });
   j = await abrir(); d = j.morto ? {} : j.s.snapshot();
-  check('save antigo (ladrilhos): níveis e devolução', d.money === 400 && d.nv.forno >= 1 && d.nv.caixa === 1 && d.nv.clientes === 3 && d.nv.carga >= 1 && d.level >= 2 && d.pais === 'geleira', d);
+  check('save antigo (ladrilhos): níveis e devolução', d.money === 400 && d.nv.forno >= 1 && d.nv.caixa === 2 && d.nv.clientes === 3 && d.nv.carga >= 1 && d.level >= 2 && d.pais === 'geleira', d);
   await fechar(j);
   put({ v: 1, money: 50 }); j = await abrir();
   check('save mínimo abre', !j.morto && j.g.state.money === 50);
@@ -154,7 +154,7 @@ async function rodar() {
   // 9. metas: com tudo no máximo não aparece "compre melhorias"
   put(base()); j = await abrir();
   const up = await j.mod('upgrades'), R2 = await j.mod('retention'), P2 = await j.mod('pads');
-  P2.restore({ nv: Object.fromEntries(j.g.config.upgrades.map(u => [u.id, up.maxLv(u)])) });
+  P2.restore({ nv: Object.fromEntries(j.g.config.upgrades.map(u => [u.id, up.maxLv(u) * (u.peso ?? 1)])) });
   let presas = 0;
   for (let i = 0; i < 200; i++) { const k0 = i % R2.volta.goals.length, g0 = R2.volta.goals[k0]; g0.have = g0.need; R2.claimGoal(k0); if (R2.volta.goals[k0].type === 'upgrade') presas++; }
   check('meta impossível não é sorteada', presas === 0, `${presas} de 200`);
@@ -264,9 +264,10 @@ async function rodar() {
   check('com esteira de servir o ATENDENTE não é vendido e o nível fica', U.lv('atendente') === 1 && !!U.lock(U.def('atendente')), U.lv('atendente'));
   await fechar(j);
 
-  // 18. estrelas dos níveis: destino deixado para trás vale 1 a cada 10 acima de 60, +2 com tudo comprado
-  const G85 = { carga: 4, velocidade: 8, pesca: 10, forno: 10, clientes: 10, preco: 10, caixa: 3, chef2: 1, pescador: 10, carregador: 8, lenhador: 5, esteira: 2, servir: 2, fila: 2 };
-  const TUDO = { ...G85, carga: 10, velocidade: 10, caixa: 10, carregador: 10, lenhador: 10 };
+  // 18. estrelas dos níveis (nv na escala antiga, como o save): 1 a cada 8 níveis acima de 48, ou a cada 10 acima de 60 na
+  // altura (o que der mais), +2 com tudo comprado. G85 = 69 níveis e altura 82
+  const G85 = { carga: 8, velocidade: 8, pesca: 10, forno: 10, clientes: 10, preco: 10, caixa: 2, chef2: 1, pescador: 10, carregador: 6, lenhador: 2, esteira: 2, servir: 2, fila: 1 };
+  const TUDO = { ...G85, carga: 10, velocidade: 10, caixa: 10, carregador: 10, lenhador: 10, fila: 2 };
   const dest = nv => ({ pais: 'geleira', giro: 0, village: 0, money: 355900, totalEarned: 900000, level: 6, nv });
   const dele = extra => base({ pais: 'brasil', village: 1, stars: 16, compras: ['brasil'], nv: { preco: 7, clientes: 5 }, falta: {}, destinos: { geleira: dest(G85) }, ...extra });
   const avisos = jj => { const lista = []; jj.g.state.on('tip', e => { if (e.text.startsWith('⭐ +')) lista.push(e.text); }); return lista; };
@@ -282,18 +283,18 @@ async function rodar() {
   const L2 = await j.mod('log');
   check('total no relatório copiado', L2.text().includes('Estrelas: 18 (viagem 16 + níveis 2)'), L2.text().slice(0, 700));
   (await j.mod('panels')).open('viagem');
-  check('total e próxima estrela no passaporte', /Estrelas do Norte: 18/.test(hud(j)) && hud(j).includes('faltam 5 níveis'), hud(j).slice(0, 700));
+  check('total e próxima estrela no passaporte', /Estrelas do Norte: 18/.test(hud(j)) && hud(j).includes('faltam 3 níveis'), hud(j).slice(0, 700));
   j.s.save(); j = await recarregar(j); S = await j.mod('village'); tips = avisos(j); passos(j, 8);
   check('recarregar: não avisa nem paga de novo', tips.length === 0 && S.totalStars() === 18, { tips, total: S.totalStars() });
 
   j = await ir(j, 'geleira'); S = await j.mod('village'); tips = avisos(j); passos(j, 8);
   check('voltar pelo passaporte: mesmo total', S.totalStars() === 18 && j.s.snapshot().stars === 16 && tips.length === 0, { total: S.totalStars(), tips });
-  check('destino antigo mostra o que falta', hud(j).includes('Próxima estrela') && hud(j).includes('faltam 5 níveis'), hud(j).slice(0, 300));
+  check('destino antigo mostra o que falta', hud(j).includes('Próxima estrela') && hud(j).includes('faltam 3 níveis'), hud(j).slice(0, 300));
   const U2 = await j.mod('upgrades'), antesVel = S.speedBonus();
-  for (const id of ['carga', 'carga', 'carga', 'caixa', 'carga']) U2.raise(j.g.state, id);
+  for (let i = 0; i < 3; i++) U2.raise(j.g.state, 'caixa');
   passos(j, 2); d = j.s.snapshot();
-  check('90 níveis: ganha a 3ª na hora, com aviso', S.totalStars() === 19 && S.speedBonus() > antesVel && tips.length === 1 && tips[0].startsWith('⭐ +1 estrela!') && d.stars === 16, { total: S.totalStars(), tips });
-  check('HUD acompanha', hud(j).includes('⭐ 19') && hud(j).includes('faltam 10 níveis'), hud(j).slice(0, 300));
+  check('72º nível: ganha a 3ª na hora, com aviso', S.totalStars() === 19 && S.speedBonus() > antesVel && tips.length === 1 && tips[0].startsWith('⭐ +1 estrela!') && d.stars === 16, { total: S.totalStars(), tips });
+  check('HUD acompanha', hud(j).includes('⭐ 19') && hud(j).includes('faltam 8 níveis'), hud(j).slice(0, 300));
   j = await ir(j, 'brasil'); j = await ir(j, 'geleira'); j = await ir(j, 'brasil'); S = await j.mod('village'); tips = avisos(j); passos(j, 8);
   check('ida e volta várias vezes: nada dobra', S.totalStars() === 19 && j.s.snapshot().stars === 16 && tips.length === 0, { total: S.totalStars(), tips });
   p = loaded(j.f); (await j.mod('save')).resetGame(); await p; j = await jogo(j.f); S = await j.mod('village');
@@ -301,48 +302,56 @@ async function rodar() {
 
   // contagem pura
   const conta = (id, nv) => S.levelStars(id, nv);
-  const niv = k => ({ pesca: Math.min(10, k), forno: Math.min(10, Math.max(0, k - 10)), clientes: Math.min(10, Math.max(0, k - 20)), preco: Math.min(10, Math.max(0, k - 30)), pescador: Math.min(10, Math.max(0, k - 40)), carregador: Math.min(10, Math.max(0, k - 50)), lenhador: Math.min(10, Math.max(0, k - 60)) });
-  check('1ª estrela só aos 70', conta('geleira', niv(60)).stars === 0 && conta('geleira', niv(69)).stars === 0 && conta('geleira', niv(69)).left === 1 && conta('geleira', niv(70)).stars === 1, [conta('geleira', niv(69)), conta('geleira', niv(70))]);
-  const sem1 = { ...TUDO, caixa: 9 }, japao = { ...TUDO }; delete japao.lenhador;
-  check('100% na Geleira: 107 ou 109 níveis valem 6', conta('geleira', TUDO).stars === 6 && conta('geleira', TUDO).left === 0 && conta('geleira', { ...TUDO, atendente: 2 }).stars === 6, [conta('geleira', TUDO), conta('geleira', { ...TUDO, atendente: 2 })]);
+  // só melhorias de 10 (50 níveis = altura 50), depois as de 5
+  const niv = (k, m = 0) => ({ pesca: Math.min(10, k), forno: Math.min(10, Math.max(0, k - 10)), clientes: Math.min(10, Math.max(0, k - 20)), preco: Math.min(10, Math.max(0, k - 30)), pescador: Math.min(10, Math.max(0, k - 40)), carga: 2 * Math.min(5, m), velocidade: 2 * Math.max(0, m - 5) });
+  check('1ª estrela só aos 56 níveis (regra nova)', conta('geleira', niv(46)).stars === 0 && conta('geleira', niv(50, 5)).stars === 0 && conta('geleira', niv(50, 5)).left === 1 && conta('geleira', niv(50, 6)).stars === 1, [conta('geleira', niv(50, 5)), conta('geleira', niv(50, 6))]);
+  const meio = { pesca: 10, forno: 10, carga: 10, velocidade: 10, caixa: 10, carregador: 10, lenhador: 10 };   // 45 níveis, altura 70
+  check('quem já tinha estrela pela regra antiga não perde', conta('geleira', meio).stars === 1, conta('geleira', meio));
+  const sem1 = { ...TUDO, caixa: 8 }, japao = { ...TUDO }; delete japao.lenhador;
+  check('100% na Geleira vale 6, com ou sem atendente', conta('geleira', TUDO).stars === 6 && conta('geleira', TUDO).left === 0 && conta('geleira', { ...TUDO, atendente: 2 }).stars === 6, [conta('geleira', TUDO), conta('geleira', { ...TUDO, atendente: 2 })]);
   check('falta 1 para 100%', conta('geleira', sem1).stars === 4 && conta('geleira', sem1).left === 1 && conta('geleira', sem1).full, conta('geleira', sem1));
-  check('100% no Japão (sem lenhador) vale 5', conta('japao', japao).stars === 5 && conta('japao', TUDO).stars === 5 && conta('geleira', japao).stars === 3, [conta('japao', japao), conta('geleira', japao)]);
+  check('nível ímpar arredonda a favor: 9 antigo é 5 de 5', conta('geleira', { ...TUDO, caixa: 9 }).stars === 6, conta('geleira', { ...TUDO, caixa: 9 }));
+  check('100% no Japão (sem lenhador)', conta('japao', japao).stars === 5 && conta('japao', TUDO).stars === 5 && conta('geleira', japao).stars === 3, [conta('japao', japao), conta('geleira', japao)]);
 
   put(base({ pais: 'japao', village: 2, compras: ['brasil', 'japao'], destinos: { geleira: dest(TUDO) } })); j = await abrir(); S = await j.mod('village');
   check('jogando no Japão, o 100% da Geleira continua contando o lenhador', S.totalStars() === 5 + 6, { total: S.totalStars() });
   await fechar(j);
 
   // viajar: o destino deixado passa a contar; as estrelas de viagem seguem a conta de sempre
-  put(base({ pais: 'geleira', village: 0, stars: 0, compras: ['brasil'], destinos: {}, falta: {}, totalEarned: 900000, nv: { ...niv(70), carga: 10 } })); j = await abrir(); S = await j.mod('village');
+  put(base({ pais: 'geleira', village: 0, stars: 0, compras: ['brasil'], destinos: {}, falta: {}, totalEarned: 900000, nv: niv(50, 8) })); j = await abrir(); S = await j.mod('village');
   const viagem = S.nextStars(j.g.state);
   check('destino mais adiante não dá estrelas de nível', S.totalStars() === 0 && !hud(j).includes('Próxima estrela'), { total: S.totalStars() });
   (await j.mod('panels')).open('viagem');
-  check('passaporte mostra o total depois de viajar', hud(j).includes(`total ${viagem + 2}`) && hud(j).includes('+2 pelos níveis'), hud(j).slice(-500));
+  check('passaporte mostra o total depois de viajar', hud(j).includes(`total ${viagem + 1}`) && hud(j).includes('+1 pelos níveis'), hud(j).slice(-500));
   p = loaded(j.f); (await j.mod('save')).moveVillage(); await p; j = await jogo(j.f); S = await j.mod('village'); tips = avisos(j); passos(j, 8);
-  check('depois de viajar: viagem + 2 dos níveis, avisado', j.s.snapshot().pais === 'brasil' && j.s.snapshot().stars === viagem && S.totalStars() === viagem + 2 && tips.length === 1, { viagem, total: S.totalStars(), tips });
+  check('depois de viajar: viagem + 1 dos níveis, avisado', j.s.snapshot().pais === 'brasil' && j.s.snapshot().stars === viagem && S.totalStars() === viagem + 1 && tips.length === 1, { viagem, total: S.totalStars(), tips });
   await fechar(j);
 
-  // 19. SERVIR pede 28 níveis: entre 14 e 27 sem ele fica trancado sem perder o que foi pago; quem já tinha continua
-  const n19 = { carga: 4, velocidade: 3, pesca: 3, preco: 3, forno: 2, clientes: 3, atendente: 1 };
+  // 19. SERVIR pede 22 níveis (ou a altura 28 de antes): sem isso fica trancado sem perder o que foi pago
+  const n19 = { carga: 4, velocidade: 4, pesca: 3, preco: 3, forno: 2, clientes: 3, atendente: 1 };   // 16 níveis, altura 20
   const falta = { servir: [3000, 5000] };
   put(base({ nv: n19, falta })); j = await abrir();
   let U3 = await j.mod('upgrades');
   const pago = d => (d.falta.servir ? d.falta.servir[1] - d.falta.servir[0] : 0);
   d = j.s.snapshot();
-  check('19 níveis sem SERVIR: trancado, pagamento e moedas guardados', U3.buys() === 19 && U3.lock(U3.def('servir'))?.short === '28 NÍVEIS' && pago(d) === 2000 && d.money === 5000 && !d.nv.servir, { lock: U3.lock(U3.def('servir')), falta: d.falta, money: d.money });
+  check('sem SERVIR: trancado, pagamento e moedas guardados', U3.niveis() === 16 && U3.altura() === 20 && U3.lock(U3.def('servir'))?.short === '22 NÍVEIS' && pago(d) === 2000 && d.money === 5000 && !d.nv.servir, { lock: U3.lock(U3.def('servir')), falta: d.falta, money: d.money });
   j.s.save(); j = await recarregar(j); U3 = await j.mod('upgrades'); d = j.s.snapshot();
-  check('19 níveis sem SERVIR: igual ao recarregar', pago(d) === 2000 && d.money === 5000 && d.nv.atendente === 1, { falta: d.falta, money: d.money });
-  for (let i = 0; i < 9; i++) U3.raise(j.g.state, i < 7 ? 'velocidade' : 'pesca');
-  check('aos 28 níveis o SERVIR abre com o que já estava pago', U3.buys() === 28 && !U3.lock(U3.def('servir')) && pago(j.s.snapshot()) === 2000, { buys: U3.buys(), falta: j.s.snapshot().falta });
+  check('sem SERVIR: igual ao recarregar', pago(d) === 2000 && d.money === 5000 && d.nv.atendente === 1, { falta: d.falta, money: d.money });
+  for (let i = 0; i < 6; i++) U3.raise(j.g.state, ['pesca', 'preco', 'clientes'][i % 3]);
+  check('22 níveis (altura 26): o SERVIR abre com o que já estava pago', U3.niveis() === 22 && U3.altura() === 26 && !U3.lock(U3.def('servir')) && pago(j.s.snapshot()) === 2000, { n: U3.niveis(), falta: j.s.snapshot().falta });
+  await fechar(j);
+  // abriu pela regra antiga (28 níveis) com muitas melhorias de 5: não volta a trancar
+  put(base({ nv: { carga: 10, velocidade: 10, caixa: 8 }, falta: {} })); j = await abrir(); U3 = await j.mod('upgrades');
+  check('altura 28 com 14 níveis: SERVIR continua aberto', U3.niveis() === 14 && U3.altura() === 28 && !U3.lock(U3.def('servir')), { n: U3.niveis(), a: U3.altura() });
   await fechar(j);
   for (const nivel of [1, 2]) {
     put(base({ nv: { ...n19, servir: nivel }, falta: {} })); j = await abrir(); U3 = await j.mod('upgrades');
     d = j.s.snapshot();
-    check(`19 níveis com SERVIR ${nivel}: continua com ele`, d.nv.servir === nivel && j.g.state.unlocked.serve && U3.lock(U3.def('atendente'))?.short === 'JÁ TEM ESTEIRA' && d.money === 5000, d.nv);
+    check(`SERVIR ${nivel} já comprado: continua com ele`, d.nv.servir === nivel && j.g.state.unlocked.serve && U3.lock(U3.def('atendente'))?.short === 'JÁ TEM ESTEIRA' && d.money === 5000, d.nv);
     await fechar(j);
   }
   put({ v: 1, money: 100, pads: ['carry', 'speed', 'serve'], tutorialDone: true }); j = await abrir(); d = j.morto ? {} : j.s.snapshot();
-  check('save antigo (ladrilhos) com esteira de servir: continua com ela', d.nv?.servir === 1 && d.money === 100, d.nv);
+  check('save antigo (ladrilhos) com esteira de servir: continua com ela', d.nv?.servir === 1 && d.money === 100 && d.nv.carga % 2 === 0, d.nv);
   await fechar(j);
 
   // 20. peixe dourado: só o jogador pega, paga 20 s de renda e não entra na renda que o destino junta fechado
@@ -366,6 +375,100 @@ async function rodar() {
   check('entregar na barraca paga o prêmio de 20 s', Gd.phase === 'none' && ganho === premio$ && j.g.state.money === antes$ + ganho && ganho > 0, { ganho, premio$, money: j.g.state.money - antes$ });
   check('o prêmio não é venda nem muda a renda guardada', vendas === 0 && R3.rate() === taxa, { vendas, antes: taxa, depois: R3.rate() });
   check('o próximo vem 3 min depois', j.s.snapshot().dourado === cfg.golden.every, j.s.snapshot().dourado);
+  await fechar(j);
+
+  // ---- 21. melhorias de 5 níveis: efeito do nível k = o antigo 2k; preço = os dois antigos somados ----
+  put(base({ nv: {}, falta: {}, village: 0 })); j = await abrir();
+  let U5 = await j.mod('upgrades'), P5 = await j.mod('pads');
+  const METADE = ['carga', 'velocidade', 'caixa', 'carregador', 'lenhador'];
+  check('cinco melhorias com 5 níveis, as outras como antes', METADE.every(i => U5.maxLv(U5.def(i)) === 5) && ['preco', 'clientes', 'pesca', 'forno', 'pescador'].every(i => U5.maxLv(U5.def(i)) === 10) && U5.def('chef2').costs.length === 1, METADE.map(i => U5.maxLv(U5.def(i))));
+  const cfg5 = j.g.config, nice = v => { const q = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1); return Math.round(v / q) * q; };
+  const antigoPreco = (d, L, n) => nice(d.base * cfg5.upgradeGrowth ** L * U5.pace(n));   // vila 0
+  const somas = METADE.flatMap(i => [0, 1, 2, 3, 4].map(k => [U5.cost(U5.def(i), k, 30), antigoPreco(U5.def(i), 2 * k, 30) + antigoPreco(U5.def(i), 2 * k + 1, 31)]));
+  check('preço = soma dos dois antigos', somas.every(([x, y]) => x === y), somas.filter(([x, y]) => x !== y).slice(0, 4));
+  const efeito = () => [j.g.state.carryCap, +j.g.state.speedMul.toFixed(2), j.g.state.registerLv, cfg5.helpers.carrier.count, cfg5.helpers.carrier.cap, cfg5.wood.helper.cap];
+  P5.restore({ nv: { carga: 6, velocidade: 6, caixa: 6, carregador: 6, lenhador: 6 } });
+  check('nível 3 de 5 = nível 6 antigo', JSON.stringify(efeito()) === JSON.stringify([24, 1.39, 3, 2, 8, 9]) && cfg5.fishTakeInterval === 0.092 && U5.def('caixa').intervals[2] === 4.2, efeito());
+
+  // ímpares arredondam a favor, e o número gravado fica estável
+  const impares = [1, 3, 5, 7, 9].map(n => { P5.restore({ nv: Object.fromEntries(METADE.map(i => [i, n])) }); return [n, U5.lv('carga'), U5.lv('caixa'), j.s.snapshot().nv.lenhador]; });
+  check('ímpar n vira ceil(n/2)', impares.every(([n, a, b, s]) => a === Math.ceil(n / 2) && b === a && s === 2 * a), impares);
+  await fechar(j);
+
+  // pagamento pela metade: vai para o nível seguinte; se arredondou até o máximo, volta para o bolso uma vez
+  put(base({ money: 1000, nv: { carga: 4, velocidade: 7, caixa: 9 }, falta: { carga: [700, 1000], velocidade: [400, 900], caixa: [100, 800] } }));
+  j = await abrir(); j.s.save(); d = stored();
+  const meio2 = (s, i) => (s.falta[i] ? s.falta[i][1] - s.falta[i][0] : 0);
+  check('pago pela metade: mantido; no máximo vira moedas', meio2(d, 'carga') === 300 && meio2(d, 'velocidade') === 500 && !d.falta.caixa && d.money === 1700 && d.nv.caixa === 10 && d.nv.velocidade === 8, { money: d.money, falta: d.falta, nv: d.nv });
+  j = await recarregar(j); j.s.save(); j = await recarregar(j); j.s.save(); d = stored();
+  check('reabrir duas vezes: nada muda', meio2(d, 'carga') === 300 && meio2(d, 'velocidade') === 500 && d.money === 1700 && d.nv.velocidade === 8 && d.nv.caixa === 10, { money: d.money, falta: d.falta, nv: d.nv });
+  await fechar(j);
+
+  // ---- 22. save parecido com o dele: Aurora 18 (atual); Geleira 107, Brasil 108, Japão 98, Itália 96, México 67; 83 estrelas ----
+  const CHEIO = { carga: 10, velocidade: 10, pesca: 10, forno: 10, clientes: 10, preco: 10, caixa: 10, chef2: 1, pescador: 10, carregador: 10, lenhador: 10, esteira: 2, servir: 2, fila: 2 };
+  const GEL = { ...CHEIO }, BRA = { ...CHEIO, atendente: 1 }, JAP = { ...CHEIO, atendente: 1 }; delete JAP.lenhador;
+  const ITA = { ...CHEIO, carga: 7, velocidade: 7, caixa: 7, lenhador: 7, preco: 9, clientes: 9 };   // 109 - 2 - 4x3 - 2 = 93...
+  Object.assign(ITA, { preco: 10, clientes: 10, atendente: 1 });   // 96
+  const MEX = { carga: 5, velocidade: 5, pesca: 7, forno: 7, clientes: 7, preco: 7, caixa: 3, chef2: 1, pescador: 7, carregador: 5, lenhador: 5, esteira: 2, servir: 2, fila: 2, atendente: 2 };   // 67
+  const AUR = { carga: 3, velocidade: 1, pesca: 3, preco: 3, forno: 3, clientes: 3, chef2: 1, fila: 1 };   // 18
+  const soma = o => Object.values(o).reduce((a, v) => a + v, 0);
+  check('totais antigos reconstruídos', [GEL, BRA, JAP, ITA, MEX, AUR].map(soma).join() === '107,108,98,96,67,18', [GEL, BRA, JAP, ITA, MEX, AUR].map(soma));
+  const guardado = (pais, village, nv, extra = {}) => ({ pais, giro: 0, village, money: 1000 * (village + 1), totalEarned: 5e6, level: 6, nv, chests: [0, 0, 0, 0], rate: 0, pending: 0, ajuda: false, left: Date.now(), ...extra });
+  const DELE = base({ pais: 'aurora', village: 5, stars: 63, avisadas: 20, money: 12345, nv: AUR, falta: { carga: [500, 900], preco: [100, 400] }, chests: [0, 0, 0, 0],
+    compras: ['brasil', 'japao', 'italia', 'mexico'], selos: ['geleira', 'brasil', 'japao', 'italia', 'mexico', 'aurora'],
+    destinos: { geleira: guardado('geleira', 0, GEL), brasil: guardado('brasil', 1, BRA), japao: guardado('japao', 2, JAP), italia: guardado('italia', 3, ITA, { falta: { velocidade: [200, 700], caixa: [50, 650] } }), mexico: guardado('mexico', 4, MEX) } });
+  const original = JSON.stringify(DELE);
+  put(original); j = await abrir(); S = await j.mod('village'); let U6 = await j.mod('upgrades');
+  const estrelas = S.totalStars();
+  check('estrelas: as 83 continuam (viagem 63 intacta)', estrelas >= 83 && S.village.stars === 63 && S.village.bonus >= 20, { estrelas, viagem: S.village.stars, niveis: S.village.bonus });
+  check('cópia do save original guardada à parte', localStorage.getItem(KEY + '.antes5') === original);
+  check('destino atual: níveis arredondados a favor', U6.lv('carga') === 2 && U6.lv('velocidade') === 1 && U6.lv('pesca') === 3, U6.levels);
+  j.s.save(); d = stored();
+  check('outros destinos ficam intactos no save', JSON.stringify(d.destinos) === JSON.stringify(DELE.destinos) && d.money === 12345 && d.falta.carga[1] - d.falta.carga[0] === 400 && d.falta.preco[1] - d.falta.preco[0] === 300, { money: d.money, falta: d.falta });
+  const foto = x => JSON.stringify([x.money, x.nv, x.falta, x.stars, x.destinos, x.compras]), f1 = foto(d);
+  j = await recarregar(j); j.s.save(); j = await recarregar(j); j.s.save(); S = await j.mod('village');
+  check('reabrir duas vezes: save e estrelas iguais, cópia não é regravada', foto(stored()) === f1 && S.totalStars() === estrelas && localStorage.getItem(KEY + '.antes5') === original, { a: f1, b: foto(stored()) });
+
+  // ---- 23. a versão ANTIGA (código publicado antes, em /_antes/) grava por cima do save novo ----
+  const temAntes = (await fetch('/_antes/index.html')).ok;
+  if (temAntes) {
+    await fechar(j);
+    const k0 = await abrir('_antes/'); k0.g.state.addMoney(10); const gravou = k0.s.save(); const velho = stored(); k0.s.clearSave(); k0.f.remove(); frames.delete(k0.f);
+    localStorage.setItem(KEY, JSON.stringify(velho));
+    check('versão antiga lê os mesmos níveis e grava', gravou && velho.money === 12355 && velho.nv.carga === 4 && velho.nv.velocidade === 2 && velho.nv.pesca === 3 && velho.destinos.geleira.nv.carga === 10, { money: velho.money, nv: velho.nv });
+    j = await abrir(); j.s.save(); d = stored(); S = await j.mod('village');
+    check('depois dela, a nova não converte de novo nem perde', foto({ ...d, money: d.money - 10 }) === f1 && S.totalStars() === estrelas, { money: d.money, nv: d.nv });
+  } else console.warn('test-save: caso da versão antiga pulado (copie o código publicado antes para /_antes/ para rodá-lo)');
+
+  // visitar cada destino antigo: níveis, nada trancado, pago preservado
+  for (const [key, niveis] of [['geleira', null], ['italia', null], ['mexico', null], ['japao', null], ['brasil', null]]) {
+    j = await ir(j, key); U6 = await j.mod('upgrades'); d = j.s.snapshot();
+    const antes = DELE.destinos[key].nv, V6 = await j.mod('village');
+    const errados = Object.entries(antes).filter(([i, v]) => U6.def(i) && U6.lv(i) !== Math.ceil(v / V6.peso(i)));
+    check(`${key}: cada nível = ceil do antigo, nenhum nível ou estrela a menos`, !errados.length && U6.altura() >= soma(antes) && V6.totalStars() >= estrelas && j.g.config.upgrades.every(u => !U6.lv(u.id) || d.nv[u.id] >= antes[u.id]), { errados, a: U6.altura(), total: V6.totalStars() });
+    if (key === 'italia') check('pago pela metade num destino guardado: mantido (caixa) e (velocidade)', d.falta.velocidade?.[1] - d.falta.velocidade?.[0] === 500 && d.falta.caixa?.[1] - d.falta.caixa?.[0] === 600 && d.money === 4000, { falta: d.falta, money: d.money });
+  }
+  check('dinheiro de cada destino preservado', stored().destinos.geleira.money === 1000 && stored().destinos.aurora.money === 12355, stored().destinos.aurora.money);
+  await fechar(j);
+
+  // ---- 24. direito de viajar: 48 níveis ou a altura 60 ----
+  const caso = async nv => { put(base({ pais: 'geleira', village: 0, stars: 0, destinos: {}, falta: {}, nv })); j = await abrir(); const V7 = await j.mod('village'), r = [j.g.state.niveis, j.g.state.buys, V7.canMove(j.g.state)]; await fechar(j); return r; };
+  const c47 = await caso(niv(47, 0)), c48 = await caso(niv(48, 0)), c60 = await caso({ carga: 10, velocidade: 10, caixa: 10, carregador: 10, lenhador: 10, pesca: 10 }), c59 = await caso({ carga: 10, velocidade: 10, caixa: 10, carregador: 10, lenhador: 10, pesca: 9 });
+  check('viagem: 48 níveis, ou altura 60 de quem já podia', !c47[2] && c48[2] && c60[0] === 35 && c60[2] && !c59[2], { c47, c48, c60, c59 });
+
+  const frente = { pais: 'brasil', giro: 0, village: 1, money: 0, totalEarned: 1, level: 1, nv: { carga: 10, velocidade: 10, caixa: 10, carregador: 10, lenhador: 10, pesca: 10 } };
+  put(base({ pais: 'geleira', village: 0, falta: {}, destinos: { brasil: frente } })); j = await abrir();
+  check('destino guardado mais adiante que já liberava a viagem continua liberando', (await j.mod('village')).canMove(j.g.state));
+  await fechar(j);
+
+  // ---- 25. textos: totem e cartão com x/5, registro com o nível novo ----
+  put(base({ nv: { carga: 6 }, falta: {} })); j = await abrir(); U5 = await j.mod('upgrades');
+  U5.raise(j.g.state, 'velocidade');
+  j.g.state.emit('padBought', { id: 'carga', lv: 4, max: false, label: 'MOCHILA', pos: j.g.config.padSlots[5], unlock: [] });
+  const L5 = await j.mod('log'), texto = L5.text();
+  check('relatório mostra o nível novo e guarda na escala antiga', texto.includes('MOCHILA Nv4') && !texto.includes('MOCHILA Nv8') && j.s.snapshot().reg.e.some(e => e[0] === 'carga:8') && texto.includes('Níveis comprados: 4 (viajar: 48)'), texto.slice(0, 900));
+  j.g.player.group.position.set(j.g.config.padSlots[5].x, 0, j.g.config.padSlots[5].z + 1.2); passos(j, 0.2);
+  check('cartão da melhoria com x/5', /MOCHILA · Nv 3→4/.test(j.w.document.getElementById('melhoria').textContent), j.w.document.getElementById('melhoria').textContent);
   await fechar(j);
 }
 

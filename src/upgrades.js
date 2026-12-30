@@ -1,5 +1,5 @@
 import { config } from './config.js';
-import { village, look, perk, costRange, maxLv, recount } from './village.js';
+import { village, look, perk, costRange, maxLv, recount, peso, nivel } from './village.js';
 export { maxLv };
 
 // Níveis das melhorias (config.upgrades). Os números do jogo são sempre recalculados a partir dos níveis (apply),
@@ -15,7 +15,9 @@ export const maxed = d => lv(d.id) >= maxLv(d);
 /** não há o que comprar nela: com a esteira de servir o atendente já fica na barraca */
 const moot = d => d.id === 'atendente' && lv('servir') > 0;
 export const allMaxed = () => config.upgrades.every(d => maxed(d) || moot(d));
-export const buys = () => config.upgrades.reduce((a, d) => a + lv(d.id), 0);
+export const niveis = () => config.upgrades.reduce((a, d) => a + lv(d.id), 0);
+/** níveis na escala antiga (um nível de 5 conta 2): é o que mede o ritmo do jogo */
+export const altura = () => config.upgrades.reduce((a, d) => a + lv(d.id) * peso(d), 0);
 
 const nice = v => { const p = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1); return Math.round(v / p) * p; };
 /** ritmo: cada nível comprado encarece todas as melhorias, para uma bolada não comprar uma dúzia de uma vez */
@@ -26,19 +28,25 @@ export function pace(n) {
   const [a, va] = P[i], [b, vb] = P[i + 1];
   return va * (vb / va) ** ((n - a) / (b - a));
 }
-/** preço do próximo nível com `n` níveis já comprados (vilas seguintes cobram mais, pouco no começo e muito no fim) */
-export function cost(d, level = lv(d.id), n = buys()) {
-  const base = (d.costs ? d.costs[Math.min(level, d.costs.length - 1)] : d.base * config.upgradeGrowth ** level) * pace(n);
-  const [a, b] = costRange();
-  return nice(base * (a + (b - a) * Math.min(1, level / Math.max(1, maxLv(d) - 1))));
+/** preço do próximo nível na altura `n` (vilas seguintes cobram mais, pouco no começo e muito no fim).
+ *  Nível que vale 2 custa os dois antigos somados, um depois do outro. */
+export function cost(d, level = lv(d.id), n = altura()) {
+  const w = peso(d), top = maxLv(d) * w, [a, b] = costRange();
+  let total = 0;
+  for (let i = 0; i < w; i++) {
+    const L = level * w + i;
+    const base = (d.costs ? d.costs[Math.min(L, d.costs.length - 1)] : d.base * config.upgradeGrowth ** L) * pace(n + i);
+    total += nice(base * (a + (b - a) * Math.min(1, L / Math.max(1, top - 1))));
+  }
+  return total;
 }
 
 /** o que falta para comprar o próximo nível: { short, long } ou null */
 export function lock(d) {
   if (moot(d)) return { short: 'JÁ TEM ESTEIRA', long: 'A esteira de servir já leva a comida: o atendente fica na barraca operando.' };
-  for (const [id, n] of d.need?.[lv(d.id) + 1] ?? []) {
-    if (id === 'buys') {
-      if (buys() < n) return { short: `${n} NÍVEIS`, long: `Compre ${n} níveis no total (você tem ${buys()}).` };
+  for (const [id, n, alt] of d.need?.[lv(d.id) + 1] ?? []) {
+    if (id === 'buys') {   // o que vier primeiro, níveis ou altura: nada do que já abriu volta a trancar
+      if (niveis() < n && altura() < alt) return { short: `${n} NÍVEIS`, long: `Compre ${n} níveis no total (você tem ${niveis()}).` };
     } else if (lv(id) < n) return { short: `${def(id).label} Nv${n}`, long: `Precisa de ${def(id).label} nível ${n}.` };
   }
   return null;
@@ -65,7 +73,8 @@ export function apply(state) {
   state.registerLv = lv('caixa');
   state.chefCount = 1 + lv('chef2');
   config.rawLimit = Math.max(BASE.rawLimit, config.chef.batch * state.chefCount * 2);
-  state.buys = buys();
+  state.niveis = niveis();
+  state.buys = altura();
   state.band = bandAt(state.buys);
   config.maxQueue = at('clientes', 'queue');
   config.customerSpawnInterval = BASE.spawn / (at('clientes', 'rate') * config.demand.bands[state.band].rate);
@@ -76,7 +85,7 @@ export function apply(state) {
   config.crowds[2].active = lv('fila') >= 1;
   config.crowds[3].active = lv('fila') >= 2;
   state.unlocked = flags();
-  recount(levels);   // estrelas dos níveis (só contam em destino deixado para trás)
+  recount(snapshot().nv);   // estrelas dos níveis (só contam em destino deixado para trás)
 }
 
 // nomes que os outros sistemas usam para saber o que já existe na cena
@@ -100,9 +109,10 @@ export function raise(state, id) {
   return Object.keys(state.unlocked).filter(k => !before[k]);
 }
 
-export const snapshot = () => ({ nv: { ...levels }, extra });
+/** nv vai para o save na escala antiga (village.nivel explica) */
+export const snapshot = () => ({ nv: Object.fromEntries(Object.entries(levels).map(([id, n]) => [id, n * peso(id)])), extra });
 export function restore(nv, mul) {
-  for (const d of config.upgrades) levels[d.id] = Math.min(maxLv(d), Math.max(0, Math.floor(nv?.[d.id]) || 0));
+  for (const d of config.upgrades) levels[d.id] = nivel(d, nv?.[d.id]);
   extra = Number.isFinite(mul) && mul > 1 ? mul : 1;
 }
 
@@ -121,8 +131,8 @@ export function migrate(d) {
   const price = (has.has('price') ? 1.5 : 1) * 1.08 ** n('r_price');
   const priceLv = atLeast('preco', 'mul', price);
   const nv = {
-    carga: atLeast('carga', 'carry', 10 + (has.has('carry') ? 6 : 0) + 2 * n('r_carry')),
-    velocidade: atLeast('velocidade', 'speed', (has.has('speed') ? 1.2 : 1) * 1.05 ** n('r_speed')),
+    carga: peso('carga') * atLeast('carga', 'carry', 10 + (has.has('carry') ? 6 : 0) + 2 * n('r_carry')),
+    velocidade: peso('velocidade') * atLeast('velocidade', 'speed', (has.has('speed') ? 1.2 : 1) * 1.05 ** n('r_speed')),
     pesca: atLeast('pesca', 'regen', (has.has('pesca') ? 2 : 1) * (has.has('pesca2') ? 1.6 : 1)),
     forno: has.has('oven') ? Math.max(1, reach('forno', 'cook', x => x <= 0.77 * 0.9 ** n('r_oven') + 1e-9), atLeast('forno', 'wood', 14 + 2 * n('r_oven'))) : 0,
     preco: priceLv,

@@ -24,7 +24,7 @@ const nice = v => { const p = Math.pow(10, Math.max(0, Math.floor(Math.log10(v))
 export const goalText = g => R.goals.types[g.type].text.replace('{n}', g.need).replace('{s}', g.need > 1 ? 's' : '');
 
 function newGoal(avoid) {
-  const left = config.upgrades.reduce((a, d) => a + maxLv(d), 0) - state.buys;   // não pede mais melhorias do que existem
+  const left = config.upgrades.reduce((a, d) => a + maxLv(d), 0) - state.niveis;   // não pede mais melhorias do que existem
   const pool = Object.keys(R.goals.types).filter(t => !avoid.includes(t) && (t !== 'upgrade' || goalNeed(t) <= left));
   const type = pool[Math.floor(Math.random() * pool.length)];
   return { type, need: goalNeed(type), have: 0 };

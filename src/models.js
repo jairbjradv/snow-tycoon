@@ -1426,7 +1426,7 @@ export function joinConveyor(a, b) {
 
 /** Ladrilho redondo de gelo no chão, com ícone, número e rótulo.
  *  style 'blue' | 'gray' (compra) | 'red' | 'locked' | 'max' (setStyle troca depois).
- *  set({ style, sub, text, coin }): ladrilho de melhoria, com a linha "Nv x/10"; só redesenha quando muda.
+ *  set({ style, sub, text, coin }): ladrilho de melhoria, com a linha "Nv x/máx"; só redesenha quando muda.
  *  Devolve { group, size, setText, setStyle, set }. */
 export function makePad(icon, text = '', style = 'blue', size = 2.2, label = '') {
   const S = 256, cv = canvas(S), g = cv.getContext('2d');

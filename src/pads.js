@@ -69,8 +69,11 @@ export function restore(d) {
   for (const p of pads) {
     p.lv = -1; sync(p);
     const [left, cost] = d.falta?.[p.def.id] ?? [];
-    // o que já foi pago continua pago, mesmo se o preço mudou
-    if (cost > left && left > 0) { p.paid = cost - left; sync(p); }
+    // o que já foi pago continua pago, mesmo se o preço mudou; se o nível arredondou até o máximo, volta para o bolso
+    if (cost > left && left > 0) {
+      if (up.maxed(p.def)) out.refund += cost - left;
+      else { p.paid = cost - left; sync(p); }
+    }
     draw(p);
   }
   for (const id of Object.keys(st.unlocked)) st.emit('padRestored', { id });

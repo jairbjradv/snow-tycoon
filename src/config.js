@@ -281,16 +281,19 @@ export const config = {
   padSlots: Array.from({ length: 15 }, (_, i) => ({ x: -16.5 + i * 33 / 14, z: -24.15 })),
 
   // Preço do nível L -> L+1 = base * upgradeGrowth^L (ou costs[L]). As tabelas têm o valor do nível 0 até o máximo.
-  // need[n] = o que falta para poder comprar o nível n: ['buys', total de níveis] ou [id, nível de outra melhoria]
+  // peso: 2 = melhoria de 5 níveis; cada um vale 2 dos antigos (efeito do antigo 2k, preço = os dois somados). "Altura" é o
+  // total de níveis na escala antiga (cada um conta `peso`): manda no ritmo (preços, demanda) e é o que o save guarda.
+  // need[n] = o que falta para poder comprar o nível n: ['buys', total de níveis, altura] (vale o que vier primeiro) ou
+  // [id, nível de outra melhoria]
   upgradeGrowth: 1.35,    // preço do nível seguinte de uma mesma melhoria
-  // ritmo: multiplicador de TODOS os preços pelo total de níveis comprados [níveis, x] (interpolado; além do último, segue a curva)
+  // ritmo: multiplicador de TODOS os preços pelo total de níveis comprados [altura, x] (interpolado; além do último, segue a curva)
   pace: [[0, 1.6], [2, 3], [6, 4.2], [12, 4.9], [24, 6.2], [36, 7.2], [48, 9], [60, 13], [72, 21], [90, 32]],
   upgrades: [
     { id: 'carga', slot: 5, icon: 'stack', label: 'MOCHILA', does: 'VOCÊ LEVA MAIS', base: 140,
-      carry: [10, 13, 16, 18, 20, 22, 24, 26, 28, 30, 33], interval: [0.15, 0.138, 0.127, 0.117, 0.108, 0.1, 0.092, 0.085, 0.078, 0.072, 0.066],
+      peso: 2, carry: [10, 16, 20, 24, 28, 33], interval: [0.15, 0.127, 0.108, 0.092, 0.078, 0.066],
       text: (u, n) => `Leva ${u.carry[n]} nas costas e pega mais depressa.` },
     { id: 'velocidade', slot: 6, icon: 'chevron', label: 'VELOCIDADE', does: 'VOCÊ CORRE MAIS', base: 190,
-      speed: [1, 1.08, 1.15, 1.21, 1.27, 1.33, 1.39, 1.45, 1.5, 1.55, 1.62],
+      peso: 2, speed: [1, 1.15, 1.27, 1.39, 1.5, 1.62],
       text: (u, n) => `Você anda ${Math.round((u.speed[n] - 1) * 100)}% mais rápido.` },
     { id: 'pesca', slot: 4, icon: 'rod', label: 'ISCA', does: 'MAIS PEIXE NO BURACO', base: 160,
       regen: [1, 1.4, 1.85, 2.35, 2.9, 3.5, 4.2, 5, 5.9, 6.9, 8], stock: [24, 30, 36, 42, 48, 54, 60, 66, 72, 76, 80],
@@ -307,7 +310,7 @@ export const config = {
       text: (u, n) => `Cada venda vale ${Math.round((u.mul[n] - 1) * 100)}% a mais.` },
     // intervals: s entre coletas em cada nível (índice 0 = nível 1)
     { id: 'caixa', slot: 9, icon: 'register', label: 'CAIXA', does: 'PEGA MOEDAS SOZINHO', base: 450,
-      intervals: [10, 8.5, 7, 5.8, 5, 4.2, 3.5, 2.9, 2.4, 2], need: { 1: [['buys', 6]] },
+      peso: 2, intervals: [8.5, 5.8, 4.2, 2.9, 2], need: { 1: [['buys', 5, 6]] },
       text: (u, n) => `Recolhe os baús sozinha a cada ${dec(u.intervals[n - 1])} s.` },
     { id: 'chef2', slot: 11, icon: 'chef', label: '2º CHEF', does: 'MAIS UM COZINHEIRO', costs: [700], need: { 1: [['forno', 3]] },
       text: () => 'Mais um cozinheiro: dobra o preparo.' },
@@ -315,19 +318,19 @@ export const config = {
     { id: 'pescador', slot: 2, icon: 'rod', label: 'PESCADOR', does: 'ENCHE O BURACO', base: 500, need: { 1: [['pesca', 2]] },
       add: [0, 0.4, 0.6, 0.8, 1.05, 1.3, 1.6, 1.9, 2.25, 2.6, 3],
       text: (u, n) => `${n === 1 ? 'Contrata uma lontra: ' : ''}+${dec(u.add[n])} peixes por segundo no buraco. Não leva peixe até você.` },
-    { id: 'carregador', slot: 1, icon: 'helper', label: 'CARREGADOR', does: 'LEVA PEIXE À BANCADA', base: 700, need: { 1: [['buys', 10]] },
-      count: [0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2], cap: [0, 4, 5, 6, 7, 8, 8, 9, 10, 11, 12], speed: [0, 3.4, 3.6, 3.9, 4.2, 4.6, 5.1, 5.4, 5.7, 6, 6.4],
-      text: (u, n) => (n === 1 ? `Contrata: leva o peixe cru, ${u.cap[1]} por viagem.` : n === 6 ? 'Entra o 2º carregador!' : `${u.cap[n]} peixes por viagem e passo mais rápido.`) },
+    { id: 'carregador', slot: 1, icon: 'helper', label: 'CARREGADOR', does: 'LEVA PEIXE À BANCADA', base: 700, need: { 1: [['buys', 8, 10]] },
+      peso: 2, count: [0, 1, 1, 2, 2, 2], cap: [0, 5, 7, 8, 10, 12], speed: [0, 3.6, 4.2, 5.1, 5.7, 6.4],
+      text: (u, n) => (n === 1 ? `Contrata: leva o peixe cru, ${u.cap[1]} por viagem.` : n === 3 ? 'Entra o 2º carregador!' : `${u.cap[n]} peixes por viagem e passo mais rápido.`) },
     { id: 'lenhador', slot: 10, icon: 'helper', label: 'LENHADOR', does: 'BUSCA LENHA SOZINHO', base: 400, need: { 1: [['forno', 1]] },
-      cap: [0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14], speed: [0, 3.2, 3.5, 3.8, 4.1, 4.4, 4.7, 5, 5.3, 5.6, 6],
+      peso: 2, cap: [0, 5, 7, 9, 11, 14], speed: [0, 3.5, 4.1, 4.7, 5.3, 6],
       text: (u, n) => `${n === 1 ? 'Contrata: ' : ''}leva ${u.cap[n]} toras por viagem ao forno.` },
-    { id: 'esteira', slot: 12, icon: 'belt', label: 'ESTEIRA', does: 'PEIXE CRU VAI SOZINHO', costs: [350, 900], need: { 1: [['buys', 4]], 2: [['buys', 22]] },
+    { id: 'esteira', slot: 12, icon: 'belt', label: 'ESTEIRA', does: 'PEIXE CRU VAI SOZINHO', costs: [350, 900], need: { 1: [['buys', 3, 4]], 2: [['buys', 17, 22]] },
       text: (u, n) => (n === 1 ? 'O peixe cru vai sozinho ao chef.' : 'Esteira de peixe cru mais de 2x mais rápida.') },
 
-    { id: 'servir', slot: 13, icon: 'belt', label: 'SERVIR', does: 'COMIDA VAI PRA BARRACA', costs: [700, 1500], need: { 1: [['buys', 28]], 2: [['buys', 36]] },
+    { id: 'servir', slot: 13, icon: 'belt', label: 'SERVIR', does: 'COMIDA VAI PRA BARRACA', costs: [700, 1500], need: { 1: [['buys', 22, 28]], 2: [['buys', 28, 36]] },
       text: (u, n) => (n === 1 ? 'O cozido vai sozinho às barracas.' : 'Esteiras de servir 2x mais rápidas.') },
     // cap/speed por nível; com a esteira de servir ele fica na barraca (upgrades.lock não deixa comprar à toa)
-    { id: 'atendente', slot: 14, icon: 'helper', label: 'ATENDENTE', does: 'SERVE ATÉ A ESTEIRA', costs: [500, 1200], need: { 1: [['buys', 8]], 2: [['buys', 28]] },
+    { id: 'atendente', slot: 14, icon: 'helper', label: 'ATENDENTE', does: 'SERVE ATÉ A ESTEIRA', costs: [500, 1200], need: { 1: [['buys', 6, 8]], 2: [['buys', 22, 28]] },
       cap: [0, 3, 6], speed: [0, 3.4, 4.8],
       text: (u, n) => `${n === 1 ? `O bicho de cada barraca busca a comida na mesa pronta, ${u.cap[1]} por viagem.` : `${u.cap[n]} por viagem e passo mais rápido.`} Até chegar a esteira de SERVIR.` },
     { id: 'fila', slot: 0, icon: 'x', label: 'NOVA FILA', does: 'ABRE OUTRA FILA', costs: [650, 1700], need: { 1: [['clientes', 2]], 2: [['clientes', 5]] },
@@ -351,7 +354,7 @@ export const config = {
     ],
   },
 
-  // ---- Demanda: cresce com o que se compra (total de níveis), nunca com o tempo ----
+  // ---- Demanda: cresce com o que se compra (altura), nunca com o tempo ----
   // rate x chegada de clientes; orders = pesos de pedidos de [1, 2, 3 peixes]
   demand: {
     bands: [
@@ -364,10 +367,11 @@ export const config = {
     queueCap: 10,         // teto de clientes por fila: a fila nunca vira um amontoado
     tip: 'A fama cresceu! Chegam mais clientes e os pedidos aumentam.',
   },
-  // viajar: total de níveis comprados no destino mais adiante (a caixa e o resto contam igual).
+  // viajar: total de níveis comprados no destino mais adiante (a caixa e o resto contam igual), ou a altura antiga (`altura`),
+  // o que vier primeiro: quem já podia viajar continua podendo.
   // away: destino deixado com ajudantes junta `factor` da renda que tinha, por tempo real, no máximo por maxSeconds
   // (10% por até 2 h = no máximo 12 min de renda jogando, por destino); entra no caixa dele na volta
-  travel: { levels: 60, away: { factor: 0.1, maxSeconds: 7200 } },
+  travel: { levels: 48, altura: 60, away: { factor: 0.1, maxSeconds: 7200 } },
 
   // ---- Viagem (village.js): com todos os ladrilhos comprados viaja-se ao próximo destino; depois do último repete mais caro ----
   // world/scarves substituem o visual; price = multiplicador de venda; cook x cookTime; wood x lenha por fornada; spoil = novos limites
@@ -453,8 +457,9 @@ export const config = {
     starEvery: 50000,                // estrelas = renda da vila / (starEvery x custo médio da vila)
     priceStar: 0.08,                // +8% de preço por estrela
     speedStar: 0.015, speedMax: 0.6,   // +1,5% de velocidade (você e ajudantes), até +60%
-    // destino deixado para trás (antes do mais adiantado): 1 estrela a cada `every` níveis acima de `from`, +`full` com tudo comprado
-    levelStars: { from: 60, every: 10, full: 2 },
+    // destino deixado para trás (antes do mais adiantado): 1 estrela a cada `every` níveis acima de `from`, +`full` com tudo comprado.
+    // `altura` é a regra antiga, na escala antiga: vale a que der mais (ninguém perde estrela)
+    levelStars: { from: 48, every: 8, altura: { from: 60, every: 10 }, full: 2 },
   },
 
   // chefs descansam quando a plataforma COZIDO chega a spoil.limit e todas as barracas abertas estão em `tray`

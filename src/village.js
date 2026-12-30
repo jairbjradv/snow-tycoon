@@ -12,6 +12,17 @@ export const maxLv = d => d.costs?.length ?? (d.intervals?.length ?? (d.carry ??
 export const look = (id = village.id) => V.list.find(v => v.id === id) ?? V.list[0];
 
 const int = v => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+/** quanto um nível desta melhoria vale na escala antiga (config.upgrades: peso) */
+export const peso = d => (typeof d === 'string' ? UPGRADES.find(u => u.id === d) : d)?.peso ?? 1;
+/** nível a partir do número do save, que é guardado na escala antiga (assim uma versão velha em cache lê e regrava sem
+ *  perda, e não há conversão que rode duas vezes); ímpar arredonda a favor do jogador */
+export const nivel = (d, v) => Math.min(maxLv(d), Math.ceil(int(v) / peso(d)));
+/** { niveis, altura } de um destino guardado */
+export function progresso(nv) {
+  let niveis = 0, altura = 0;
+  for (const d of UPGRADES) { const n = nivel(d, nv?.[d.id]); niveis += n; altura += n * peso(d); }
+  return { niveis, altura };
+}
 const asked = new URLSearchParams(location.search).get('pais');
 export const preview = V.list.some(v => v.country && v.id === asked) ? asked : null;
 
@@ -81,16 +92,16 @@ export const nextStars = state => {
 };
 /** estrelas dos níveis `nv` do destino `id`; left = níveis que faltam para a próxima (0 = não há mais), full = ela vem de comprar tudo */
 export function levelStars(id, nv) {
-  const R = P.levelStars;
-  let total = 0, missing = 0;   // missing: o que falta para ter tudo (o atendente não entra: com a esteira de servir ele não é vendido)
+  const R = P.levelStars, A = R.altura;
+  let total = 0, alt = 0, missing = 0;   // missing: o que falta para ter tudo (o atendente não entra: com a esteira de servir ele não é vendido)
   for (const d of UPGRADES) {
     if (d.id === 'lenhador' && look(id).lenha === 'nunca') continue;
-    const n = Math.min(maxLv(d), int(nv?.[d.id]));
-    total += n;
+    const n = nivel(d, nv?.[d.id]);
+    total += n; alt += n * peso(d);
     if (d.id !== 'atendente') missing += maxLv(d) - n;
   }
-  const tiers = Math.floor(Math.max(0, total - R.from) / R.every);
-  const toTier = R.from + (tiers + 1) * R.every - total;
+  const tiers = Math.max(0, Math.floor((total - R.from) / R.every), Math.floor((alt - A.from) / A.every));
+  const toTier = Math.min(R.from + (tiers + 1) * R.every - total, A.from + (tiers + 1) * A.every - alt);
   return { stars: tiers + (missing ? 0 : R.full), left: Math.min(toTier, missing), full: missing <= toTier };
 }
 /** posição do destino mais adiante da viagem */
@@ -134,15 +145,16 @@ export function pay(state, id) {
   if (village.paid[id] >= price) { village.owned.push(id); state.emit('countryPaid', { id }); }
   return hit;
 }
-/** níveis comprados no destino mais adiante */
-export const moveBuys = state => {
+const furthest = state => {
   const a = ahead();
-  return a ? Object.values(a.nv ?? {}).reduce((s, v) => s + int(v), 0) : state.buys;
+  return a ? progresso(a.nv) : { niveis: state.niveis, altura: state.buys };
 };
-/** níveis suficientes para seguir viagem (ou save antigo que já podia) */
+/** níveis comprados no destino mais adiante */
+export const moveBuys = state => furthest(state).niveis;
+/** níveis (ou altura antiga) suficientes para seguir viagem, ou save antigo que já podia */
 export const canMove = state => {
-  const a = ahead();
-  return !!(a ? a.livre : village.free) || moveBuys(state) >= config.travel.levels;
+  const a = ahead(), p = furthest(state), T = config.travel;
+  return !!(a ? a.livre : village.free) || p.niveis >= T.levels || p.altura >= T.altura;
 };
 /** moedas que os ajudantes de um destino juntaram desde que ele foi deixado (relógio voltado = 0) */
 export function waiting(r, now = Date.now()) {

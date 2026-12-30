@@ -17,7 +17,8 @@ export const state = {
   chefCount: 1,
   registerLv: 0,      // nível da caixa registradora (0 = sem caixa)
   unlocked: {},       // o que já existe (upgrades.js)
-  buys: 0,            // total de níveis comprados
+  buys: 0,            // altura: níveis na escala antiga (um de 5 conta 2); mede o ritmo
+  niveis: 0,          // total de níveis comprados (o que o jogador vê)
   band: 0,            // faixa de demanda
   regenMul: 1,        // multiplica a recarga do tanque
   level: 1,           // nível do restaurante (level.js)

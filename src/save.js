@@ -196,6 +196,8 @@ export function init(c) {
   const d = read();
   let ok = !!d;
   if (!preview) try { last = localStorage.getItem(S.key); } catch (e) { /* sem storage */ }
+  // cópia do save como estava antes das melhorias de 5 níveis: gravada uma vez só, nunca por cima
+  if (d && last) try { if (localStorage.getItem(S.key + '.antes5') === null) localStorage.setItem(S.key + '.antes5', last); } catch (e) { /* sem espaço */ }
   if (d) try { restore(d); c.loaded = true; } catch (e) { ok = false; console.error(e); }
   // save que não abre (cortado, de versão futura): guarda o original antes que o autosave escreva por cima
   if (last && !ok) try { localStorage.setItem(S.key + '.bak', last); } catch (e) { /* sem espaço */ }
