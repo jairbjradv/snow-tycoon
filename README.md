@@ -6,7 +6,7 @@ Idle tycoon de um restaurante de peixe no gelo, em HTML5 + three.js, mobile-firs
 Sob a aurora, um pinguim pescador de gorro e cachecol toca o restaurante. Morsas de avental e bigodão cozinham em fornos-iglu; lontras ajudam a pescar, carregar e buscar lenha.
 Na fila há pinguins, focas e ursos, cada fila com a sua cor de cachecol; o cliente VIP é um urso de coroa dourada.
 O peixe vem de um buraco de pesca redondo no gelo, é vendido em barracas de toldo listrado e rende moedas douradas. Em volta: chão de gelo com neve, mureta de pedra, pinheiros, cristais e iglus.
-A música ("Passo de gelo") é uma melodia própria tocada por WebAudio.
+Cada destino tem música e efeitos próprios, tocados por WebAudio (o tema da Geleira é "Passo de gelo").
 
 ## Como rodar
 No PC (módulos ES não funcionam por `file://`), dentro desta pasta:
@@ -20,7 +20,7 @@ No celular: PC e celular na mesma rede Wi-Fi; descubra o IP do PC (`ipconfig`, e
 - Celular: arraste na tela (joystick virtual aparece onde tocar). PC: WASD ou setas.
 
 ## Cadeia do jogo
-Buraco de pesca → ladrilho CRU → chef (fogueira/forno-iglu) → ladrilho COZIDO → barraca → clientes pagam → moedas no chão → pilha nas costas → pagar as melhorias na fila de mestres junto à cerca de cima.
+Buraco de pesca → ladrilho CRU → chef (fogueira/forno-iglu) → ladrilho COZIDO → barraca → clientes pagam → moedas no baú da barraca → encostar recolhe para as costas (a CAIXA recolhe sozinha) → pagar as melhorias na fila de mestres junto à cerca de cima.
 
 ## Melhorias (`config.upgrades`, `src/upgrades.js`)
 - Cada melhoria tem o seu mestre, um bicho em fila junto à cerca de cima, com o nome sobre a cabeça, um totem que enche com o que já foi pago e, no chão à frente, um tapete com ícone e a frase do efeito (`does` em `config.upgrades`) (`makeUpgradeField` em `models.js`): foca da carga, lebre da velocidade, pelicano da pesca, boi-almiscarado do fogão, papagaio-do-mar dos clientes, raposa do preço, coruja da caixa, morsa do 2º chef, lontras, castor, toupeira, pinguim garçom e rena. Bloqueado fica cinza; comemora na compra e acena com o jogador perto. A fila inteira são 5 draw calls (bichos, totens, colunas, placas e tapetes).
@@ -82,7 +82,8 @@ filas (`crowds`), custo/efeito das melhorias (`upgrades`), chuva final (`rain`),
 - Antes de cada commit: `python versionar.py` (versiona os módulos no `index.html` para o celular não misturar arquivos em cache e refaz a CSP: mudar um `<script>` do `index.html` sem rodar isto bloqueia o jogo)
 - Ranking online: ligado, entrada opcional com nome automático (`src/ranking.js`, `config.ranking.remote`, `docs/ranking-online.md`); aviso em `privacidade.html`
 
-## Pendências conhecidas (bot: 1ª compra ~45 s, 60 níveis ~50 min; jogador estimado ~65–70 min; até ~115 draws)
-- Sem tela de fim além da chuva de moedas. Save não guarda a pilha carregada nas costas nem moedas no chão.
+## Pendências conhecidas
+- Desempenho no pior caso (tudo no máximo) precisa ser medido de novo; a meta é até 150 draw calls.
+- Sem tela de fim além da chuva de moedas. Save não guarda o que está nas costas (peixe, colheitas e lenha).
 - Filas são InstancedMesh simples (sem animação de braços); a passagem da mureta é só visual.
 - FPS real em celular não medido.
