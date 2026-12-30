@@ -15,6 +15,11 @@
 <link rel="apple-touch-icon" href="icons/icone-180.png">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1638; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font-family: system-ui, sans-serif; }
+  /* ícone da tela de início no iOS: com a barra de status translúcida, a página abre uma barra de status mais curta e
+     sobra uma faixa escura embaixo; 100vh na raiz faz a área voltar à tela toda. -webkit-touch-callout só existe no iOS */
+  @supports (-webkit-touch-callout: none) {
+    @media (display-mode: standalone), (display-mode: fullscreen) { html, body { height: 100vh; } }
+  }
   canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   #hud { position: fixed; inset: 0; pointer-events: none; }
 </style>
