@@ -217,27 +217,27 @@ export const config = {
   },
 
   // ---- Multidões (cada uma com bandeja, fila serpentina e zona de notas no chão) ----
-  // queue: origem do slot 0 (a 2,5 do centro da barraca: folga visível até o balcão), dx/dz = sentido ao longo da coluna, sx/sz = passo entre colunas; exit: caminho de saída até fora do portão
+  // queue: origem do slot 0 (3,4 abaixo do centro da barraca: de frente para o balcão, com um corpo de folga), dx/dz = sentido ao longo da coluna, sx/sz = passo entre colunas; exit: caminho de saída até fora do portão
   crowds: [
     { id: 'blue', palette: 0, active: true,
       tray: { x: 5.3, z: -9, radius: 1.5, displayMax: 12 },
-      queue: { x: 7.8, z: -9, dx: 0, dz: 1, sx: 1, sz: 0, perCol: 10, cols: 3 },
-      exit: [{ x: 7.6, z: -10.2 }, { x: 10.6, z: -10.2 }, { x: 11.2, z: 10 }, { x: 11, z: 14 }],
+      queue: { x: 5.3, z: -5.6, dx: 0, dz: 1, sx: 1, sz: 0, perCol: 10, cols: 3 },
+      exit: [{ x: 7.3, z: -5.2 }, { x: 7.3, z: 6 }, { x: 10.8, z: 9 }, { x: 11, z: 14 }],
       spawn: { x: 11, z: 14 }, cash: { x: 3.3, z: -6.6 } },
     { id: 'yellow', palette: 1, active: true,
       tray: { x: -2.5, z: -3.5, radius: 1.5, displayMax: 12 },
-      queue: { x: -5, z: -3.5, dx: 0, dz: 1, sx: -1, sz: 0, perCol: 10, cols: 3 },
-      exit: [{ x: -3.4, z: -2.6 }, { x: -3.4, z: 10 }, { x: -5.5, z: 14 }],
+      queue: { x: -2.5, z: -0.1, dx: 0, dz: 1, sx: -1, sz: 0, perCol: 10, cols: 3 },
+      exit: [{ x: -4.3, z: -0.4 }, { x: -4.3, z: 10 }, { x: -5.5, z: 14 }],
       spawn: { x: -5.5, z: 14 }, cash: { x: -0.4, z: -1.3 } },
     { id: 'red', palette: 2, active: false,   // abre com o pad 'expand'
       tray: { x: 9.2, z: -16.5, radius: 1.5, displayMax: 12 },
-      queue: { x: 11.7, z: -16.5, dx: 1, dz: 0, sx: 0, sz: -1, perCol: 7, cols: 3 },
-      exit: [{ x: 11, z: -15.2 }, { x: 17.6, z: -15.2 }, { x: 19.8, z: -16 }],
+      queue: { x: 9.2, z: -13.1, dx: 0, dz: 1, sx: 1, sz: 0, perCol: 10, cols: 3 },
+      exit: [{ x: 11.2, z: -14.2 }, { x: 17.6, z: -15.2 }, { x: 19.8, z: -16 }],
       spawn: { x: 19.5, z: -16.5 }, cash: { x: 4.8, z: -14.5 } },   // fora da esteira de servir (x=6,2)
     { id: 'moss', palette: 3, active: false,   // abre com o pad 'expand2' (oeste, entra pela cerca oeste)
       tray: { x: -6.8, z: -5.4, radius: 1.5, displayMax: 12 },
-      queue: { x: -9.3, z: -4.4, dx: -1, dz: 0, sx: 0, sz: 1, perCol: 9, cols: 3 },   // ao sul do tanque (não cobre a frente)
-      exit: [{ x: -7.9, z: -4.2 }, { x: -7.9, z: -0.9 }, { x: -17, z: -0.9 }, { x: -17.6, z: -5 }, { x: -19.8, z: -5.4 }],   // sai pelo sul
+      queue: { x: -6.8, z: -2, dx: 0, dz: 1, sx: -1, sz: 0, perCol: 10, cols: 3 },
+      exit: [{ x: -8.6, z: -2.8 }, { x: -17, z: -4.6 }, { x: -19.8, z: -5.4 }],   // sai pelo oeste
       spawn: { x: -19.8, z: -5.4 }, cash: { x: -6.6, z: -7.9 } },
   ],
   rowSpacing: 1.0, colSpacing: 1.15,
