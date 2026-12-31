@@ -286,6 +286,7 @@ export const config = {
   // need[n] = o que falta para poder comprar o nível n: ['buys', total de níveis, altura] (vale o que vier primeiro) ou
   // [id, nível de outra melhoria]
   upgradeGrowth: 1.35,    // preço do nível seguinte de uma mesma melhoria
+  paceFactor: 1.2,        // as de `peso` não encarecem as outras; nas outras, a altura das demais vale isto
   // ritmo: multiplicador de TODOS os preços pelo total de níveis comprados [altura, x] (interpolado; além do último, segue a curva)
   pace: [[0, 1.6], [2, 3], [6, 4.2], [12, 4.9], [24, 6.2], [36, 7.2], [48, 9], [60, 13], [72, 21], [90, 32]],
   upgrades: [

@@ -72,7 +72,11 @@ export function restore(d) {
     // o que já foi pago continua pago, mesmo se o preço mudou; se o nível arredondou até o máximo, volta para o bolso
     if (cost > left && left > 0) {
       if (up.maxed(p.def)) out.refund += cost - left;
-      else { p.paid = cost - left; sync(p); }
+      else {   // preço que caiu abaixo do já pago: a sobra volta para o bolso e fica faltando 1 moeda
+        p.paid = Math.min(cost - left, price(p) - 1);
+        out.refund += cost - left - p.paid;
+        sync(p);
+      }
     }
     draw(p);
   }

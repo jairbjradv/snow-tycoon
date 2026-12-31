@@ -19,6 +19,9 @@ export const niveis = () => config.upgrades.reduce((a, d) => a + lv(d.id), 0);
 /** níveis na escala antiga (um nível de 5 conta 2): é o que mede o ritmo do jogo */
 export const altura = () => config.upgrades.reduce((a, d) => a + lv(d.id) * peso(d), 0);
 
+/** a altura que encarece as outras compras: as de 5 níveis (`peso`) não contam */
+export const alturaPreco = () => config.paceFactor * config.upgrades.reduce((a, d) => a + (d.peso ? 0 : lv(d.id)), 0);
+
 const nice = v => { const p = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1); return Math.round(v / p) * p; };
 /** ritmo: cada nível comprado encarece todas as melhorias, para uma bolada não comprar uma dúzia de uma vez */
 export function pace(n) {
@@ -29,8 +32,9 @@ export function pace(n) {
   return va * (vb / va) ** ((n - a) / (b - a));
 }
 /** preço do próximo nível na altura `n` (vilas seguintes cobram mais, pouco no começo e muito no fim).
+ *  As de 5 níveis encarecem com tudo o que se comprou; as outras, só com as compras das outras.
  *  Nível que vale 2 custa os dois antigos somados, um depois do outro. */
-export function cost(d, level = lv(d.id), n = altura()) {
+export function cost(d, level = lv(d.id), n = d.peso ? altura() : alturaPreco()) {
   const w = peso(d), top = maxLv(d) * w, [a, b] = costRange();
   let total = 0;
   for (let i = 0; i < w; i++) {

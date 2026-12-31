@@ -470,6 +470,31 @@ async function rodar() {
   j.g.player.group.position.set(j.g.config.padSlots[5].x, 0, j.g.config.padSlots[5].z + 1.2); passos(j, 0.2);
   check('cartão da melhoria com x/5', /MOCHILA · Nv 3→4/.test(j.w.document.getElementById('melhoria').textContent), j.w.document.getElementById('melhoria').textContent);
   await fechar(j);
+
+  // ---- 26. as de 5 níveis não encarecem as outras; preço que caiu abaixo do já pago devolve a sobra ----
+  put(base({ money: 1000, village: 0, pais: 'geleira', destinos: {}, nv: { carga: 8, velocidade: 10, caixa: 10, carregador: 10, lenhador: 10, preco: 2, forno: 2 }, falta: { preco: [100, 5000], forno: [900, 1000], carga: [500, 900] } }));
+  j = await abrir(); let U8 = await j.mod('upgrades'); j.s.save(); d = stored();
+  const pago8 = (s, i) => (s.falta[i] ? s.falta[i][1] - s.falta[i][0] : 0);
+  const tudo8 = s => s.money + Object.keys(s.falta).reduce((a, i) => a + pago8(s, i), 0);   // bolso + pago pela metade
+  const preco8 = U8.cost(U8.def('preco'));
+  check('preço caiu abaixo do pago: sobra volta em moedas, falta 1, nível igual', preco8 < 4901 && d.falta.preco[0] === 1 && d.falta.preco[1] === preco8 && d.money === 1000 + 4900 - (preco8 - 1) && tudo8(d) === 6400 && d.nv.preco === 2, { preco8, money: d.money, falta: d.falta });
+  check('pagos abaixo do preço ficam iguais', pago8(d, 'forno') === 100 && pago8(d, 'carga') === 400, d.falta);
+  const nice8 = v => { const q = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1); return Math.round(v / q) * q; };
+  const velho8 = (id, L, n) => nice8(U8.def(id).base * j.g.config.upgradeGrowth ** L * U8.pace(n));
+  check('preço das cinco não mudou; o das outras ignora as cinco', U8.cost(U8.def('carga')) === velho8('carga', 8, U8.altura()) + velho8('carga', 9, U8.altura() + 1) && preco8 === velho8('preco', 2, j.g.config.paceFactor * 4), { carga: U8.cost(U8.def('carga')), altura: U8.altura(), preco8 });
+  const foto8 = s => JSON.stringify([s.money, s.nv, s.falta, s.stars]), f8 = foto8(d);
+  j = await recarregar(j); j.s.save(); j = await recarregar(j); j.s.save();
+  check('reabrir duas vezes: a sobra não é devolvida de novo', foto8(stored()) === f8, { f8, agora: foto8(stored()) });
+  U8 = await j.mod('upgrades'); U8.raise(j.g.state, 'carga'); const semCinco = U8.cost(U8.def('preco')); U8.raise(j.g.state, 'forno');
+  check('comprar uma das cinco não encarece; comprar outra encarece', semCinco === preco8 && U8.cost(U8.def('preco')) > preco8, { preco8, semCinco, depois: U8.cost(U8.def('preco')) });
+  await fechar(j);
+  if (temAntes) {
+    put(d);
+    const k8 = await abrir('_antes/'); k8.s.save(); const v8 = stored(); k8.s.clearSave(); k8.f.remove(); frames.delete(k8.f);
+    put(v8); j = await abrir(); j.s.save();
+    check('versão antiga grava por cima: nada se perde nem duplica', tudo8(v8) === 6400 && tudo8(stored()) === 6400 && foto8(stored()) === f8, { v8: tudo8(v8), agora: tudo8(stored()), f8, b: foto8(stored()) });
+    await fechar(j);
+  }
 }
 
 try { await rodar(); } catch (e) { check('teste terminou', false, String(e.stack || e)); }
